@@ -1,10 +1,6 @@
-import { formatDate } from "../../utils/formatters";
+import { assignmentStatusLabel, formatDate } from "../../utils/formatters";
 
 const RESOLUTION_LABELS = { repair: "Send to repair", available: "Return to available" };
-
-function capitalize(value) {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
-}
 
 // A cancelled record keeps its note, so the note must say so.
 function statusText(record, activeLabel) {
@@ -62,10 +58,11 @@ export const NOTE_TYPES = {
           return party.kind_label ? `${party.name} (${party.kind_label})` : party.name;
         }
       },
+      { label: "From reservation", get: (record) => record.from_reservation_number },
       { label: "Expected return", get: (record) => (record.expected_return_date ? formatDate(record.expected_return_date) : "") },
       { label: "Reason", get: (record) => record.reason },
       { label: "Assigned by", get: (record) => record.issued_by_name },
-      { label: "Status", get: (record) => statusText(record, capitalize(record.status)) },
+      { label: "Status", get: (record) => statusText(record, assignmentStatusLabel(record)) },
       { label: "Returned date", get: (record) => (record.returned_date ? formatDate(record.returned_date) : "") },
       { label: "Return reason", get: (record) => record.return_reason }
     ],

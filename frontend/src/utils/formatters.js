@@ -42,3 +42,11 @@ export function formatCurrency(value) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? `$${number.toFixed(2)}` : "-";
 }
+
+// An active assignment reads "Assigned", or "Temporary" when it has an expected
+// return date. Used by the app and the printed note.
+export function assignmentStatusLabel(record) {
+  if (!record?.status) return "-";
+  if (record.status === "active") return record.expected_return_date ? "Temporary" : "Assigned";
+  return record.status.charAt(0).toUpperCase() + record.status.slice(1);
+}

@@ -602,7 +602,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("function CreateIssuePage", app_source)
         self.assertIn("data.api.issues", app_source)
         self.assertIn("data.api.issueDetail", app_source)
-        self.assertIn("Return Temporary Assignment", app_source)
+        self.assertIn("Return Assignment", app_source)
         self.assertIn("Assigned units must be returned before delivery.", app_source)
 
     def test_frontend_has_repair_list_detail_and_create_screens(self):

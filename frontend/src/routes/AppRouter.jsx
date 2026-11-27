@@ -43,7 +43,7 @@ import { STOCK_STATUS_COLORS } from "../constants/stockStatusColors";
 import { toneClasses, workflowMeta } from "../constants/uiRegistry";
 import { DEFAULT_THEME_STORAGE_KEY, applyTheme, currentTheme } from "../hooks/useTheme";
 import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
-import { formatCount, formatCurrency, formatDate, todayLocal } from "../utils/formatters";
+import { assignmentStatusLabel, formatCount, formatCurrency, formatDate, todayLocal } from "../utils/formatters";
 import { copyText } from "../utils/clipboard";
 import SignaturePad from "../components/signature/SignaturePad";
 import PrintPreview from "../components/print/PrintPreview";
@@ -936,11 +936,11 @@ function OperationsPage({ data }) {
     },
     {
       group: "Holds & loans",
-      title: "Create Temporary Assignment",
-      detail: "Temporarily assign available units that are expected to come back.",
+      title: "Create Assignment",
+      detail: "Assign available units to an employee, with a return date if they are coming back.",
       href: data.routes.createIssue,
       recordsHref: data.routes.issueRecords,
-      enabled: enabled("Create Temporary Assignment"),
+      enabled: enabled("Create Assignment"),
       count: count("active_assignments", "out now"),
       ...workflowMeta.create_issue
     },
@@ -1824,7 +1824,7 @@ function ReservationRecordsPage({ data }) {
 }
 
 // Everything on the Command Center "Pending Actions" card, in one place: the
-// active reservations, temporary assignments and repairs, newest work that needs
+// active reservations, assignments and repairs, newest work that needs
 // attention first (overdue assignments, repairs with no supplier).
 function PendingActionsPage({ data }) {
   const [sections, setSections] = useState({
@@ -1837,7 +1837,7 @@ function PendingActionsPage({ data }) {
     const controller = new AbortController();
     const sources = [
       ["reservations", data.api.reservations, "reservation records"],
-      ["issues", data.api.issues, "temporary assignment records"],
+      ["issues", data.api.issues, "assignment records"],
       ["repairs", data.api.repairs, "repair records"]
     ];
 
@@ -1876,8 +1876,8 @@ function PendingActionsPage({ data }) {
     },
     {
       key: "issues",
-      title: "Active Temporary Assignments",
-      detail: overdueCount ? `${formatCount(overdueCount)} overdue, shown first.` : "Units out on loan that have not been returned yet.",
+      title: "Active Assignments",
+      detail: overdueCount ? `${formatCount(overdueCount)} overdue, shown first.` : "Units assigned to staff that have not been returned yet.",
       href: "/operations/issues/",
       section: sections.issues,
       table: <IssueRecordsTable records={issueRecords} loading={sections.issues.loading} error={sections.issues.error} />
@@ -1962,7 +1962,7 @@ function ReservationRecordsTable({ records, loading, error }) {
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
                   <td className="px-4 py-4">
-                    <Status status={reservationStatusLabel(record)} statusClass={record.status} />
+                    <Status status={reservationStatusLabel(record)} statusClass={reservationStatusClass(record)} />
                   </td>
                 </ClickableRow>
               ))
@@ -2144,6 +2144,23 @@ function ReservationRecordDetailPage({ data }) {
 
   const isActive = record.status === "active";
   const canDeliverReservation = canCreateDelivery && isActive && record.reserved_for_type === "client";
+  // Staff items are assigned, never delivered. Assigning also releases the hold,
+  // so it needs both sets of permissions.
+  const canAssignReservation =
+    Boolean(data.permissions?.canCreateIssue) && canReleaseReservation && isActive && record.reserved_for_type === "internal";
+  const nextStep = {
+    client: {
+      description: "Deliver reserved stock to the client directly, or release it back to available stock.",
+      releaseHint: " To sell them to the client, use Create Delivery instead."
+    },
+    internal: {
+      description: "Assign reserved stock to the employee, or release it back to available stock.",
+      releaseHint: " To hand them to the employee, use Assign instead."
+    }
+  }[record.reserved_for_type] || {
+    description: "Release reserved stock back to available stock when the hold is no longer needed.",
+    releaseHint: ""
+  };
 
   return (
     <Shell data={data}>
@@ -2154,16 +2171,22 @@ function ReservationRecordDetailPage({ data }) {
           </a>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="bim-page-title">{record.reservation_number}</h1>
-            <Status status={reservationStatusLabel(record)} statusClass={record.status} />
+            <Status status={reservationStatusLabel(record)} statusClass={reservationStatusClass(record)} />
           </div>
-          <p className="bim-page-description">Deliver reserved stock to the client directly, or release it back to available stock.</p>
+          <p className="bim-page-description">{nextStep.description}</p>
         </div>
-        {isActive && (canEditReservation || canDeliverReservation) ? (
+        {isActive && (canEditReservation || canDeliverReservation || canAssignReservation) ? (
           <div className="flex flex-wrap items-center gap-3">
             {canDeliverReservation ? (
               <Button as="a" href={`/operations/deliveries/new/?reservation=${record.id}`} variant="outline">
                 <Icon name={workflowMeta.create_delivery.icon} className="h-4 w-4" />
                 Create Delivery
+              </Button>
+            ) : null}
+            {canAssignReservation ? (
+              <Button as="a" href={`/operations/issues/new/?reservation=${record.id}`} variant="outline">
+                <Icon name={workflowMeta.create_issue.icon} className="h-4 w-4" />
+                Assign
               </Button>
             ) : null}
             {canEditReservation ? (
@@ -2219,6 +2242,16 @@ function ReservationRecordDetailPage({ data }) {
                   }
                 />
               ) : null}
+              {record.assignment ? (
+                <DetailRow
+                  label="Assignment"
+                  value={
+                    <a href={`/operations/issues/${record.assignment.id}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+                      {record.assignment.issue_number}
+                    </a>
+                  }
+                />
+              ) : null}
             </dl>
           </section>
 
@@ -2239,7 +2272,7 @@ function ReservationRecordDetailPage({ data }) {
           <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
             <h2 className="bim-section-title">Release Reservation</h2>
             <p className="mt-3 text-sm text-zinc-500">
-              Release only when this hold is no longer needed. Units return to available stock. To sell them to the client, use Create Delivery instead.
+              Release only when this hold is no longer needed. Units return to available stock.{nextStep.releaseHint}
             </p>
             <div className="mt-4">
               <Field label="Release Reason" required>
@@ -2590,7 +2623,7 @@ function serialTypeLabel(unit) {
 
 // Generic units merge per product + status (+ client, for Client Return).
 function genericGroupKey(unit) {
-  return `${unit.product}:${unit.status || ""}:${unit.client?.id ?? ""}`;
+  return `${unit.product}:${unit.status || ""}:${unit.status_label || ""}:${unit.client?.id ?? ""}`;
 }
 
 // Oldest first: receiving/entry date (undated last), then id. A unit carrying a
@@ -2819,7 +2852,7 @@ function SelectedUnitsTable({ units, onRemove, emptyText }) {
               <th className="px-4 py-3 font-medium">SKU</th>
               <th className="px-4 py-3 font-medium">Serial</th>
               <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Remove</th>
+              {onRemove ? <th className="px-4 py-3 font-medium">Remove</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -2844,16 +2877,18 @@ function SelectedUnitsTable({ units, onRemove, emptyText }) {
                   <td className="px-4 py-3">
                     <Status status={unit.status_label || unit.status} statusClass={unit.status} />
                   </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => entry.units.forEach((member) => onRemove(member.id))}
-                      type="button"
-                      className="text-zinc-500 hover:text-nexus-red"
-                      aria-label={entry.generic ? `Remove ${unit.product_name} (no serial)` : `Remove ${unit.serial_number}`}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </td>
+                  {onRemove ? (
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() => entry.units.forEach((member) => onRemove(member.id))}
+                        type="button"
+                        className="text-zinc-500 hover:text-nexus-red"
+                        aria-label={entry.generic ? `Remove ${unit.product_name} (no serial)` : `Remove ${unit.serial_number}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}
@@ -2889,7 +2924,7 @@ function IssueRecordsPage({ data }) {
           : data.api.issues;
         const response = await fetch(endpoint, { signal: controller.signal });
         if (!response.ok) {
-          throw new Error("Could not load temporary assignment records.");
+          throw new Error("Could not load assignment records.");
         }
         setRecords(await response.json());
       } catch (loadError) {
@@ -2910,9 +2945,9 @@ function IssueRecordsPage({ data }) {
   const latestRecord = records[0];
   const issueKpis = [
     {
-      label: "Temporary Assignments",
+      label: "Assignments",
       value: formatCount(records.length),
-      detail: "temporary handoffs",
+      detail: "assignment records",
       icon: "user-check",
       tone: "indigo"
     },
@@ -2943,13 +2978,13 @@ function IssueRecordsPage({ data }) {
     <Shell data={data}>
       <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="bim-page-title">Temporary Assignments</h1>
-          <p className="bim-page-description">Track temporary stock handoffs expected to come back.</p>
+          <h1 className="bim-page-title">Assignments</h1>
+          <p className="bim-page-description">Stock assigned to employees. Assignments with an expected return date are temporary.</p>
         </div>
         {canCreateIssue ? (
           <Button as="a" href={data.routes.createIssue} variant="primary">
             <Plus className="h-4 w-4" />
-            Create Temporary Assignment
+            Create Assignment
           </Button>
         ) : null}
       </header>
@@ -2992,7 +3027,7 @@ function IssueRecordsTable({ records, loading, error }) {
           </thead>
           <tbody>
             {loading ? (
-              <TableMessage message="Loading temporary assignment records..." />
+              <TableMessage message="Loading assignment records..." />
             ) : error ? (
               <TableMessage message={error} />
             ) : records.length ? (
@@ -3026,8 +3061,8 @@ function IssueRecordsTable({ records, loading, error }) {
                 <td colSpan="6">
                   <EmptyState
                     className="border-t border-nexus-line"
-                    title="No temporary assignment records yet."
-                    description="Create Temporary Assignment will temporarily hand off available stock without delivering it."
+                    title="No assignment records yet."
+                    description="Create Assignment will assign available stock to an employee without delivering it."
                   />
                 </td>
               </tr>
@@ -3073,7 +3108,7 @@ function IssueRecordDetailPage({ data }) {
         const endpoint = data.api.issueDetail.replace("{id}", issueId);
         const response = await fetch(endpoint, { signal: controller.signal });
         if (!response.ok) {
-          throw new Error(response.status === 404 ? "Temporary assignment record was not found." : "Could not load temporary assignment record.");
+          throw new Error(response.status === 404 ? "Assignment record was not found." : "Could not load assignment record.");
         }
         setRecord(await response.json());
       } catch (loadError) {
@@ -3130,10 +3165,10 @@ function IssueRecordDetailPage({ data }) {
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw new Error(firstApiError(details) || "Could not update temporary assignment record.");
+        throw new Error(firstApiError(details) || "Could not update assignment record.");
       }
       setEditing(false);
-      setMessage("Temporary assignment details updated.");
+      setMessage("Assignment details updated.");
       setReloadKey((current) => current + 1);
     } catch (saveError) {
       setCorrectionError(saveError.message);
@@ -3161,10 +3196,10 @@ function IssueRecordDetailPage({ data }) {
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw new Error(firstApiError(details) || "Could not return temporary assignment.");
+        throw new Error(firstApiError(details) || "Could not return assignment.");
       }
       setReturnReason("");
-      setMessage("Temporary assignment returned. Linked units were moved back to available stock.");
+      setMessage("Assignment returned. Linked units were moved back to available stock.");
       setReloadKey((current) => current + 1);
     } catch (returnSaveError) {
       showError(returnSaveError.message);
@@ -3177,7 +3212,7 @@ function IssueRecordDetailPage({ data }) {
     return (
       <Shell data={data}>
         <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
-          Loading temporary assignment record...
+          Loading assignment record...
         </div>
       </Shell>
     );
@@ -3187,7 +3222,7 @@ function IssueRecordDetailPage({ data }) {
     return (
       <Shell data={data}>
         <div className="rounded-lg border border-[rgb(var(--bim-red-rgb)/60%)] bg-red-500/10 p-6 text-[var(--tone-red-text)]">
-          {error || "Temporary assignment record was not found."}
+          {error || "Assignment record was not found."}
         </div>
       </Shell>
     );
@@ -3200,7 +3235,7 @@ function IssueRecordDetailPage({ data }) {
       <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <a href="/operations/issues/" className="mb-2 inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-            Back to temporary assignments
+            Back to assignments
           </a>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="bim-page-title">{record.issue_number}</h1>
@@ -3249,6 +3284,16 @@ function IssueRecordDetailPage({ data }) {
               <DetailRow label="Assignment Date" value={formatDate(record.issue_date)} />
               <DetailRow label="Expected Return Date" value={formatDate(record.expected_return_date)} />
               <DetailRow label="Assigned To" value={<PartyLink party={record.assigned_to_party} />} />
+              {record.from_reservation ? (
+                <DetailRow
+                  label="From Reservation"
+                  value={
+                    <a href={`/operations/reservations/${record.from_reservation}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+                      {record.from_reservation_number}
+                    </a>
+                  }
+                />
+              ) : null}
               <DetailRow label="Reason" value={record.reason || "-"} />
               <DetailRow label="Assigned By" value={record.issued_by_name || "-"} />
               <DetailRow label="Notes" value={record.notes || "-"} />
@@ -3272,7 +3317,7 @@ function IssueRecordDetailPage({ data }) {
 
           {canReturnIssue ? (
           <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
-            <h2 className="bim-section-title">Return Temporary Assignment</h2>
+            <h2 className="bim-section-title">Return Assignment</h2>
             <p className="mt-3 text-sm text-zinc-500">
               Return only when all linked units are back and still untouched assigned units.
             </p>
@@ -3288,7 +3333,7 @@ function IssueRecordDetailPage({ data }) {
             </div>
             <Button type="button" onClick={returnIssue} disabled={!isActive || returning} className="mt-4 w-full" variant="primary">
               <RotateCcw className="h-4 w-4" />
-              {returning ? "Returning..." : "Return Temporary Assignment"}
+              {returning ? "Returning..." : "Return Assignment"}
             </Button>
           </section>
           ) : null}
@@ -3305,7 +3350,7 @@ function IssueCorrectionPanel({ form, lookups, saving, error, onFieldChange, onC
     <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h2 className="text-sm font-bold text-white">Edit temporary assignment details</h2>
+          <h2 className="text-sm font-bold text-white">Edit assignment details</h2>
           <p className="bim-page-description">
             Safe edits are limited to assigned to, reason, dates, and notes.
           </p>
@@ -3404,6 +3449,8 @@ function IssueItemsTable({ items }) {
 
 function CreateIssuePage({ data }) {
   const today = todayLocal();
+  const reservationId = new URLSearchParams(window.location.search).get("reservation") || "";
+  const [reservation, setReservation] = useState(null);
   const [form, setForm] = useState({
     assignedToValue: "",
     reason: "",
@@ -3437,6 +3484,51 @@ function CreateIssuePage({ data }) {
 
     return () => controller.abort();
   }, [data.api.productUnits]);
+
+  // Assigning a reservation: pre-fill its employee and reserved units. The unit
+  // list is fixed to the reservation lines (the whole reservation is assigned).
+  useEffect(() => {
+    if (!reservationId) return undefined;
+    const controller = new AbortController();
+
+    async function loadReservation() {
+      const response = await fetch(data.api.reservationDetail.replace("{id}", reservationId), {
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("Could not load the reservation.");
+      const record = await response.json();
+      if (record.status !== "active" || record.reserved_for_type !== "internal") {
+        throw new Error("Only active reservations for an employee can be assigned.");
+      }
+      setReservation(record);
+      setForm((current) => ({
+        ...current,
+        assignedToValue: record.reserved_for_internal ? String(record.reserved_for_internal) : current.assignedToValue
+      }));
+      setSelectedUnits(
+        (record.items || [])
+          .filter((item) => item.isactive)
+          .map((item) => ({
+            id: item.product_unit,
+            product: item.product,
+            product_name: item.product_name,
+            product_sku: item.product_sku,
+            serial_number: item.serial_number,
+            serial_is_generated: item.serial_is_generated,
+            status: item.product_unit_status,
+            status_label: item.product_unit_status_label
+          }))
+      );
+    }
+
+    loadReservation().catch((loadFailure) => {
+      if (loadFailure.name !== "AbortError") {
+        setLoadError(loadFailure.message);
+      }
+    });
+
+    return () => controller.abort();
+  }, [data.api.reservationDetail, reservationId]);
 
   const selectedIds = new Set(selectedUnits.map((unit) => unit.id));
   const pickerRows = buildUnitPickerRows(units, selectedIds, query);
@@ -3494,17 +3586,18 @@ function CreateIssuePage({ data }) {
           issue_date: form.issueDate || null,
           expected_return_date: form.expectedReturnDate || null,
           notes: form.notes,
+          ...(reservation ? { from_reservation: reservation.id } : {}),
           unit_ids: selectedUnits.map((unit) => unit.id)
         })
       });
 
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw new Error(firstApiError(details) || "Could not create temporary assignment.");
+        throw new Error(firstApiError(details) || "Could not create assignment.");
       }
 
       const created = await response.json();
-      showSuccess("Temporary assignment created.");
+      showSuccess("Assignment created.");
       navigateAfterDelay(created.id ? `/operations/issues/${created.id}/` : data.routes.issueRecords);
     } catch (saveError) {
       showError(saveError.message);
@@ -3519,17 +3612,21 @@ function CreateIssuePage({ data }) {
         <div className="min-w-0">
           <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
             <div>
-              <h1 className="bim-page-title">Create Temporary Assignment</h1>
-              <p className="bim-page-description">Temporarily assign available stock that is expected to come back.</p>
+              <h1 className="bim-page-title">Create Assignment</h1>
+              <p className="bim-page-description">
+                {reservation
+                  ? `Assigning reservation ${reservation.reservation_number}. Its reserved units are assigned to the employee and the reservation is closed.`
+                  : "Assign available stock to an employee. Add an expected return date only if it is coming back."}
+              </p>
             </div>
             <div className="flex flex-wrap gap-3 text-sm">
-              <a href="/operations/issues/" className="inline-flex h-9 items-center gap-2 rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
+              <a href={reservation ? `/operations/reservations/${reservation.id}/` : "/operations/issues/"} className="inline-flex h-9 items-center gap-2 rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
                 <X className="h-4 w-4" />
                 Cancel
               </a>
               <button disabled={saving} onClick={saveIssue} type="button" className="inline-flex h-9 items-center gap-2 rounded-md bg-nexus-orange px-4 font-semibold text-black">
                 <Icon name="user-check" className="h-4 w-4" />
-                Save Temporary Assignment
+                Save Assignment
               </button>
             </div>
           </header>
@@ -3570,7 +3667,12 @@ function CreateIssuePage({ data }) {
               </div>
             </FormSection>
 
-            <FormSection icon="box" title="Available Units" subtitle="Only active available units can be assigned.">
+            <FormSection
+              icon="box"
+              title={reservationId ? "Reserved Units" : "Available Units"}
+              subtitle={reservationId ? "Reserved units from this reservation." : "Only active available units can be assigned."}
+            >
+              <div hidden={Boolean(reservationId)}>
               <SearchBar
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -3599,8 +3701,13 @@ function CreateIssuePage({ data }) {
                     </button>
                 )}
               />
+              </div>
 
-              <SelectedUnitsTable units={selectedUnits} onRemove={removeUnit} emptyText="No units selected for assignment yet." />
+              <SelectedUnitsTable
+                units={selectedUnits}
+                onRemove={reservationId ? undefined : removeUnit}
+                emptyText="No units selected for assignment yet."
+              />
             </FormSection>
           </div>
         </div>
@@ -3800,7 +3907,7 @@ function RepairRecordsTable({ records, loading, error }) {
                   <EmptyState
                     className="border-t border-nexus-line"
                     title="No repair records yet."
-                    description="Create Repair moves active available units into repair without changing delivery, temporary assignment, or reservation records."
+                    description="Create Repair moves active available units into repair without changing delivery, assignment, or reservation records."
                   />
                 </td>
               </tr>
@@ -4593,13 +4700,23 @@ function repairStatusLabel(record) {
 }
 
 function issueStatusLabel(record) {
-  if (!record?.status) return "-";
-  return record.status.charAt(0).toUpperCase() + record.status.slice(1);
+  return assignmentStatusLabel(record);
+}
+
+// A reservation released by assigning it reads "Assigned", the way a delivered
+// one reads "Delivered".
+function wasAssigned(record) {
+  return record?.status === "released" && Boolean(record.assignment);
 }
 
 function reservationStatusLabel(record) {
   if (!record?.status) return "-";
+  if (wasAssigned(record)) return "Assigned";
   return record.status.charAt(0).toUpperCase() + record.status.slice(1);
+}
+
+function reservationStatusClass(record) {
+  return wasAssigned(record) ? "issued" : record.status;
 }
 
 const REMOVAL_REASON_OPTIONS = [
@@ -7744,7 +7861,7 @@ function InventoryPage({ data }) {
     downloadCsv(
       `inventory-${stamp}.csv`,
       [
-        "Product", "Category", "Brand", "Model", "Total In Stock", "Available", "Reserved", "Issued (temporary)",
+        "Product", "Category", "Brand", "Model", "Total In Stock", "Available", "Reserved", "Issued",
         "In Repair", "Reserved For", "Assigned To", "Repair At", "Status"
       ],
       sortedRows.map((row) => {
@@ -9692,7 +9809,7 @@ const PRODUCT_DETAIL_ACTION_LABELS = [
   "Add Unit",
   "Create Delivery",
   "Create Reservation",
-  "Create Temporary Assignment",
+  "Create Assignment",
   "Create Repair",
   "Create Client Return",
   "Remove Unit"
@@ -12949,8 +13066,8 @@ const KPI_CARD_TONES = {
   "Reservations": "purple",
   "Active Holds": "indigo",
   "Reserved Units": "blue",
-  // Temporary assignments
-  "Temporary Assignments": "cyan",
+  // Assignments
+  "Assignments": "cyan",
   "Active Assignments": "indigo",
   "Assigned Units": "blue",
   // Repairs
@@ -13206,7 +13323,7 @@ const RECENT_ACTIVITY_TYPES = [
   "Receiving",
   "Delivery",
   "Reservation",
-  "Temporary Assignment",
+  "Assignment",
   "Repair",
   "Client Return",
   "Removal"
