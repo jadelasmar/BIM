@@ -1018,11 +1018,19 @@ class ReceivingRecordListCreateAPIView(WritePermissionRequiredMixin, generics.Li
         _require_perm(self.request.user, stock_constants.ADD_RECEIVING_RECORD)
         _require_perm(self.request.user, stock_constants.ADD_PRODUCT_UNIT)
         data = serializer.validated_data
-        if data.get("reserve_for_client") is not None or (
-            data.get("reserve_client_name_input") or ""
-        ).strip():
+
+        def chosen(party_field, name_field):
+            return data.get(party_field) is not None or bool((data.get(name_field) or "").strip())
+
+        if chosen("reserve_for_client", "reserve_client_name_input") or chosen(
+            "reserve_for_internal", "reserve_internal_name_input"
+        ):
             # Reserving on receipt also creates a reservation and changes unit status.
             _require_perm(self.request.user, stock_constants.ADD_RESERVATION_RECORD)
+            _require_perm(self.request.user, stock_constants.CHANGE_PRODUCT_UNIT)
+        if chosen("assign_to", "assign_to_name_input"):
+            # Assigning on receipt also creates an assignment and changes unit status.
+            _require_perm(self.request.user, stock_constants.ADD_ISSUE_RECORD)
             _require_perm(self.request.user, stock_constants.CHANGE_PRODUCT_UNIT)
         serializer.save()
 

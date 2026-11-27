@@ -2324,7 +2324,32 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
         write_only=True,
         allow_blank=True,
     )
+    reserve_for_internal = serializers.PrimaryKeyRelatedField(
+        queryset=InternalParty.objects.filter(isactive=True),
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+    reserve_internal_name_input = serializers.CharField(
+        required=False, write_only=True, allow_blank=True
+    )
+    reserve_internal_kind_input = serializers.CharField(
+        required=False, write_only=True, allow_blank=True
+    )
+    assign_to = serializers.PrimaryKeyRelatedField(
+        queryset=InternalParty.objects.filter(isactive=True),
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+    assign_to_name_input = serializers.CharField(
+        required=False, write_only=True, allow_blank=True
+    )
+    assign_to_kind_input = serializers.CharField(
+        required=False, write_only=True, allow_blank=True
+    )
     reservation = serializers.SerializerMethodField()
+    assignment = serializers.SerializerMethodField()
 
     class Meta:
         model = ReceivingRecord
@@ -2349,7 +2374,14 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             "idempotency_key",
             "reserve_for_client",
             "reserve_client_name_input",
+            "reserve_for_internal",
+            "reserve_internal_name_input",
+            "reserve_internal_kind_input",
+            "assign_to",
+            "assign_to_name_input",
+            "assign_to_kind_input",
             "reservation",
+            "assignment",
             "items",
             "crdate",
             "isactive",
@@ -2382,6 +2414,17 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             "id": reservation.pk,
             "reservation_number": reservation.reservation_number,
             "reserved_for": reservation.reserved_for,
+        }
+
+    def get_assignment(self, obj):
+        # Only set on the response to the create call that also assigned the stock.
+        issue = getattr(obj, "created_assignment", None)
+        if issue is None:
+            return None
+        return {
+            "id": issue.pk,
+            "issue_number": issue.issue_number,
+            "issued_to": issue.issued_to,
         }
 
     def create(self, validated_data):

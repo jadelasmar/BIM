@@ -394,9 +394,26 @@ def create_receiving_record(
     idempotency_key="",
     reserve_for_client=None,
     reserve_client_name_input="",
+    reserve_for_internal=None,
+    reserve_internal_name_input="",
+    reserve_internal_kind_input="",
+    assign_to=None,
+    assign_to_name_input="",
+    assign_to_kind_input="",
 ):
     if not items:
         raise ValidationError("At least one receiving item is required.")
+
+    # Where the received stock goes: it stays available unless one of these is given.
+    reserve_client = reserve_for_client is not None or bool(
+        (reserve_client_name_input or "").strip()
+    )
+    reserve_employee = reserve_for_internal is not None or bool(
+        (reserve_internal_name_input or "").strip()
+    )
+    assign_employee = assign_to is not None or bool((assign_to_name_input or "").strip())
+    if sum((reserve_client, reserve_employee, assign_employee)) > 1:
+        raise ValidationError("Choose only one destination for the received stock.")
 
     idempotency_key = (idempotency_key or "").strip()
     if idempotency_key:
@@ -434,7 +451,8 @@ def create_receiving_record(
                 return existing
         raise
 
-    units_to_reserve = []
+    # Units of the ticked lines (item_data["reserve"]) go to the destination.
+    destination_units = []
     for item_data in items:
         created_units = _create_receiving_item(
             receiving=receiving,
@@ -444,24 +462,46 @@ def create_receiving_record(
             created_by=created_by,
         )
         if item_data.get("reserve", True):
-            units_to_reserve.extend(created_units)
+            destination_units.extend(created_units)
 
-    # Stock bought for a client: reserve the received units for them in the same
-    # step. Goes through create_reservation_record so the reservation, the unit
-    # status change and the StockMovement rows are the normal ones.
+    # Stock bought for someone: reserve or assign the received units in the same
+    # step. Goes through create_reservation_record / create_issue_record so the
+    # record, the unit status change and the StockMovement rows are the normal ones.
     receiving.created_reservation = None
-    if reserve_for_client is not None or (reserve_client_name_input or "").strip():
-        if not units_to_reserve:
+    receiving.created_assignment = None
+    destination_unit_ids = [unit.pk for unit in destination_units]
+    if reserve_client or reserve_employee:
+        if not destination_unit_ids:
+            party = "client" if reserve_client else "employee"
             raise ValidationError(
-                "Tick at least one received line to reserve it for the client."
+                f"Tick at least one received line to reserve it for the {party}."
             )
         receiving.created_reservation = create_reservation_record(
-            unit_ids=[unit.pk for unit in units_to_reserve],
-            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            unit_ids=destination_unit_ids,
+            reserved_for_type=ReservationRecord.TYPE_CLIENT
+            if reserve_client
+            else ReservationRecord.TYPE_INTERNAL,
             reserved_for_client=reserve_for_client,
             client_name_input=reserve_client_name_input,
+            reserved_for_internal=reserve_for_internal,
+            internal_name_input=reserve_internal_name_input,
+            internal_kind_input=reserve_internal_kind_input,
             reason=f"Reserved on receipt {receiving.receiving_number}",
             reserved_by=created_by,
+        )
+    elif assign_employee:
+        if not destination_unit_ids:
+            raise ValidationError(
+                "Tick at least one received line to assign it to the employee."
+            )
+        receiving.created_assignment = create_issue_record(
+            unit_ids=destination_unit_ids,
+            assigned_to=assign_to,
+            assigned_to_name_input=assign_to_name_input,
+            assigned_to_kind_input=assign_to_kind_input,
+            issue_date=receiving.received_date,
+            reason=f"Assigned on receipt {receiving.receiving_number}",
+            issued_by=created_by,
         )
 
     return receiving

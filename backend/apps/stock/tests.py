@@ -48,7 +48,12 @@ def _admin_user_change_data(user, **overrides):
 from .admin import ProductAdmin, ProductUnitAdmin, ProductUnitPurchaseForm
 from apps.core.dashboard import build_dashboard
 from .selectors import delivery_record_count
-from .services import create_issue_record, create_reservation_record, release_reservation_record
+from .services import (
+    create_issue_record,
+    create_receiving_record,
+    create_reservation_record,
+    release_reservation_record,
+)
 from .models import (
     Brand,
     Category,
@@ -8596,3 +8601,141 @@ class AssignFromReservationTests(StaffStockTestMixin, TestCase):
         self.assertEqual(reservation["assignment"]["issue_number"], issue["issue_number"])
         listed = self.client.get("/api/stock/reservations/").json()
         self.assertEqual(listed[0]["assignment"]["id"], issue["id"])
+
+
+class ReceivingDestinationTests(StaffStockTestMixin, TestCase):
+    """Receive Stock can leave stock available, reserve it, or assign it."""
+
+    def _items(self, *serial_lines, reserve=True):
+        return [
+            {"product": self.product, "quantity": len(serials), "serial_numbers": list(serials), "reserve": reserve}
+            for serials in serial_lines
+        ]
+
+    def _receive(self, items=None, **kwargs):
+        return create_receiving_record(
+            items=items or self._items(["RCD-1", "RCD-2"]), created_by=self.user, **kwargs
+        )
+
+    def _assert_nothing_saved(self, message, **kwargs):
+        with self.assertRaisesMessage(ValidationError, message):
+            self._receive(**kwargs)
+        self.assertFalse(ReceivingRecord.objects.exists())
+        self.assertFalse(ProductUnit.objects.exists())
+        self.assertFalse(IssueRecord.objects.exists())
+        self.assertFalse(ReservationRecord.objects.exists())
+        self.assertFalse(StockMovement.objects.exists())
+
+    def test_receive_and_assign_writes_received_then_issued(self):
+        received = timezone.localdate() - timedelta(days=3)
+        receiving = self._receive(
+            items=self._items(["RCD-1", "RCD-2"]) + self._items(["RCD-3"], reserve=False),
+            assign_to=self.employee,
+            received_date=received,
+        )
+
+        issue = IssueRecord.objects.get()
+        self.assertEqual(receiving.created_assignment, issue)
+        self.assertIsNone(receiving.created_reservation)
+        self.assertEqual(issue.assigned_to, self.employee)
+        self.assertEqual(issue.issue_date, received)
+        self.assertIsNone(issue.expected_return_date)
+        self.assertEqual(issue.reason, f"Assigned on receipt {receiving.receiving_number}")
+        for serial in ("RCD-1", "RCD-2"):
+            unit = ProductUnit.objects.get(serial_number=serial)
+            self.assertEqual(unit.status, ProductUnit.STATUS_ISSUED)
+            self.assertEqual(self._movements(unit), ["received", "issued"])
+        kept = ProductUnit.objects.get(serial_number="RCD-3")
+        self.assertEqual(kept.status, ProductUnit.STATUS_AVAILABLE)
+        self.assertEqual(self._movements(kept), ["received"])
+
+    def test_receive_and_reserve_for_employee_writes_received_then_reserved(self):
+        receiving = self._receive(reserve_internal_name_input="Nour")
+
+        reservation = ReservationRecord.objects.get()
+        self.assertEqual(receiving.created_reservation, reservation)
+        self.assertIsNone(receiving.created_assignment)
+        self.assertEqual(reservation.reserved_for_type, ReservationRecord.TYPE_INTERNAL)
+        self.assertEqual(reservation.reserved_for_internal.name, "Nour")
+        self.assertEqual(reservation.reason, f"Reserved on receipt {receiving.receiving_number}")
+        unit = ProductUnit.objects.get(serial_number="RCD-1")
+        self.assertEqual(self._movements(unit), ["received", "reserved"])
+
+    def test_two_destinations_are_refused(self):
+        for kwargs in (
+            {"assign_to": self.employee, "reserve_client_name_input": "Acme"},
+            {"reserve_for_internal": self.employee, "reserve_client_name_input": "Acme"},
+            {"assign_to": self.employee, "reserve_for_internal": self.employee},
+        ):
+            with self.subTest(kwargs=sorted(kwargs)):
+                self._assert_nothing_saved("Choose only one destination for the received stock.", **kwargs)
+
+    def test_no_ticked_line_is_refused(self):
+        for kwargs, message in (
+            ({"assign_to": self.employee}, "assign it to the employee."),
+            ({"reserve_for_internal": self.employee}, "reserve it for the employee."),
+            ({"reserve_client_name_input": "Acme"}, "reserve it for the client."),
+        ):
+            with self.subTest(message=message):
+                self._assert_nothing_saved(
+                    f"Tick at least one received line to {message}",
+                    items=self._items(["RCD-1"], reserve=False),
+                    **kwargs,
+                )
+
+    def test_failed_assignment_saves_nothing(self):
+        self._assert_nothing_saved(
+            "Employee name must be 150 characters or fewer.", assign_to_name_input="x" * 151
+        )
+        self.assertEqual(list(InternalParty.objects.values_list("name", flat=True)), ["Rami"])
+
+    def test_repeated_submit_assigns_once(self):
+        first = self._receive(assign_to=self.employee, idempotency_key="twice")
+        second = self._receive(assign_to=self.employee, idempotency_key="twice")
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(IssueRecord.objects.count(), 1)
+        self.assertEqual(self._movements(ProductUnit.objects.get(serial_number="RCD-1")), ["received", "issued"])
+
+    def _post(self, **extra):
+        return self.client.post(
+            "/api/stock/receiving-records/",
+            {
+                "supplier_name_input": "Parts Co",
+                "item_inputs": [{"product": self.product.pk, "quantity": 2, "auto_serial_count": 2}],
+                **extra,
+            },
+            content_type="application/json",
+        )
+
+    def test_api_assigns_generic_units_and_returns_the_assignment(self):
+        self._login("add_receivingrecord", "add_productunit", "add_issuerecord", "change_productunit")
+
+        response = self._post(assign_to_name_input="Maya", assign_to_kind_input="employee")
+
+        self.assertEqual(response.status_code, 201, response.content)
+        issue = IssueRecord.objects.get()
+        self.assertEqual(
+            response.json()["assignment"],
+            {"id": issue.pk, "issue_number": issue.issue_number, "issued_to": "Maya"},
+        )
+        self.assertIsNone(response.json()["reservation"])
+        units = ProductUnit.objects.all()
+        self.assertEqual({(u.status, u.serial_is_generated) for u in units}, {("issued", True)})
+
+    def test_api_permission_pairs(self):
+        base = ("add_receivingrecord", "add_productunit")
+        destinations = (
+            ({"assign_to": self.employee.pk}, ("add_issuerecord", "change_productunit")),
+            ({"reserve_for_internal": self.employee.pk}, ("add_reservationrecord", "change_productunit")),
+            ({"reserve_internal_name_input": "Maya"}, ("add_reservationrecord", "change_productunit")),
+            ({"assign_to_name_input": "Maya"}, ("add_issuerecord", "change_productunit")),
+        )
+        for payload, pair in destinations:
+            for missing in pair:
+                with self.subTest(payload=sorted(payload), missing=missing):
+                    self._login(*base, *[code for code in pair if code != missing])
+                    self.assertEqual(self._post(**payload).status_code, 403)
+                    self.assertFalse(ReceivingRecord.objects.exists())
+        self._login(*base)
+        self.assertEqual(self._post().status_code, 201)
