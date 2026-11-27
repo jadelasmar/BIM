@@ -48,6 +48,7 @@ def _admin_user_change_data(user, **overrides):
 from .admin import ProductAdmin, ProductUnitAdmin, ProductUnitPurchaseForm
 from apps.core.dashboard import build_dashboard
 from .selectors import delivery_record_count
+from .services import create_issue_record, create_reservation_record, release_reservation_record
 from .models import (
     Brand,
     Category,
@@ -56,6 +57,7 @@ from .models import (
     ClientReturnRecord,
     DeliveryItem,
     DeliveryRecord,
+    InternalParty,
     IssueItem,
     IssueRecord,
     Product,
@@ -8446,3 +8448,151 @@ class SignatureAPITests(TestCase):
         self._as_user("no-sig-perms")
         self.assertEqual(self.client.get(f"/api/stock/signatures/{pk}/image/").status_code, 403)
         self.assertEqual(self.client.get("/api/stock/signatures/999999/image/").status_code, 403)
+
+
+class StaffStockTestMixin:
+    """Shared data for stock meant for an office employee."""
+
+    def setUp(self):
+        category = Category.objects.create(name="Scanners")
+        brand = Brand.objects.create(brandname="Zebra")
+        model = ProductModel.objects.create(brand=brand, modelname="DS22")
+        self.product = Product.objects.create(descript="Zebra scanner", category=category, model=model)
+        self.employee = InternalParty.objects.create(kind=InternalParty.KIND_EMPLOYEE, name="Rami")
+        self.user = User.objects.create_user(username="stock-staff", password="test-pass")
+
+    def _unit(self, serial, status=ProductUnit.STATUS_AVAILABLE):
+        return ProductUnit.objects.create(product=self.product, serial_number=serial, status=status)
+
+    def _movements(self, unit):
+        """The unit's movement types, oldest first."""
+        rows = StockMovement.objects.filter(product_unit=unit).order_by("movement_date", "crdate", "pk")
+        return [row.movement_type for row in rows]
+
+    def _login(self, *codenames):
+        """A user holding exactly these permissions; call again to change them."""
+        user, _created = User.objects.get_or_create(username="limited-staff")
+        user.groups.clear()
+        user.user_permissions.set(Permission.objects.filter(codename__in=codenames))
+        self.client.force_login(User.objects.get(pk=user.pk))
+
+
+class AssignFromReservationTests(StaffStockTestMixin, TestCase):
+    NOT_STAFF = "Only reservations for an employee can be assigned. Client reservations are delivered."
+
+    def setUp(self):
+        super().setUp()
+        self.units = [self._unit("AFR-1"), self._unit("AFR-2")]
+        self.reservation = create_reservation_record(
+            unit_ids=[unit.pk for unit in self.units],
+            reserved_for_type=ReservationRecord.TYPE_INTERNAL,
+            reserved_for_internal=self.employee,
+            reserved_by=self.user,
+        )
+
+    def _assign(self, reservation=None, unit_ids=None, **kwargs):
+        return create_issue_record(
+            unit_ids=unit_ids or [unit.pk for unit in self.units],
+            from_reservation=reservation or self.reservation,
+            issued_by=self.user,
+            **kwargs,
+        )
+
+    def _assert_refused(self, message, **kwargs):
+        before = StockMovement.objects.count()
+        issues = IssueRecord.objects.count()
+        with self.assertRaisesMessage(ValidationError, message):
+            self._assign(**kwargs)
+        self.assertEqual(StockMovement.objects.count(), before)
+        self.assertEqual(IssueRecord.objects.count(), issues)
+
+    def test_assigning_a_reservation_releases_then_assigns(self):
+        issue = self._assign()
+
+        self.reservation.refresh_from_db()
+        self.assertEqual(self.reservation.status, ReservationRecord.STATUS_RELEASED)
+        self.assertEqual(self.reservation.release_reason, "Assigned to Rami")
+        self.assertFalse(self.reservation.items.filter(isactive=True).exists())
+        self.assertEqual(issue.from_reservation, self.reservation)
+        self.assertEqual(issue.assigned_to, self.employee)
+        for unit in self.units:
+            unit.refresh_from_db()
+            self.assertEqual(unit.status, ProductUnit.STATUS_ISSUED)
+            self.assertEqual(self._movements(unit), ["reserved", "reservation_released", "issued"])
+            dates = StockMovement.objects.filter(product_unit=unit).exclude(movement_type="reserved")
+            self.assertEqual({row.movement_date for row in dates}, {issue.issue_date})
+
+    def test_client_supplier_and_closed_reservations_are_refused(self):
+        client_reservation = create_reservation_record(
+            unit_ids=[self._unit("AFR-C").pk],
+            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            client_name_input="Acme",
+        )
+        supplier_reservation = create_reservation_record(
+            unit_ids=[self._unit("AFR-S").pk],
+            reserved_for_type=ReservationRecord.TYPE_SUPPLIER,
+            supplier_name_input="Parts Co",
+        )
+        for reservation in (client_reservation, supplier_reservation):
+            self._assert_refused(
+                self.NOT_STAFF,
+                reservation=reservation,
+                unit_ids=[item.product_unit_id for item in reservation.items.all()],
+                assigned_to=self.employee,
+            )
+        release_reservation_record(self.reservation, release_reason="Not needed")
+        self._assert_refused("Only active reservations can be assigned.")
+
+    def test_partial_unit_list_is_refused(self):
+        self._assert_refused(
+            "An assignment from a reservation must include all of that reservation's units.",
+            unit_ids=[self.units[0].pk],
+        )
+
+    def test_date_before_reservation_is_refused(self):
+        self._assert_refused(
+            "Assignment date cannot be before the reservation date.",
+            issue_date=timezone.localdate() - timedelta(days=1),
+        )
+
+    def test_second_assign_is_refused(self):
+        self._assign()
+        self._assert_refused("Only active reservations can be assigned.")
+
+    def test_failed_assignment_leaves_the_reservation_active(self):
+        self._assert_refused(
+            "Expected return date cannot be before the assignment date.",
+            issue_date=timezone.localdate(),
+            expected_return_date=timezone.localdate() - timedelta(days=1),
+        )
+        self.reservation.refresh_from_db()
+        self.assertEqual(self.reservation.status, ReservationRecord.STATUS_ACTIVE)
+        self.assertEqual(
+            {unit.status for unit in ProductUnit.objects.filter(pk__in=[u.pk for u in self.units])},
+            {ProductUnit.STATUS_RESERVED},
+        )
+
+    def test_api_needs_assignment_and_reservation_permissions(self):
+        needed = ("add_issuerecord", "change_reservationrecord", "change_productunit")
+        payload = {
+            "from_reservation": self.reservation.pk,
+            "unit_ids": [unit.pk for unit in self.units],
+        }
+        for missing in needed:
+            self._login(*[code for code in needed if code != missing])
+            response = self.client.post("/api/stock/issues/", payload, content_type="application/json")
+            self.assertEqual(response.status_code, 403, missing)
+        self.assertFalse(IssueRecord.objects.exists())
+
+        self._login(*needed, "view_issuerecord", "view_reservationrecord")
+        response = self.client.post("/api/stock/issues/", payload, content_type="application/json")
+        self.assertEqual(response.status_code, 201, response.content)
+        issue = response.json()
+        self.assertEqual(issue["from_reservation"], self.reservation.pk)
+        self.assertEqual(issue["from_reservation_number"], self.reservation.reservation_number)
+        detail = self.client.get(f"/api/stock/issues/{issue['id']}/").json()
+        self.assertEqual(detail["from_reservation_number"], self.reservation.reservation_number)
+        reservation = self.client.get(f"/api/stock/reservations/{self.reservation.pk}/").json()
+        self.assertEqual(reservation["assignment"]["issue_number"], issue["issue_number"])
+        listed = self.client.get("/api/stock/reservations/").json()
+        self.assertEqual(listed[0]["assignment"]["id"], issue["id"])

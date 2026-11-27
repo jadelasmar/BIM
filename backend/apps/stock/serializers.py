@@ -941,6 +941,7 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
     )
     reserved_for_party = serializers.SerializerMethodField()
     delivery = serializers.SerializerMethodField()
+    assignment = serializers.SerializerMethodField()
     reserved_by_name = serializers.CharField(
         source="reserved_by.get_username",
         read_only=True,
@@ -967,6 +968,7 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
             "supplier_name_input",
             "reserved_for_party",
             "delivery",
+            "assignment",
             "reason",
             "notes",
             "status",
@@ -988,6 +990,7 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
             "reserved_for",
             "reserved_for_party",
             "delivery",
+            "assignment",
             "status",
             "reserved_by",
             "reserved_by_name",
@@ -1014,6 +1017,18 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
         return {
             "id": latest.pk,
             "delivery_number": latest.delivery_number,
+            "status": latest.status,
+        }
+
+    def get_assignment(self, obj):
+        # The assignment this reservation was turned into, if any.
+        issues = sorted(obj.issues.all(), key=lambda row: row.pk, reverse=True)
+        if not issues:
+            return None
+        latest = issues[0]
+        return {
+            "id": latest.pk,
+            "issue_number": latest.issue_number,
             "status": latest.status,
         }
 
@@ -1186,6 +1201,16 @@ class IssueRecordSerializer(serializers.ModelSerializer):
         allow_blank=True,
     )
     assigned_to_party = serializers.SerializerMethodField()
+    from_reservation = serializers.PrimaryKeyRelatedField(
+        queryset=ReservationRecord.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    from_reservation_number = serializers.CharField(
+        source="from_reservation.reservation_number",
+        read_only=True,
+        default="",
+    )
     is_overdue = serializers.BooleanField(read_only=True)
     issued_by_name = serializers.CharField(
         source="issued_by.get_username",
@@ -1207,6 +1232,8 @@ class IssueRecordSerializer(serializers.ModelSerializer):
             "assigned_to_name_input",
             "assigned_to_kind_input",
             "assigned_to_party",
+            "from_reservation",
+            "from_reservation_number",
             "reason",
             "issue_date",
             "expected_return_date",

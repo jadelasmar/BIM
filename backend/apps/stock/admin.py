@@ -518,6 +518,7 @@ class IssueRecordAdmin(admin.ModelAdmin):
     list_filter = ("status", "issue_date", "isactive")
     readonly_fields = (
         "issue_number",
+        "from_reservation",
         "returned_at",
         "crdate",
     )
@@ -532,6 +533,7 @@ class IssueRecordAdmin(admin.ModelAdmin):
                     "issue_number",
                     "issued_to",
                     "assigned_to",
+                    "from_reservation",
                     "reason",
                     "issue_date",
                     "expected_return_date",

@@ -1112,6 +1112,7 @@ def release_reservation_record(
     released_by=None,
     release_reason="",
     cancel=False,
+    released_date=None,
 ):
     reservation = ReservationRecord.objects.select_for_update().get(pk=reservation.pk)
     if reservation.status != ReservationRecord.STATUS_ACTIVE:
@@ -1167,7 +1168,7 @@ def release_reservation_record(
             reason=reservation.release_reason,
             notes=reservation.release_reason,
             performed_by=released_by,
-            movement_date=timezone.localdate(),
+            movement_date=released_date or timezone.localdate(),
             reservation_record=reservation,
             reference=reservation.reservation_number,
         )
@@ -1191,10 +1192,38 @@ def create_issue_record(
     expected_return_date=None,
     notes="",
     issued_by=None,
+    from_reservation=None,
 ):
     unique_ids = list(dict.fromkeys(unit_ids or []))
     if not unique_ids:
         raise ValidationError("At least one stock unit is required.")
+
+    # Assigning a reservation held for an employee: it is released and its units
+    # assigned in this same transaction. Client reservations are delivered instead.
+    reservation = None
+    if from_reservation is not None:
+        reservation = ReservationRecord.objects.select_for_update().get(
+            pk=from_reservation.pk
+        )
+        if reservation.status != ReservationRecord.STATUS_ACTIVE:
+            raise ValidationError("Only active reservations can be assigned.")
+        if reservation.reserved_for_type != ReservationRecord.TYPE_INTERNAL:
+            raise ValidationError(
+                "Only reservations for an employee can be assigned. Client reservations are delivered."
+            )
+        reserved_ids = set(
+            reservation.items.filter(isactive=True).values_list("product_unit_id", flat=True)
+        )
+        if set(unique_ids) != reserved_ids:
+            raise ValidationError(
+                "An assignment from a reservation must include all of that reservation's units."
+            )
+        issue_date = issue_date or timezone.localdate()
+        # An earlier date would put the assignment before the reservation in the history.
+        if issue_date < timezone.localtime(reservation.reserved_at).date():
+            raise ValidationError("Assignment date cannot be before the reservation date.")
+        if assigned_to is None and not (assigned_to_name_input or "").strip():
+            assigned_to = reservation.reserved_for_internal
 
     assignee = _resolve_internal_party(
         assigned_to, assigned_to_name_input, assigned_to_kind_input
@@ -1207,6 +1236,14 @@ def create_issue_record(
         and expected_return_date < issue_date
     ):
         raise ValidationError("Expected return date cannot be before the assignment date.")
+
+    if reservation is not None:
+        release_reservation_record(
+            reservation,
+            released_by=issued_by,
+            release_reason=f"Assigned to {assignee.name}",
+            released_date=issue_date,
+        )
 
     units = list(
         ProductUnit.objects.select_for_update()
@@ -1238,6 +1275,7 @@ def create_issue_record(
         expected_return_date=expected_return_date,
         notes=notes,
         issued_by=issued_by,
+        from_reservation=reservation,
     )
 
     for unit in units:

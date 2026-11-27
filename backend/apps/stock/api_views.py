@@ -607,6 +607,7 @@ class ReservationRecordListCreateAPIView(WritePermissionRequiredMixin, generics.
                 "items__product",
                 "items__product_unit",
                 "deliveries",
+                "issues",
             )
             .order_by("-reserved_at", "-reservation_number")
         )
@@ -659,6 +660,7 @@ class ReservationRecordDetailAPIView(WritePermissionRequiredMixin, generics.Retr
                 "items__product",
                 "items__product_unit",
                 "deliveries",
+                "issues",
             )
         )
 
@@ -716,7 +718,7 @@ class IssueRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
         _require_perm(self.request.user, stock_constants.VIEW_ISSUE_RECORD)
         queryset = (
             IssueRecord.objects.all()
-            .select_related("issued_by", "returned_by", "assigned_to")
+            .select_related("issued_by", "returned_by", "assigned_to", "from_reservation")
             .prefetch_related(
                 "items",
                 "items__product",
@@ -741,6 +743,9 @@ class IssueRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_ISSUE_RECORD)
         _require_perm(self.request.user, stock_constants.CHANGE_PRODUCT_UNIT)
+        if serializer.validated_data.get("from_reservation") is not None:
+            # Assigning from a reservation also releases it.
+            _require_perm(self.request.user, stock_constants.CHANGE_RESERVATION_RECORD)
         serializer.save()
 
 
@@ -761,7 +766,7 @@ class IssueRecordDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUp
         _require_perm(self.request.user, stock_constants.VIEW_ISSUE_RECORD)
         return (
             IssueRecord.objects.all()
-            .select_related("issued_by", "returned_by", "assigned_to")
+            .select_related("issued_by", "returned_by", "assigned_to", "from_reservation")
             .prefetch_related(
                 "items",
                 "items__product",

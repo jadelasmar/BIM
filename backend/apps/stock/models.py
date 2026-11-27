@@ -815,6 +815,15 @@ class IssueRecord(models.Model):
     )
     return_reason = models.TextField(blank=True)
     returned_at = models.DateTimeField(blank=True, null=True)
+    # Set when the assignment was created straight from an employee's reservation:
+    # the reservation is released and its units assigned in one step.
+    from_reservation = models.ForeignKey(
+        "ReservationRecord",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="issues",
+    )
     crdate = models.DateTimeField(auto_now_add=True)
     isactive = models.BooleanField(default=True)
 
