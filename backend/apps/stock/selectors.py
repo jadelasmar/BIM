@@ -855,6 +855,36 @@ def _search_group(key, label, queryset, mapper, limit):
     }
 
 
+def _stock_count_annotations(units_path, extra_filter=Q()):
+    """Available and in-stock unit counts as queryset annotations, with the same
+    definitions as Product.available_units and Product.total_units."""
+    active = extra_filter & Q(**{f"{units_path}__isactive": True})
+    return {
+        "search_available_units": Count(
+            units_path,
+            filter=active & Q(**{f"{units_path}__status": ProductUnit.STATUS_AVAILABLE}),
+        ),
+        "search_total_units": Count(
+            units_path,
+            filter=active & Q(**{f"{units_path}__status__in": ProductUnit.IN_STOCK_STATUSES}),
+        ),
+    }
+
+
+def _search_stock_fields(user, obj, filter_name):
+    """The stock counts of a product or group result, plus the link to its
+    available units for users who can view stock units."""
+    units_href = ""
+    if user.has_perm(stock_constants.VIEW_PRODUCT_UNIT):
+        params = {"view": "units", filter_name: obj.pk, "status": ProductUnit.STATUS_AVAILABLE}
+        units_href = reverse("inventory") + "?" + urlencode(params)
+    return {
+        "available_units": obj.search_available_units,
+        "total_units": obj.search_total_units,
+        "units_href": units_href,
+    }
+
+
 def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
     """Search across every record type the given user can view.
 
@@ -873,7 +903,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             | Q(sku__icontains=query)
             | Q(barcode__icontains=query)
             | Q(group__name__icontains=query)
-        ).order_by("descript")
+        ).annotate(**_stock_count_annotations("units")).order_by("descript")
         group = _search_group(
             "products",
             "Products",
@@ -883,6 +913,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
                 "title": product.descript,
                 "subtitle": product.sku,
                 "href": reverse("inventory_product_detail", kwargs={"pk": product.pk}),
+                **_search_stock_fields(user, product, "product"),
             },
             limit,
         )
@@ -890,7 +921,12 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             groups.append(group)
 
     if user.has_perm(stock_constants.VIEW_PRODUCT_GROUP):
-        matches = ProductGroup.objects.filter(isactive=True, name__icontains=query).order_by("name")
+        # A group's numbers merge its active member products, as group_stock_totals() does.
+        matches = (
+            ProductGroup.objects.filter(isactive=True, name__icontains=query)
+            .annotate(**_stock_count_annotations("products__units", Q(products__isactive=True)))
+            .order_by("name")
+        )
         group = _search_group(
             "product_groups",
             "Product Groups",
@@ -900,6 +936,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
                 "title": product_group.name,
                 "subtitle": "Product group",
                 "href": reverse("inventory_groups") + "?" + urlencode({"open": product_group.pk}),
+                **_search_stock_fields(user, product_group, "group"),
             },
             limit,
         )

@@ -237,6 +237,7 @@ class ProductUnitListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
         category = self.request.query_params.get("category", "").strip()
         brand = self.request.query_params.get("brand", "").strip()
         product = self.request.query_params.get("product", "").strip()
+        group = self.request.query_params.get("group", "").strip()
 
         if query:
             queryset = queryset.filter(
@@ -256,6 +257,13 @@ class ProductUnitListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
             queryset = queryset.filter(product__model__brand_id=brand)
         if product:
             queryset = queryset.filter(product_id=product)
+        if group:
+            # The same members a group's merged stock numbers count.
+            queryset = queryset.filter(
+                product__group_id=group,
+                product__group__isactive=True,
+                product__isactive=True,
+            )
 
         return queryset
 

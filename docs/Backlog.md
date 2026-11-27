@@ -35,3 +35,4 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - Operations | Client return and repair header edits have no rollback test (covered only by the atomic guard) | small fix | open
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
+- Inventory | Search shows available count; Stock Units defaults to Available with status chips and serial copy | small fix | done

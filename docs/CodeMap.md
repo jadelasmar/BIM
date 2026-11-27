@@ -257,6 +257,10 @@ Shared dark/light theme helpers.
 
 Display formatting helpers for counts, dates, and currency.
 
+### `frontend/src/utils/clipboard.js`
+
+`copyText`: clipboard write with a fallback for plain-HTTP addresses.
+
 ### `frontend/src/assets/brand/`
 
 Editable logos:

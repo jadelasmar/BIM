@@ -5,8 +5,9 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError, models
+from django.db import IntegrityError, connection, models
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
@@ -58,6 +59,7 @@ from .models import (
     IssueItem,
     IssueRecord,
     Product,
+    ProductGroup,
     ProductModel,
     ProductUnit,
     ReceivingItem,
@@ -7210,6 +7212,89 @@ class LimitedPermissionVisibilityTests(TestCase):
         self._login("full-viewer", viewer=True)
         self.assertIn("repairs", self._search_keys())
         self.assertEqual(self._recent_types(), self.RECENT_TYPES)
+
+
+class SearchStockCountTests(TestCase):
+    """Product and group search results carry the available / in-stock counts and
+    a link to the available units; the unit list can be limited to a group."""
+
+    def setUp(self):
+        category = Category.objects.create(name="Drawers")
+        brand = Brand.objects.create(brandname="Posiflex")
+        self.group = ProductGroup.objects.create(name="Cash drawers")
+        self.product = self._product(category, brand, "CR1", self.group)
+        self.empty = self._product(category, brand, "CR2", None)
+        retired = self._product(category, brand, "CR3", self.group)
+        retired.isactive = False
+        retired.save()
+        statuses = ("available", "available", "reserved", "issued", "repair", "sold", "removed", "inactive")
+        for number, status in enumerate(statuses):
+            ProductUnit.objects.create(product=self.product, serial_number=f"SSC-{number}", status=status)
+        ProductUnit.objects.create(product=self.product, serial_number="SSC-OFF", isactive=False)
+        ProductUnit.objects.create(product=retired, serial_number="SSC-RETIRED")
+
+    def _product(self, category, brand, name, group):
+        model = ProductModel.objects.create(brand=brand, modelname=name)
+        return Product.objects.create(descript=f"Cash drawer {name}", category=category, model=model, group=group)
+
+    def _login(self, *codenames):
+        user = User.objects.create_user(username="counter", password="test-pass")
+        user.groups.clear()
+        user.user_permissions.set(Permission.objects.filter(codename__in=codenames))
+        self.client.force_login(user)
+
+    def _search(self):
+        response = self.client.get("/api/stock/search/", {"q": "cash"})
+        self.assertEqual(response.status_code, 200, response.content)
+        return {group["key"]: group["results"] for group in response.json()["groups"]}
+
+    def test_product_and_group_results_carry_counts_and_unit_links(self):
+        self._login("view_product", "view_productgroup", "view_productunit")
+        groups = self._search()
+        products = {result["id"]: result for result in groups["products"]}
+
+        result = products[self.product.pk]
+        self.assertEqual((result["available_units"], result["total_units"]), (2, 5))
+        self.assertEqual(
+            (result["available_units"], result["total_units"]),
+            (self.product.available_units, self.product.total_units),
+        )
+        self.assertEqual(
+            result["units_href"], f"/inventory/?view=units&product={self.product.pk}&status=available"
+        )
+        self.assertEqual(
+            (products[self.empty.pk]["available_units"], products[self.empty.pk]["total_units"]), (0, 0)
+        )
+
+        group = groups["product_groups"][0]
+        # The retired member's unit does not count toward its group.
+        self.assertEqual((group["available_units"], group["total_units"]), (2, 5))
+        self.assertEqual(group["units_href"], f"/inventory/?view=units&group={self.group.pk}&status=available")
+
+    def test_no_unit_link_without_stock_unit_access(self):
+        self._login("view_product", "view_productgroup")
+        groups = self._search()
+        for result in groups["products"] + groups["product_groups"]:
+            self.assertEqual(result["units_href"], "")
+
+    def test_counts_do_not_add_a_query_per_product(self):
+        self._login("view_product", "view_productgroup", "view_productunit")
+        with CaptureQueriesContext(connection) as before:
+            self._search()
+        category = self.product.category
+        brand = self.product.model.brand
+        for number in range(3):
+            extra = self._product(category, brand, f"X{number}", None)
+            ProductUnit.objects.create(product=extra, serial_number=f"SSC-X{number}")
+        with CaptureQueriesContext(connection) as after:
+            self._search()
+        self.assertEqual(len(after), len(before))
+
+    def test_unit_list_can_be_limited_to_a_groups_active_members(self):
+        self._login("view_productunit")
+        response = self.client.get("/api/stock/product-units/", {"group": self.group.pk, "status": "available"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual({row["serial_number"] for row in response.json()}, {"SSC-0", "SSC-1"})
 
 
 class MediaAccessTests(TestCase):

@@ -253,6 +253,23 @@ Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>
 
 References that link: product name and serial in every record item table (serial opens the product page filtered to that unit, generic serials excluded), supplier/client names in lists and details, Original Delivery on Client Return, movement history serial and record references (`MovementReference`), Stock Units and unit register product/supplier, global search results (real anchors), Unit Journey steps and Stock Units "Where" (backend href). Not linked, no page exists: users, employees, Edit History values.
 
+## Available counts
+
+`AvailableCount` (`AppRouter.jsx`, above `GlobalSearch`) is the one way a product's stock shows where it is chosen from a list: "N available", plus " · M in stock" when the in-stock total differs; zero is muted, never hidden. Used by:
+
+- Global search product and product group results (`available_units`, `total_units`). The count links to the result's `units_href` (Stock Units filtered to that product or group, status Available); it is plain text without stock-unit view permission.
+- Receive Stock / Add Unit product search results and the Create Repair client-item Product dropdown (`SearchableCreatableSelect` `renderOptionMeta`, shown under the option name).
+- Real-serial rows of the Delivery, Reservation, Temporary Assignment, Repair and Removal unit pickers: the product's available count among the loaded units (`buildUnitPickerRows` sets `row.available`). Generic rows already show their own count. Client Return picks sold units, so it shows none.
+
+## Inventory Stock Units view
+
+- URL: `/inventory/?view=units&status=<filter>&product=<id>` (or `&group=<id>`). `product` or `group` alone also opens the view. The filter, product and group survive refresh and can be linked. Unknown values fall back to Available with no product.
+- Filter chips with counts: Available (default), In stock (available + reserved + issued + repair), Sold, Removed, All. Reserved, Issued, Repair and Inactive alone are in the "Other status" select beside them.
+- The view fetches every unit matching the search and product/group, then filters by chip in the browser, so chip counts follow the search. Counts are of listed units, so Sold includes client-owned items that a product's own sold count leaves out.
+- A search that matches nothing under the current filter but something under All says so, with a Show all button.
+- Switching between Products and Stock Units rewrites the URL parameters, so neither view reads the other's `status`.
+- `UnitSerial` shows each serial with a copy button (toast "Serial copied"), or "No serial" without one for a generic unit. It is also used by the Product Details unit register. `utils/clipboard.js` falls back to the older copy command on plain-HTTP addresses.
+
 ## Generic (no-serial) units in the UI
 
 - Receive Stock sends only typed/scanned serials plus `auto_serial_count`; Add Unit omits `serial_number` when none was typed. The backend makes and flags the serials. A blank serial box means "generic unit".
@@ -260,7 +277,7 @@ References that link: product name and serial in every record item table (serial
 - Selected lists show generic units of one product as one row with a count and one remove button. Create Delivery's reference sale price is one input per merged row, applied to each unit in it.
 - Client Return takes generic units from `returnable-generic-groups/`: one row per product and client ("N returnable"), oldest delivery first; once a unit is picked only that client's rows are offered.
 - Record detail item tables (Receiving, Delivery, Reservation, Issue, Repair, Removal, Client Return) merge identical generic lines through `groupGenericItems` into "No serial / N units"; real serials list individually. The Receiving and Delivery edit panels edit a merged line for every item in it.
-- Inventory Stock Units view still lists every unit with its serial and adds a Serial Type column (Generated / Real); its CSV gains `Serial Type` after `Serial Number`. The Product Details unit register tags generated serials.
+- Inventory Stock Units view still lists every unit, one row each, with a Serial Type column (Generated / Real). On screen a generic unit reads "No serial" there and in the Product Details unit register; the CSV keeps the stored serial, with `Serial Type` after `Serial Number`.
 - The printed notes (see Signatures and printable notes) reuse `groupGenericItems`: real serials one line each, generic units of a product one line with a count and "No serial".
 
 ## Signatures and printable notes
@@ -286,7 +303,7 @@ Products view (`inventory-<date>.csv`): one row per ungrouped product and one ro
 - Reserved For / Assigned To / Repair At list each party with its unit count, e.g. `Acme Ltd (2); Beta Co (1)`, empty when none. They are derived from the same per-unit "where" text as the Stock Units view ("Reserved for X", "With X", "At <vendor>"), fetched on export from the existing `product-units?with_location=1` endpoint (only when a listed product has reserved, issued or repair units). A repair with no supplier shows as `No supplier`. If that fetch fails, a toast is shown and nothing is downloaded.
 - "Assigned To" is the UI's own term for the Issue workflow's party (Temporary Assignments).
 
-Stock Units view (`stock-units-<date>.csv`): `Serial Number, Serial Type, Product, SKU, Status, Where, Supplier, Cost, Purchase Date, Notes, Group` (`Serial Type` is `Generated` or `Real`).
+Stock Units view (`stock-units-<date>.csv`): the units listed under the current filter, product and search (Available by default). Columns: `Serial Number, Serial Type, Product, SKU, Status, Where, Supplier, Cost, Purchase Date, Notes, Group` (`Serial Type` is `Generated` or `Real`).
 
 ## Role-Aware Actions
 

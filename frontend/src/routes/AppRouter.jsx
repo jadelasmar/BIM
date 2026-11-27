@@ -44,6 +44,7 @@ import { toneClasses, workflowMeta } from "../constants/uiRegistry";
 import { DEFAULT_THEME_STORAGE_KEY, applyTheme, currentTheme } from "../hooks/useTheme";
 import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
 import { formatCount, formatCurrency, formatDate, todayLocal } from "../utils/formatters";
+import { copyText } from "../utils/clipboard";
 import SignaturePad from "../components/signature/SignaturePad";
 import PrintPreview from "../components/print/PrintPreview";
 import logoPrimary from "../assets/brand/logo-primary.svg";
@@ -214,6 +215,27 @@ function Topbar({ data, onOpenSidebar }) {
   );
 }
 
+// "3 available", plus the in-stock total (available + reserved + issued +
+// repair) when it differs.
+function stockCountText(available, total) {
+  const text = `${formatCount(available)} available`;
+  return total === undefined || total === available ? text : `${text} · ${formatCount(total)} in stock`;
+}
+
+// The one way a product's stock is shown where it is picked from a list (global
+// search, unit and product pickers). Zero is muted, never hidden.
+function AvailableCount({ available, total, className = "" }) {
+  return (
+    <span
+      className={`whitespace-nowrap font-sans text-xs font-semibold ${
+        available ? "text-[var(--tone-green-text)]" : "text-zinc-400"
+      } ${className}`}
+    >
+      {stockCountText(available, total)}
+    </span>
+  );
+}
+
 const GLOBAL_SEARCH_MIN_QUERY_LENGTH = 2;
 const GLOBAL_SEARCH_DEBOUNCE_MS = 300;
 
@@ -313,17 +335,31 @@ function GlobalSearch({ data }) {
                     {group.label} ({group.count})
                   </p>
                   {group.results.map((result) => (
-                    <a
-                      key={`${group.key}-${result.id}`}
-                      href={result.href}
-                      onMouseDown={(event) => event.preventDefault()}
-                      className="flex w-full flex-col items-start rounded px-3 py-2 text-left hover:bg-nexus-panel2"
-                    >
-                      <span className="truncate text-sm font-semibold text-white">{result.title}</span>
-                      {result.subtitle ? (
-                        <span className="truncate text-xs text-zinc-400">{result.subtitle}</span>
-                      ) : null}
-                    </a>
+                    <div key={`${group.key}-${result.id}`} className="flex flex-col rounded hover:bg-nexus-panel2 sm:flex-row sm:items-center">
+                      <a
+                        href={result.href}
+                        onMouseDown={(event) => event.preventDefault()}
+                        className="flex min-w-0 flex-col items-start px-3 py-2 text-left sm:flex-1"
+                      >
+                        <span className="max-w-full truncate text-sm font-semibold text-white">{result.title}</span>
+                        {result.subtitle ? (
+                          <span className="max-w-full truncate text-xs text-zinc-400">{result.subtitle}</span>
+                        ) : null}
+                      </a>
+                      {result.available_units === undefined ? null : result.units_href ? (
+                        <a
+                          href={result.units_href}
+                          onMouseDown={(event) => event.preventDefault()}
+                          aria-label={`View available units of ${result.title}: ${stockCountText(result.available_units, result.total_units)}`}
+                          title="View available units"
+                          className="mx-3 mb-2 shrink-0 self-start rounded border border-nexus-line px-2 py-1 hover:border-[var(--bim-orange-focus)] sm:mx-0 sm:mb-0 sm:mr-1 sm:self-center"
+                        >
+                          <AvailableCount available={result.available_units} total={result.total_units} />
+                        </a>
+                      ) : (
+                        <AvailableCount available={result.available_units} total={result.total_units} className="mx-3 mb-2 shrink-0 sm:mx-0 sm:mb-0 sm:mr-3" />
+                      )}
+                    </div>
                   ))}
                 </div>
               ))
@@ -2489,7 +2525,7 @@ function CreateReservationPage({ data }) {
                 rows={pickerRows}
                 className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
-                renderUnit={(unit) => (
+                renderUnit={(unit, available) => (
                     <button
                       key={unit.id}
                       onClick={() => addUnit(unit)}
@@ -2497,7 +2533,10 @@ function CreateReservationPage({ data }) {
                       className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                     >
                       <span>
-                        <span className="block text-sm font-bold text-white">{unit.product_name}</span>
+                        <span className="block text-sm font-bold text-white">
+                          {unit.product_name}
+                          <AvailableCount available={available} className="ml-2" />
+                        </span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />
@@ -2574,6 +2613,13 @@ function buildUnitPickerRows(units, selectedIds, query, { limit = 8, requireQuer
   const needle = query.trim().toLowerCase();
   const rows = [];
   const generic = new Map();
+  // Each product's available count, shown beside its name on a real-serial row
+  // (a generic row already shows its own count).
+  const availableByProduct = new Map();
+  for (const unit of units) {
+    if (unit.status !== "available") continue;
+    availableByProduct.set(unit.product, (availableByProduct.get(unit.product) || 0) + 1);
+  }
   for (const unit of units) {
     if (selectedIds.has(unit.id)) continue;
     const isGeneric = groupGeneric && Boolean(unit.serial_is_generated);
@@ -2584,7 +2630,7 @@ function buildUnitPickerRows(units, selectedIds, query, { limit = 8, requireQuer
       if (!text.toLowerCase().includes(needle)) continue;
     }
     if (!isGeneric) {
-      rows.push({ kind: "unit", key: `unit-${unit.id}`, unit });
+      rows.push({ kind: "unit", key: `unit-${unit.id}`, unit, available: availableByProduct.get(unit.product) || 0 });
       continue;
     }
     const key = genericGroupKey(unit);
@@ -2667,8 +2713,8 @@ function GenericUnitRow({ row, onAdd }) {
   );
 }
 
-// The picker's result list. `renderUnit(unit)` draws a real-serial unit exactly
-// as that page always did; generic rows are drawn here.
+// The picker's result list. `renderUnit(unit, available)` draws a real-serial
+// unit, with its product's available count; generic rows are drawn here.
 function UnitPickerResults({ rows, renderUnit, onAddGeneric, className }) {
   if (!rows.length) return null;
   return (
@@ -2677,7 +2723,7 @@ function UnitPickerResults({ rows, renderUnit, onAddGeneric, className }) {
         row.kind === "generic" ? (
           <GenericUnitRow key={row.key} row={row} onAdd={onAddGeneric} />
         ) : (
-          renderUnit(row.unit)
+          renderUnit(row.unit, row.available)
         )
       )}
     </div>
@@ -3535,7 +3581,7 @@ function CreateIssuePage({ data }) {
                 rows={pickerRows}
                 className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
-                renderUnit={(unit) => (
+                renderUnit={(unit, available) => (
                     <button
                       key={unit.id}
                       onClick={() => addUnit(unit)}
@@ -3543,7 +3589,10 @@ function CreateIssuePage({ data }) {
                       className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                     >
                       <span>
-                        <span className="block text-sm font-bold text-white">{unit.product_name}</span>
+                        <span className="block text-sm font-bold text-white">
+                          {unit.product_name}
+                          <AvailableCount available={available} className="ml-2" />
+                        </span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />
@@ -4221,7 +4270,9 @@ function CreateRepairPage({ data }) {
         setProductOptions(
           products.map((product) => ({
             id: product.id,
-            name: `${product.display_name || product.descript || product.name || "Product"} (${product.sku})`
+            name: `${product.display_name || product.descript || product.name || "Product"} (${product.sku})`,
+            available: product.available_units,
+            total: product.total_units
           }))
         )
       )
@@ -4435,6 +4486,7 @@ function CreateRepairPage({ data }) {
                       value={item.product}
                       onChange={(value) => updateClientItem(index, "product", value)}
                       options={productOptions}
+                      renderOptionMeta={(option) => <AvailableCount available={option.available} total={option.total} />}
                       placeholder="Search product..."
                     />
                     <Field label="Serial Number" required>
@@ -4484,7 +4536,7 @@ function CreateRepairPage({ data }) {
                 rows={pickerRows}
                 className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
-                renderUnit={(unit) => (
+                renderUnit={(unit, available) => (
                     <button
                       key={unit.id}
                       onClick={() => addUnit(unit)}
@@ -4492,7 +4544,10 @@ function CreateRepairPage({ data }) {
                       className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                     >
                       <span>
-                        <span className="block text-sm font-bold text-white">{unit.product_name}</span>
+                        <span className="block text-sm font-bold text-white">
+                          {unit.product_name}
+                          <AvailableCount available={available} className="ml-2" />
+                        </span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />
@@ -5852,7 +5907,7 @@ function CreateRemovalPage({ data }) {
                 rows={pickerRows}
                 className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
-                renderUnit={(unit) => (
+                renderUnit={(unit, available) => (
                     <button
                       key={unit.id}
                       onClick={() => addUnit(unit)}
@@ -5860,7 +5915,10 @@ function CreateRemovalPage({ data }) {
                       className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                     >
                       <span>
-                        <span className="block text-sm font-bold text-white">{unit.product_name}</span>
+                        <span className="block text-sm font-bold text-white">
+                          {unit.product_name}
+                          <AvailableCount available={available} className="ml-2" />
+                        </span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />
@@ -7515,31 +7573,47 @@ function deliveryStatusClass(record) {
   return "delivered";
 }
 
+// Whether an Inventory URL opens the Stock Units view: ?view=units, or a
+// product / group filter, which only that view has.
+function isStockUnitsUrl(params) {
+  return params.get("view") === "units" || params.has("product") || params.has("group");
+}
+
 function InventoryPage({ data }) {
   const { showError } = useToast();
   const initialInventoryParams = new URLSearchParams(window.location.search);
+  const openedOnUnits = isStockUnitsUrl(initialInventoryParams);
   const [products, setProducts] = useState([]);
   const [summary, setSummary] = useState(null);
   const [refs, setRefs] = useState({ categories: [], brands: [] });
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [brand, setBrand] = useState("");
-  const [status, setStatus] = useState(() => initialInventoryParams.get("status") || "");
+  // In a Stock Units URL, ?status= is that view's chip, not the product filter.
+  const [status, setStatus] = useState(() => (openedOnUnits ? "" : initialInventoryParams.get("status") || ""));
   const [stockFilter, setStockFilter] = useState(() => initialInventoryParams.get("stock") || "");
   const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // Products (one row per catalogue item) or Stock Units (one row per serial,
   // with where it is now). Kept in the URL so refresh and links keep it.
-  const [view, setView] = useState(() => (initialInventoryParams.get("view") === "units" ? "units" : "products"));
+  const [view, setView] = useState(() => (openedOnUnits ? "units" : "products"));
   const [sort, setSort] = useState({ key: "", direction: "asc" });
   const [unitRows, setUnitRows] = useState([]);
 
+  // Each view owns the URL parameters while it is open, so one view's ?status=
+  // is never read by the other.
   function changeView(nextView) {
+    if (nextView === view) return;
     setView(nextView);
     const url = new URL(window.location.href);
-    if (nextView === "units") url.searchParams.set("view", "units");
-    else url.searchParams.delete("view");
+    for (const key of ["view", "status", "stock", "product", "group"]) url.searchParams.delete(key);
+    if (nextView === "units") {
+      url.searchParams.set("view", "units");
+    } else {
+      if (status) url.searchParams.set("status", status);
+      if (stockFilter) url.searchParams.set("stock", stockFilter);
+    }
     window.history.replaceState(null, "", url);
   }
 
@@ -7973,15 +8047,106 @@ function UnitWhere({ location }) {
   );
 }
 
-// Inventory > Stock Units: every serial across all products, with where it is
-// now (computed by the server: ?with_location=1), searchable and scannable,
-// each editable with the same form as the product page. Units of grouped
-// products sit under their group's row (merged numbers, expand arrow); a search
-// or status filter opens them so a scanned serial is never hidden.
+// One serial in a unit list: the serial with a copy button, or "No serial" for a
+// generic unit, whose made-up serial is not worth showing or copying.
+function UnitSerial({ unit, href }) {
+  const { showSuccess, showError } = useToast();
+  const generic = Boolean(unit.serial_is_generated);
+  const text = generic ? "No serial" : unit.serial_number;
+  const title = generic ? "No serial was entered for this unit" : undefined;
+
+  async function copy() {
+    try {
+      await copyText(unit.serial_number);
+      showSuccess("Serial copied");
+    } catch {
+      showError("Could not copy the serial.");
+    }
+  }
+
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      {href ? (
+        <a href={href} title={title} className="min-w-0 break-all hover:text-[var(--bim-orange-hover)]">
+          {text}
+        </a>
+      ) : (
+        <span title={title} className="min-w-0 break-all">{text}</span>
+      )}
+      {generic ? null : (
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={`Copy serial ${unit.serial_number}`}
+          title="Copy serial"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-400 hover:bg-nexus-panel2 hover:text-[var(--bim-orange-text)]"
+        >
+          <Icon name="copy" className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+// Stock Units filter chips; `statuses: null` lists everything.
+const STOCK_UNIT_CHIPS = [
+  { key: "available", label: "Available", statuses: ["available"] },
+  { key: "in_stock", label: "In stock", statuses: ["available", "reserved", "issued", "repair"] },
+  { key: "sold", label: "Sold", statuses: ["sold"] },
+  { key: "removed", label: "Removed", statuses: ["removed"] },
+  { key: "all", label: "All", statuses: null }
+];
+// The single statuses that have no chip of their own.
+const STOCK_UNIT_OTHER_STATUSES = [
+  ["reserved", "Reserved"],
+  ["issued", "Issued"],
+  ["repair", "Repair"],
+  ["inactive", "Inactive"]
+];
+
+function filterStockUnits(units, filter) {
+  const chip = STOCK_UNIT_CHIPS.find((entry) => entry.key === filter);
+  const statuses = chip ? chip.statuses : [filter];
+  return statuses ? units.filter((unit) => statuses.includes(unit.status)) : units;
+}
+
+// The Stock Units filter held in the URL: ?status=<chip or status>, plus an
+// optional ?product=<id> or ?group=<id>. Anything unknown falls back to the default.
+function readStockUnitParams() {
+  const params = new URLSearchParams(window.location.search);
+  const status = params.get("status");
+  const known = [...STOCK_UNIT_CHIPS.map((chip) => chip.key), ...STOCK_UNIT_OTHER_STATUSES.map(([key]) => key)];
+  const id = (key) => (/^\d+$/.test(params.get(key) || "") ? params.get(key) : "");
+  return {
+    filter: known.includes(status) ? status : "available",
+    product: id("product"),
+    group: id("product") ? "" : id("group")
+  };
+}
+
+function writeStockUnitParams({ filter, product, group }) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("view", "units");
+  url.searchParams.set("status", filter);
+  for (const [key, value] of [["product", product], ["group", group]]) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  window.history.replaceState(null, "", url);
+}
+
+// Inventory > Stock Units: every serial across all products (or of the one
+// product / group in the URL), with where it is now (computed by the server:
+// ?with_location=1), searchable and scannable, each editable with the same form
+// as the product page. The status chips filter the loaded units, so their counts
+// follow the search. Units of grouped products sit under their group's row
+// (merged numbers, expand arrow); a search or a non-default filter opens them so
+// a scanned serial is never hidden.
 function InventoryUnitsView({ data, onRowsChange }) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
+  const [params, setParams] = useState(readStockUnitParams);
   const [units, setUnits] = useState([]);
+  const [products, setProducts] = useState([]);
   const [groups, setGroups] = useState({});
   const [expanded, setExpanded] = useState(() => new Set());
   const [showEmpty, setShowEmpty] = useState(() => new Set());
@@ -7993,13 +8158,14 @@ function InventoryUnitsView({ data, onRowsChange }) {
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      const params = new URLSearchParams({ with_location: "1" });
-      if (query.trim()) params.set("q", query.trim());
-      if (status) params.set("status", status);
+      const search = new URLSearchParams({ with_location: "1" });
+      if (query.trim()) search.set("q", query.trim());
+      if (params.product) search.set("product", params.product);
+      if (params.group) search.set("group", params.group);
       setLoading(true);
       setError("");
       try {
-        const response = await fetch(`${data.api.productUnits}?${params.toString()}`, { signal: controller.signal });
+        const response = await fetch(`${data.api.productUnits}?${search.toString()}`, { signal: controller.signal });
         if (response.status === 401 || response.status === 403) {
           throw new Error("Stock-unit details require stock-unit access.");
         }
@@ -8018,29 +8184,50 @@ function InventoryUnitsView({ data, onRowsChange }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [data.api.productUnits, query, status]);
+  }, [data.api.productUnits, query, params.product, params.group]);
 
   // Merged numbers and the member breakdown of every group, from the product list.
   useEffect(() => {
     const controller = new AbortController();
     fetch(data.api.products, { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : []))
-      .then((products) => {
+      .then((productList) => {
         const next = {};
-        for (const row of buildInventoryRows(products)) {
+        for (const row of buildInventoryRows(productList)) {
           if (row.kind === "group") next[row.groupId] = row;
         }
+        setProducts(productList);
         setGroups(next);
       })
       .catch(() => {});
     return () => controller.abort();
   }, [data.api.products]);
 
-  useEffect(() => {
-    onRowsChange?.(units);
-  }, [units, onRowsChange]);
+  const listedUnits = useMemo(() => filterStockUnits(units, params.filter), [units, params.filter]);
 
-  const visibleUnits = useMemo(() => units.slice(0, INVENTORY_UNIT_ROW_LIMIT), [units]);
+  useEffect(() => {
+    onRowsChange?.(listedUnits);
+  }, [listedUnits, onRowsChange]);
+
+  function changeParams(changes) {
+    const next = { ...params, ...changes };
+    setParams(next);
+    writeStockUnitParams(next);
+  }
+
+  // The product or group the list is limited to, named for the removable label.
+  const scopeName = params.product
+    ? products.find((product) => String(product.id) === params.product)?.display_name || `Product #${params.product}`
+    : params.group
+      ? groups[params.group]?.name || `Group #${params.group}`
+      : "";
+  const filterLabel = (
+    STOCK_UNIT_CHIPS.find((chip) => chip.key === params.filter)?.label ||
+    STOCK_UNIT_OTHER_STATUSES.find(([key]) => key === params.filter)?.[1] ||
+    ""
+  ).toLowerCase();
+
+  const visibleUnits = useMemo(() => listedUnits.slice(0, INVENTORY_UNIT_ROW_LIMIT), [listedUnits]);
 
   // Ungrouped units stay one row each; a group's units gather under one row,
   // placed where its first unit would have been.
@@ -8063,7 +8250,7 @@ function InventoryUnitsView({ data, onRowsChange }) {
     return list;
   }, [visibleUnits]);
 
-  const filtering = Boolean(query.trim() || status);
+  const filtering = Boolean(query.trim() || scopeName || !["available", "all"].includes(params.filter));
   const isOpen = (groupId) => filtering || expanded.has(groupId);
 
   function toggleIn(setter, id) {
@@ -8126,9 +8313,9 @@ function InventoryUnitsView({ data, onRowsChange }) {
   const renderMobileUnit = (unit, nested = false) => (
     <ClickableRow as="li" key={unit.id} href={unitProductHref(unit)} className={`py-3 ${nested ? "bg-nexus-panel2 pl-8 pr-4" : "px-4"}`}>
       <div className="flex items-start justify-between gap-3">
-        <a href={unitProductHref(unit)} className="min-w-0 break-all font-mono text-sm font-semibold text-[var(--bim-orange-text)]">
-          {unit.serial_number}
-        </a>
+        <span className="min-w-0 font-mono text-sm font-semibold text-[var(--bim-orange-text)]">
+          <UnitSerial unit={unit} href={unitProductHref(unit)} />
+        </span>
         <Status status={unit.status_label || unit.status} statusClass={unit.status} />
       </div>
       <p className="mt-1 text-sm font-semibold text-white">
@@ -8153,10 +8340,8 @@ function InventoryUnitsView({ data, onRowsChange }) {
 
   const renderDesktopUnit = (unit, nested = false) => (
     <ClickableRow key={unit.id} href={unitProductHref(unit)} className={`border-t border-nexus-line hover:bg-nexus-panel2/60 ${nested ? "bg-nexus-panel2" : ""}`}>
-      <td className={`py-3 ${nested ? "pl-12 pr-4" : "px-4"}`}>
-        <a href={unitProductHref(unit)} className="font-mono text-xs font-semibold text-[var(--bim-orange-text)] hover:text-white">
-          {unit.serial_number}
-        </a>
+      <td className={`py-3 font-mono text-xs font-semibold text-[var(--bim-orange-text)] ${nested ? "pl-12 pr-4" : "px-4"}`}>
+        <UnitSerial unit={unit} href={unitProductHref(unit)} />
       </td>
       <td className="px-4 py-3 text-zinc-400">{serialTypeLabel(unit)}</td>
       <td className="px-4 py-3">
@@ -8204,31 +8389,74 @@ function InventoryUnitsView({ data, onRowsChange }) {
             onScan={setQuery}
             placeholder="Search serial number, product, group, SKU, or barcode..."
           />
-          <Select
-            value={status}
-            onChange={setStatus}
-            options={[
-              ["available", "Available"],
-              ["reserved", "Reserved"],
-              ["issued", "Issued"],
-              ["sold", "Sold"],
-              ["repair", "Repair"],
-              ["inactive", "Inactive"],
-              ["removed", "Removed"]
-            ]}
-            label="All statuses"
-          />
           <span className="text-right text-xs text-zinc-500 md:ml-auto">
-            {loading ? "Loading..." : `${formatCount(units.length)} units`}
+            {loading ? "Loading..." : `${formatCount(listedUnits.length)} units`}
           </span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
+          {STOCK_UNIT_CHIPS.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              aria-pressed={params.filter === chip.key}
+              onClick={() => changeParams({ filter: chip.key })}
+              className={`inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-semibold ${
+                params.filter === chip.key
+                  ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
+                  : "border-nexus-line text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-200"
+              }`}
+            >
+              {chip.label}
+              <span className="rounded bg-nexus-panel2 px-1.5 py-0.5 text-xs text-zinc-300">
+                {loading && !units.length ? "-" : formatCount(filterStockUnits(units, chip.key).length)}
+              </span>
+            </button>
+          ))}
+          <Select
+            value={STOCK_UNIT_OTHER_STATUSES.some(([key]) => key === params.filter) ? params.filter : ""}
+            onChange={(value) => changeParams({ filter: value || "available" })}
+            options={STOCK_UNIT_OTHER_STATUSES}
+            label="Other status"
+          />
+          {scopeName ? (
+            <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-control border border-[var(--bim-orange-focus)] pl-3 pr-1 text-sm text-zinc-200">
+              <span className="truncate">
+                {params.product ? "Product" : "Group"}: <span className="font-semibold">{scopeName}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => changeParams({ product: "", group: "" })}
+                aria-label="Show all products"
+                title="Show all products"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </span>
+          ) : null}
         </div>
       </section>
 
       <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
         {error ? (
           <p className="px-4 py-5 text-sm text-[var(--tone-red-text)]">{error}</p>
-        ) : !loading && !units.length ? (
-          <p className="px-4 py-5 text-sm text-zinc-500">No stock unit matches this search.</p>
+        ) : !loading && !listedUnits.length ? (
+          <p className="px-4 py-5 text-sm text-zinc-400">
+            {units.length ? (
+              <>
+                No {filterLabel} unit matches. {formatCount(units.length)} {units.length === 1 ? "unit is" : "units are"} listed under All.{" "}
+                <button
+                  type="button"
+                  onClick={() => changeParams({ filter: "all" })}
+                  className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]"
+                >
+                  Show all
+                </button>
+              </>
+            ) : (
+              "No stock unit matches this search."
+            )}
+          </p>
         ) : (
           <>
           <ul className="divide-y divide-nexus-line md:hidden">
@@ -8304,9 +8532,9 @@ function InventoryUnitsView({ data, onRowsChange }) {
           </div>
           </>
         )}
-        {units.length > visibleUnits.length ? (
+        {listedUnits.length > visibleUnits.length ? (
           <p className="border-t border-nexus-line px-4 py-3 text-xs text-zinc-500">
-            Showing {visibleUnits.length} of {formatCount(units.length)} units. Search or filter by status to find others; Export includes all of them.
+            Showing {visibleUnits.length} of {formatCount(listedUnits.length)} units. Search or filter by status to find others; Export includes all of them.
           </p>
         ) : null}
       </section>
@@ -9536,12 +9764,7 @@ function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onU
                 {visibleUnits.map((unit) => (
                   <tr key={unit.id} className="border-t border-nexus-line hover:bg-nexus-panel2/60">
                     <td className="px-4 py-3 font-mono text-xs text-[var(--bim-orange-text)]">
-                      {unit.serial_number}
-                      {unit.serial_is_generated ? (
-                        <span className="ml-2 rounded border border-nexus-line px-1.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-zinc-400" title="No serial was entered; the system made this one">
-                          {SERIAL_TYPE_LABELS.generated}
-                        </span>
-                      ) : null}
+                      <UnitSerial unit={unit} />
                       {unit.owner_client_name ? (
                         <span className="ml-2 rounded border border-nexus-line px-1.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-zinc-400" title={`Belongs to ${unit.owner_client_name}`}>
                           Client item
@@ -10736,7 +10959,10 @@ function StockEntryPage({ data, mode = "add-unit" }) {
                         className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                       >
                         <span>
-                          <span className="block text-sm font-bold text-white">{product.display_name}</span>
+                          <span className="block text-sm font-bold text-white">
+                            {product.display_name}
+                            <AvailableCount available={product.available_units} total={product.total_units} className="ml-2" />
+                          </span>
                           <span className="font-mono text-xs text-[var(--bim-orange-text)]">{product.sku}</span>
                         </span>
                         <Plus className="h-4 w-4 text-zinc-500" />
@@ -11352,7 +11578,7 @@ function CreateDeliveryPage({ data }) {
                   rows={pickerRows}
                   className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl"
                   onAddGeneric={addUnits}
-                  renderUnit={(unit) => (
+                  renderUnit={(unit, available) => (
                       <button
                         key={unit.id}
                         onClick={() => addUnit(unit)}
@@ -11360,7 +11586,10 @@ function CreateDeliveryPage({ data }) {
                         className="flex w-full items-center justify-between border-b border-nexus-line px-4 py-3 text-left last:border-b-0 hover:bg-nexus-panel2"
                       >
                         <span>
-                          <span className="block text-sm font-bold text-white">{unit.product_name}</span>
+                          <span className="block text-sm font-bold text-white">
+                            {unit.product_name}
+                            <AvailableCount available={available} className="ml-2" />
+                          </span>
                           <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.product_sku} / {unit.serial_number}</span>
                         </span>
                         <Plus className="h-4 w-4 text-zinc-500" />
@@ -12335,6 +12564,7 @@ function SearchableCreatableSelect({
   options,
   getOptionLabel = (option) => option.name,
   getOptionValue = (option) => option.id,
+  renderOptionMeta,
   onCreate,
   placeholder,
   helperText,
@@ -12429,7 +12659,15 @@ function SearchableCreatableSelect({
                 onClick={() => selectOption(option)}
                 className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm text-zinc-200 hover:bg-nexus-panel2"
               >
-                <span className="min-w-0 truncate">{getOptionLabel(option)}</span>
+                {renderOptionMeta ? (
+                  // The name wraps, with its detail on the line below, so neither is cut off.
+                  <span className="min-w-0">
+                    <span className="block break-words">{getOptionLabel(option)}</span>
+                    <span className="block">{renderOptionMeta(option)}</span>
+                  </span>
+                ) : (
+                  <span className="min-w-0 truncate">{getOptionLabel(option)}</span>
+                )}
                 {String(getOptionValue(option)) === String(value) ? <span className="text-xs text-[var(--bim-orange-text)]">Selected</span> : null}
               </button>
             ))
