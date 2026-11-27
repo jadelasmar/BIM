@@ -533,6 +533,24 @@ def unit_journey(unit):
         vendor = repair.vendor.name if repair.vendor_id else "no vendor"
         return f"Repair ({repair.repair_number}, {vendor})"
 
+    # The other steps link to whichever record the movement belongs to.
+    record_pages = (
+        ("delivery_record_id", "operations_delivery_detail"),
+        ("client_return_record_id", "operations_client_return_detail"),
+        ("receiving_record_id", "operations_receiving_detail"),
+        ("reservation_record_id", "operations_reservation_detail"),
+        ("issue_record_id", "operations_issue_detail"),
+        ("repair_record_id", "operations_repair_detail"),
+        ("removal_record_id", "operations_removal_detail"),
+    )
+
+    def record_href(movement):
+        for field, url_name in record_pages:
+            record_id = getattr(movement, field)
+            if record_id:
+                return reverse(url_name, kwargs={"pk": record_id})
+        return ""
+
     steps = []
     for m in movements:
         kind = m.movement_type
@@ -556,7 +574,7 @@ def unit_journey(unit):
             steps.append(step(m, f"Repair completed - back in stock ({repair.repair_number})", repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
         else:
             label = m.type_label
-            steps.append(step(m, f"{label} ({m.reference})" if m.reference else label, m.reference))
+            steps.append(step(m, f"{label} ({m.reference})" if m.reference else label, m.reference, record_href(m)))
     return steps
 
 

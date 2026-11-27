@@ -8790,6 +8790,30 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
         journey = self.client.get(f"/api/stock/product-units/{self.kept.pk}/journey/").json()
         self.assertIn(f"Assigned ({self.assignment.issue_number})", str(journey))
 
+    def test_journey_steps_link_to_their_records(self):
+        receiving = create_receiving_record(
+            items=[{"product": self.product, "quantity": 1, "serial_numbers": ["AWT-LINK"]}],
+            reserve_for_internal=self.employee,
+        )
+        reservation = receiving.created_reservation
+        issue = create_issue_record(
+            unit_ids=[item.product_unit_id for item in reservation.items.all()],
+            from_reservation=reservation,
+        )
+        unit = ProductUnit.objects.get(serial_number="AWT-LINK")
+
+        journey = self.client.get(f"/api/stock/product-units/{unit.pk}/journey/").json()
+
+        self.assertEqual(
+            [step["href"] for step in journey],
+            [
+                f"/operations/receiving/{receiving.pk}/",
+                f"/operations/reservations/{reservation.pk}/",
+                f"/operations/reservations/{reservation.pk}/",
+                f"/operations/issues/{issue.pk}/",
+            ],
+        )
+
     def test_search_and_recent_activity(self):
         groups = self.client.get("/api/stock/search/", {"q": "AWT-KEPT"}).json()["groups"]
         units = next(group for group in groups if group["key"] == "stock_units")
