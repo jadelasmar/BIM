@@ -10475,7 +10475,10 @@ function StockEntryPage({ data, mode = "add-unit" }) {
   const today = todayLocal();
   const [form, setForm] = useState({
     supplier: "",
-    reserveClient: "",
+    // Where received stock goes: "" keeps it in stock, "reserve" or "assign".
+    destination: "",
+    reservedForType: "client",
+    destinationValue: "",
     entryDate: today,
     poNumber: "",
     supplierInvoiceNumber: "",
@@ -10483,7 +10486,6 @@ function StockEntryPage({ data, mode = "add-unit" }) {
   });
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [clients, setClients] = useState([]);
   const [refsLoading, setRefsLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [lines, setLines] = useState([]);
@@ -10492,9 +10494,15 @@ function StockEntryPage({ data, mode = "add-unit" }) {
   const [loadError, setLoadError] = useState("");
   const { showSuccess, showError } = useToast();
   const canCreateProduct = Boolean(data.permissions?.canCreateProduct);
-  // Reserving on receipt also creates a reservation and changes unit status, so it
-  // needs the same permissions as Create Reservation.
+  // Reserving or assigning on receipt also creates that record and changes unit
+  // status, so each needs the same permissions as creating it directly.
   const canReserve = isReceiving && Boolean(data.permissions?.canCreateReservation);
+  const canAssign = isReceiving && Boolean(data.permissions?.canCreateIssue);
+  const partyLookups = usePartyLookups(data, {
+    clients: canReserve,
+    internalParties: canReserve || canAssign,
+    enabled: canReserve || canAssign
+  });
   // One token per page load, reused for every submit attempt from this form
   // instance -- lets the backend recognize and no-op a retried/double-click
   // submission instead of creating a duplicate receiving record.
@@ -10520,13 +10528,9 @@ function StockEntryPage({ data, mode = "add-unit" }) {
       if (isReceiving) {
         requests.push(fetch(data.api.suppliers, { signal: controller.signal }));
       }
-      if (canReserve) {
-        requests.push(fetch(data.api.clients, { signal: controller.signal }));
-      }
-      const [productsResponse, suppliersResponse, clientsResponse] = await Promise.all(requests);
+      const [productsResponse, suppliersResponse] = await Promise.all(requests);
       setProducts(productsResponse.ok ? await productsResponse.json() : []);
       setSuppliers(suppliersResponse?.ok ? await suppliersResponse.json() : []);
-      setClients(clientsResponse?.ok ? await clientsResponse.json() : []);
       setRefsLoading(false);
     }
 
@@ -10538,7 +10542,7 @@ function StockEntryPage({ data, mode = "add-unit" }) {
     });
 
     return () => controller.abort();
-  }, [data.api.clients, data.api.products, data.api.suppliers, isReceiving, canReserve]);
+  }, [data.api.products, data.api.suppliers, isReceiving]);
 
   useEffect(() => {
     if (preselectApplied.current || !preselectedProductId || !products.length) return;
@@ -10556,7 +10560,16 @@ function StockEntryPage({ data, mode = "add-unit" }) {
     })
     .slice(0, 6);
   const selectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(form.supplier));
-  const selectedReserveClient = clients.find((client) => String(client.id) === String(form.reserveClient));
+  const destinationOptions = [
+    ...(canReserve ? [["reserve", "Reserve for..."]] : []),
+    ...(canAssign ? [["assign", "Assign to employee"]] : [])
+  ];
+  const isAssigning = form.destination === "assign";
+  const destinationType = isAssigning ? "internal" : form.reservedForType;
+  const destinationParties = destinationType === "client" ? partyLookups.clients : partyLookups.internalParties;
+  const destinationParty = form.destination
+    ? destinationParties.find((party) => String(party.id) === String(form.destinationValue))
+    : undefined;
   const handledByName = data.user?.displayName || data.user?.username || "-";
   const totalUnits = lines.reduce((total, line) => total + Math.max(Number(line.quantity) || 0, 0), 0);
   const totalCost = lines.reduce(
@@ -10600,26 +10613,6 @@ function StockEntryPage({ data, mode = "add-unit" }) {
     addProductLine(product);
     setNewProductOpen(false);
     showSuccess(`Product ${product.display_name} created and added.`);
-  }
-
-  function createReserveClientOption(name) {
-    // Held locally until the receiving record saves -- same pending pattern as
-    // createSupplierOption; the backend creates (or reuses) the client atomically.
-    const trimmedName = name.trim();
-
-    if (!trimmedName) {
-      throw new Error("Enter a client name before creating it.");
-    }
-
-    const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const pending = { id: pendingId, name: trimmedName, __pending: true };
-    setClients((current) =>
-      [...current, pending].sort((left, right) =>
-        String(left.name || "").localeCompare(String(right.name || ""))
-      )
-    );
-    updateField("reserveClient", pendingId);
-    return pending;
   }
 
   function addProductLine(product) {
@@ -10695,6 +10688,24 @@ function StockEntryPage({ data, mode = "add-unit" }) {
     return serialNumbers;
   }
 
+  // The receiving API's fields for the chosen destination; a client or employee
+  // created in the picker is sent by name and saved with the receipt.
+  function destinationPayload() {
+    if (!form.destination) return {};
+    if (destinationType === "client") {
+      return destinationParty.__pending
+        ? { reserve_client_name_input: destinationParty.name }
+        : { reserve_for_client: destinationParty.id };
+    }
+    return internalPartyPayload(
+      form.destinationValue,
+      partyLookups.internalParties,
+      isAssigning
+        ? { idKey: "assign_to", nameKey: "assign_to_name_input", kindKey: "assign_to_kind_input" }
+        : { idKey: "reserve_for_internal", nameKey: "reserve_internal_name_input", kindKey: "reserve_internal_kind_input" }
+    );
+  }
+
   async function createReceivingRecord() {
     const itemInputs = lines.map((line) => {
       const quantity = Number(line.quantity) || 0;
@@ -10715,8 +10726,17 @@ function StockEntryPage({ data, mode = "add-unit" }) {
       };
     });
 
-    if (selectedReserveClient && !lines.some((line) => line.reserve !== false)) {
-      throw new Error("Tick at least one line to reserve for the client, or remove the client.");
+    if (form.destination) {
+      if (!destinationParty) {
+        throw new Error(
+          isAssigning
+            ? "Choose the employee to assign the stock to, or keep it in stock."
+            : "Choose who the stock is reserved for, or keep it in stock."
+        );
+      }
+      if (!lines.some((line) => line.reserve !== false)) {
+        throw new Error(`Tick at least one line to ${isAssigning ? "assign" : "reserve"}, or keep the stock.`);
+      }
     }
 
     const response = await fetch(data.api.receivingRecords, {
@@ -10729,11 +10749,7 @@ function StockEntryPage({ data, mode = "add-unit" }) {
         ...(selectedSupplier?.__pending
           ? { supplier_name_input: selectedSupplier.name }
           : { supplier: form.supplier }),
-        ...(selectedReserveClient
-          ? selectedReserveClient.__pending
-            ? { reserve_client_name_input: selectedReserveClient.name }
-            : { reserve_for_client: selectedReserveClient.id }
-          : {}),
+        ...destinationPayload(),
         received_date: form.entryDate,
         po_number: form.poNumber,
         supplier_invoice_number: form.supplierInvoiceNumber,
@@ -10749,11 +10765,13 @@ function StockEntryPage({ data, mode = "add-unit" }) {
     }
 
     const created = await response.json();
-    showSuccess(
-      created.reservation
-        ? `Receiving record created. Reserved for ${created.reservation.reserved_for} (${created.reservation.reservation_number}).`
-        : "Receiving record created."
-    );
+    let outcome = "";
+    if (created.reservation) {
+      outcome = ` Reserved for ${created.reservation.reserved_for} (${created.reservation.reservation_number}).`;
+    } else if (created.assignment) {
+      outcome = ` Assigned to ${created.assignment.issued_to} (${created.assignment.issue_number}).`;
+    }
+    showSuccess(`Receiving record created.${outcome}`);
     navigateAfterDelay(created.id ? `/operations/receiving/${created.id}/` : data.routes.receivingRecords);
   }
 
@@ -10875,28 +10893,38 @@ function StockEntryPage({ data, mode = "add-unit" }) {
                     loading={refsLoading}
                   />
                 ) : null}
-                {canReserve ? (
-                  <div>
-                    <SearchableCreatableSelect
-                      label="Reserve For Client"
-                      value={form.reserveClient}
-                      onChange={(value) => updateField("reserveClient", value)}
-                      options={clients}
-                      onCreate={createReserveClientOption}
-                      placeholder="Optional - search or create client..."
-                      helperText="Bought for a client? The received units are reserved for them right away, ready to deliver."
-                      loading={refsLoading}
+                {destinationOptions.length ? (
+                  <Field label="Destination">
+                    <SelectInput
+                      value={form.destination}
+                      onChange={(value) => setForm((current) => ({ ...current, destination: value, destinationValue: "" }))}
+                      options={destinationOptions}
+                      placeholder="Keep in stock"
                     />
-                    {form.reserveClient ? (
-                      <button
-                        type="button"
-                        onClick={() => updateField("reserveClient", "")}
-                        className="mt-2 text-xs font-semibold text-[var(--bim-orange-text)] hover:text-white"
-                      >
-                        Remove client (keep stock available)
-                      </button>
-                    ) : null}
-                  </div>
+                  </Field>
+                ) : null}
+                {form.destination === "reserve" ? (
+                  <ReservedForPicker
+                    type={form.reservedForType}
+                    onTypeChange={(value) => updateField("reservedForType", value)}
+                    value={form.destinationValue}
+                    onValueChange={(value) => updateField("destinationValue", value)}
+                    typeOptions={RECEIVING_RESERVE_TYPE_OPTIONS}
+                    clients={partyLookups.clients}
+                    internalParties={partyLookups.internalParties}
+                    setClients={partyLookups.setClients}
+                    setInternalParties={partyLookups.setInternalParties}
+                  />
+                ) : null}
+                {isAssigning ? (
+                  <InternalPartyPicker
+                    label="Assigned To"
+                    required
+                    value={form.destinationValue}
+                    onChange={(value) => updateField("destinationValue", value)}
+                    parties={partyLookups.internalParties}
+                    setParties={partyLookups.setInternalParties}
+                  />
                 ) : null}
                 {isReceiving ? (
                   <>
@@ -10979,14 +11007,14 @@ function StockEntryPage({ data, mode = "add-unit" }) {
                       <div>
                         <p className="font-bold text-white">{line.product.display_name}</p>
                         <p className="mt-1 font-mono text-xs text-[var(--bim-orange-text)]">{line.product.sku}</p>
-                        {selectedReserveClient ? (
+                        {destinationParty ? (
                           <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-300">
                             <input
                               type="checkbox"
                               checked={line.reserve !== false}
                               onChange={(event) => updateLine(line.key, "reserve", event.target.checked)}
                             />
-                            Reserve for {selectedReserveClient.name}
+                            {isAssigning ? "Assign to" : "Reserve for"} {destinationParty.name}
                           </label>
                         ) : null}
                       </div>
@@ -11041,7 +11069,15 @@ function StockEntryPage({ data, mode = "add-unit" }) {
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Date" value={formatDate(form.entryDate)} />
               {isReceiving ? <DetailRow label="Supplier" value={selectedSupplier?.name || "-"} /> : null}
-              {canReserve ? <DetailRow label="Reserved For" value={selectedReserveClient?.name || "-"} /> : null}
+              {destinationOptions.length ? (
+                <DetailRow
+                  label="Destination"
+                  value={destinationOptions.find(([key]) => key === form.destination)?.[1].replace("...", "") || "Keep in stock"}
+                />
+              ) : null}
+              {form.destination ? (
+                <DetailRow label={isAssigning ? "Assigned To" : "Reserved For"} value={destinationParty?.name || "-"} />
+              ) : null}
               {isReceiving ? <DetailRow label="Supplier Invoice #" value={form.supplierInvoiceNumber || "-"} /> : null}
               {isReceiving ? <DetailRow label="Purchase Order #" value={form.poNumber || "-"} /> : null}
               <DetailRow label={isReceiving ? "Received By" : "Added By"} value={handledByName} />
@@ -11797,6 +11833,8 @@ const RESERVED_FOR_TYPE_OPTIONS = [
   ["supplier", "Supplier"],
   ["internal", "Employee"]
 ];
+// Receive Stock reserves for a client or an employee, never for a supplier.
+const RECEIVING_RESERVE_TYPE_OPTIONS = RESERVED_FOR_TYPE_OPTIONS.filter(([type]) => type !== "supplier");
 
 const REPAIR_SOURCE_OPTIONS = [
   ["internal_stock", "Internal stock"],
@@ -11955,7 +11993,7 @@ function pendingNamedPartyCreator(list, setList) {
   };
 }
 
-function ReservedForPicker({ type, onTypeChange, value, onValueChange, clients, suppliers, internalParties, setInternalParties, setClients, setSuppliers }) {
+function ReservedForPicker({ type, onTypeChange, value, onValueChange, clients, suppliers, internalParties, setInternalParties, setClients, setSuppliers, typeOptions = RESERVED_FOR_TYPE_OPTIONS }) {
   return (
     <>
       <Field label="Reserved For Type" required>
@@ -11965,7 +12003,7 @@ function ReservedForPicker({ type, onTypeChange, value, onValueChange, clients, 
             onTypeChange(nextType);
             onValueChange("");
           }}
-          options={RESERVED_FOR_TYPE_OPTIONS}
+          options={typeOptions}
           placeholder="Select type"
         />
       </Field>
