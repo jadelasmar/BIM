@@ -505,14 +505,28 @@ def unit_journey(unit):
             "delivery_record",
             "delivery_record__client",
             "client_return_record",
+            "client_return_record__client",
             "repair_record",
             "repair_record__vendor",
+            "repair_record__source_client",
             "reservation_record",
+            "reservation_record__reserved_for_client",
+            "reservation_record__reserved_for_supplier",
+            "reservation_record__reserved_for_internal",
             "issue_record",
+            "issue_record__assigned_to",
+            "receiving_record__supplier",
             "removal_record",
         )
         .order_by("movement_date", "crdate", "pk")
     )
+    # How a plain step reads before the name: "Assigned to Rami".
+    party_words = {
+        StockMovement.TYPE_RECEIVED: "from",
+        StockMovement.TYPE_RESERVED: "for",
+        StockMovement.TYPE_ISSUED: "to",
+        StockMovement.TYPE_ISSUE_RETURNED: "by",
+    }
 
     def step(movement, label, reference="", href=""):
         return {
@@ -562,7 +576,9 @@ def unit_journey(unit):
             steps.append(step(m, f"Sold to {client_name} ({delivery.delivery_number})", delivery.delivery_number, delivery_href(delivery)))
         elif kind in (m.TYPE_CLIENT_RETURNED_AVAILABLE, m.TYPE_CLIENT_RETURNED_REPAIR) and client_return:
             suffix = " - back in stock" if kind == m.TYPE_CLIENT_RETURNED_AVAILABLE else ""
-            steps.append(step(m, f"Returned ({client_return.return_number}){suffix}", client_return.return_number, return_href(client_return)))
+            returned_by = client_return.client.name if client_return.client_id else client_return.customer_name
+            by_text = f" by {returned_by}" if returned_by else ""
+            steps.append(step(m, f"Returned{by_text} ({client_return.return_number}){suffix}", client_return.return_number, return_href(client_return)))
             if kind == m.TYPE_CLIENT_RETURNED_REPAIR and repair:
                 steps.append(step(m, repair_label(repair), repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
         elif kind == m.TYPE_SENT_TO_REPAIR and repair:
@@ -574,6 +590,10 @@ def unit_journey(unit):
             steps.append(step(m, f"Repair completed - back in stock ({repair.repair_number})", repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
         else:
             label = m.type_label
+            party = movement_party(m)
+            if party and party[2]:
+                word = party_words.get(kind)
+                label = f"{label} {word} {party[2]}" if word else f"{label} - {party[2]}"
             steps.append(step(m, f"{label} ({m.reference})" if m.reference else label, m.reference, record_href(m)))
     return steps
 
@@ -903,6 +923,14 @@ def _search_stock_fields(user, obj, filter_name):
     }
 
 
+def _unit_search_subtitle(unit):
+    """"Product - Status", plus who has the unit when someone does."""
+    owner = unit.owner_client.name if unit.owner_client_id else None
+    location = unit_locations([(unit.pk, unit.status, owner)])[unit.pk]
+    parts = [unit.product.descript, unit.status_label, location.get("holder")]
+    return " - ".join(part for part in parts if part)
+
+
 def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
     """Search across every record type the given user can view.
 
@@ -974,7 +1002,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda unit: {
                 "id": unit.pk,
                 "title": unit.serial_number,
-                "subtitle": f"{unit.product.descript} - {unit.status_label}",
+                "subtitle": _unit_search_subtitle(unit),
                 "href": reverse("inventory_product_detail", kwargs={"pk": unit.product_id})
                 + "?"
                 + urlencode({"unit": unit.serial_number}),
@@ -1196,6 +1224,8 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
 def unit_locations(units):
     """Where each unit is right now, for the Inventory Stock Units view:
     {unit_id: {"text", "href"}}, the href pointing at the record that holds it.
+    "holder" names who has the unit (client, employee or supplier) when someone
+    does, and "for" whose item a repair is.
 
     `units` is a list of (id, status, owner_client_name). One bulk query per
     status, never one per unit, so a long unit list stays fast."""
@@ -1210,6 +1240,7 @@ def unit_locations(units):
     ).select_related("reservation"):
         locations[item.product_unit_id] = {
             "text": f"Reserved for {item.reservation.reserved_for}",
+            "holder": item.reservation.reserved_for,
             "href": reverse("operations_reservation_detail", kwargs={"pk": item.reservation_id}),
         }
 
@@ -1219,18 +1250,26 @@ def unit_locations(units):
     ).select_related("issue"):
         locations[item.product_unit_id] = {
             "text": f"With {item.issue.issued_to}",
+            "holder": item.issue.issued_to,
             "href": reverse("operations_issue_detail", kwargs={"pk": item.issue_id}),
         }
 
     for item in RepairItem.objects.filter(
         product_unit_id__in=ids_by_status[ProductUnit.STATUS_REPAIR],
         repair__status=RepairRecord.STATUS_ACTIVE,
-    ).select_related("repair", "repair__vendor"):
+    ).select_related("repair", "repair__vendor", "repair__source_client", "repair__source_internal"):
         repair = item.repair
-        locations[item.product_unit_id] = {
+        location = {
             "text": f"At {repair.vendor.name}" if repair.vendor_id else "In repair, no supplier",
             "href": reverse("operations_repair_detail", kwargs={"pk": item.repair_id}),
         }
+        if repair.vendor_id:
+            location["holder"] = repair.vendor.name
+        owner = repair.source_client or repair.source_internal
+        if owner is not None:
+            location["text"] += f", for {owner.name}"
+            location["for"] = owner.name
+        locations[item.product_unit_id] = location
 
     # Oldest first, so the latest completed delivery of a unit wins.
     for item in (
@@ -1247,6 +1286,7 @@ def unit_locations(units):
         client_name = delivery.client.name if delivery.client_id else delivery.customer_name
         locations[item.product_unit_id] = {
             "text": f"Delivered to {client_name}",
+            "holder": client_name,
             "href": reverse("operations_delivery_detail", kwargs={"pk": item.delivery_id}),
         }
 
@@ -1262,11 +1302,58 @@ def unit_locations(units):
     for unit_id, status, owner in units:
         if unit_id in locations:
             continue
+        location = {"href": ""}
         if owner:
-            text = f"Belongs to {owner}"
+            location["text"] = f"Belongs to {owner}"
+            location["holder"] = owner
         elif status == ProductUnit.STATUS_AVAILABLE:
-            text = "In stock"
+            location["text"] = "In stock"
         else:
-            text = labels.get(status, status)
-        locations[unit_id] = {"text": text, "href": ""}
+            location["text"] = labels.get(status, status)
+        locations[unit_id] = location
     return locations
+
+
+def unit_ids_matching_party(units, query):
+    """Ids of the units in `units` whose current holder (or repair owner) is
+    named like `query`. Only who has a unit now counts, never past holders."""
+    rows = list(units.values_list("id", "status", "owner_client__name"))
+    needle = query.lower()
+    return [
+        unit_id
+        for unit_id, location in unit_locations(rows).items()
+        if needle in (location.get("holder") or "").lower()
+        or needle in (location.get("for") or "").lower()
+    ]
+
+
+def movement_party(movement):
+    """Who a stock movement involved, as (party type, party row or None, name),
+    or None: the client of a delivery or return, the employee of an assignment,
+    whoever a reservation is for, else the repair or receiving supplier."""
+    record = movement.client_return_record or movement.delivery_record
+    if record is not None:
+        client = record.client
+        return ("client", client, client.name if client else record.customer_name)
+    record = movement.issue_record
+    if record is not None:
+        return ("internal", record.assigned_to, record.issued_to)
+    record = movement.reservation_record
+    if record is not None:
+        party = {
+            ReservationRecord.TYPE_CLIENT: record.reserved_for_client,
+            ReservationRecord.TYPE_SUPPLIER: record.reserved_for_supplier,
+            ReservationRecord.TYPE_INTERNAL: record.reserved_for_internal,
+        }.get(record.reserved_for_type)
+        return (record.reserved_for_type, party, record.reserved_for)
+    record = movement.repair_record
+    if record is not None:
+        # A client's item arriving is about the client; the rest of a repair is
+        # about where the unit went.
+        if movement.movement_type == StockMovement.TYPE_CLIENT_ITEM_RECEIVED and record.source_client:
+            return ("client", record.source_client, record.source_client.name)
+        return ("supplier", record.vendor, record.vendor.name) if record.vendor else None
+    record = movement.receiving_record
+    if record is not None and record.supplier is not None:
+        return ("supplier", record.supplier, record.supplier.name)
+    return None

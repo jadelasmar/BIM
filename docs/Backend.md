@@ -115,7 +115,9 @@ Stock API views:
 
 Global search (`global_search` in `selectors.py`) product and product group results carry `available_units`, `total_units` and `units_href`. The counts are queryset annotations (no query per result) with the same definitions as `Product.available_units` / `Product.total_units`; a group merges its active member products. `units_href` is `/inventory/?view=units&product=<id>&status=available` (or `group=<id>`), and empty without the product-unit view permission.
 
-`GET /api/stock/product-units/` filters by `q`, `status`, `exclude_status`, `category`, `brand`, `product` and `group` (active members of an active group); `with_location=1` adds where each unit is.
+`GET /api/stock/product-units/` filters by `q`, `status`, `exclude_status`, `category`, `brand`, `product` and `group` (active members of an active group); `with_location=1` adds where each unit is (`text`, `href`, `holder` = who has it now, `for` = whose item a repair is) and lets `q` match those two names. Past holders never match.
+
+Movement payloads carry `party` (`{type, id, name}`, from `selectors.movement_party`): the delivery or return client, the assignment employee, whoever a reservation is for, else the repair or receiving supplier. Unit journey labels include that name.
 
 Delivery record list search currently supports delivery number, linked client name, compatibility client text, receiver name, product-unit serial number, product description, and product SKU. The API field `customer_name` remains for compatibility, while new office records can also link to `client`. The delivery payload includes `receiver_name` (optional free text; set on create and editable through the delivery PATCH; edits are logged in record history as "Receiver"). Delivery list/detail access uses the delivery record view permission. Creating a delivery requires both the delivery record add permission and product-unit change permission because selected stock units are marked sold.
 

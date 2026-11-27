@@ -273,11 +273,17 @@ References that link: product name and serial in every record item table (serial
 ## Inventory Stock Units view
 
 - URL: `/inventory/?view=units&status=<filter>&product=<id>` (or `&group=<id>`). `product` or `group` alone also opens the view. The filter, product and group survive refresh and can be linked. Unknown values fall back to Available with no product.
-- Filter chips with counts: Available (default), In stock (available + reserved + issued + repair), Sold, Removed, All. Reserved, Issued, Repair and Inactive alone are in the "Other status" select beside them.
-- The view fetches every unit matching the search and product/group, then filters by chip in the browser, so chip counts follow the search. Counts are of listed units, so Sold includes client-owned items that a product's own sold count leaves out.
+- Filter chips with counts (`StockStatusChips`, shared with the Product Details unit register): Available (default), In stock (available + reserved + assigned + repair), Reserved, Assigned, Repair, Sold, Removed, All, and Inactive only when some are listed. Each is also a `status=` value in the URL (`issued` is the Assigned chip).
+- The view fetches every unit matching the search and product/group, then filters by chip in the browser, so chip counts follow the search. Counts are of listed units, so Sold includes client-owned items that a product's own sold count leaves out. The search also finds units by who has them now (client, employee, supplier).
 - A search that matches nothing under the current filter but something under All says so, with a Show all button.
 - Switching between Products and Stock Units rewrites the URL parameters, so neither view reads the other's `status`.
 - `UnitSerial` shows each serial with a copy button (toast "Serial copied"), or "No serial" without one for a generic unit. It is also used by the Product Details unit register. `utils/clipboard.js` falls back to the older copy command on plain-HTTP addresses.
+
+## Who has a unit
+
+- Product Details unit register: a **Where** column (the same text and link as Stock Units: "With Jad", "Delivered to Acme", "Reserved for X", "At Vendor, for X"), the shared status chips (default All), search by client, employee or supplier, and up to 100 rows.
+- Movement History has a **Who** column and the overview's Recent Activity names the party (`movement.party`, shown with `PartyLink`: clients and suppliers link, employees are tagged). Unit Journey steps include the name.
+- The Remove Unit picker shows where a held unit is; global search unit results end with who has it.
 
 ## Generic (no-serial) units in the UI
 
@@ -309,7 +315,7 @@ Products view (`inventory-<date>.csv`): one row per ungrouped product and one ro
 
 - SKU, Barcode, Sold, Removed, Low Stock Alert and Group are not exported here (SKU is in the Stock Units export).
 - Total In Stock is available + reserved + issued + repair; sold and removed units never count toward it. Counts come from the inventory row (`total_units`, `available_units`, `reserved_units`, `issued_units`, `repair_units`; for a group, its merged `group_stock` numbers).
-- Reserved For / Assigned To / Repair At list each party with its unit count, e.g. `Acme Ltd (2); Beta Co (1)`, empty when none. They are derived from the same per-unit "where" text as the Stock Units view ("Reserved for X", "With X", "At <vendor>"), fetched on export from the existing `product-units?with_location=1` endpoint (only when a listed product has reserved, issued or repair units). A repair with no supplier shows as `No supplier`. If that fetch fails, a toast is shown and nothing is downloaded.
+- Reserved For / Assigned To / Repair At list each party with its unit count, e.g. `Acme Ltd (2); Beta Co (1)`, empty when none. They come from the `holder` name on each unit's location, fetched on export from the existing `product-units?with_location=1` endpoint (only when a listed product has reserved, issued or repair units). A repair with no supplier shows as `No supplier`. If that fetch fails, a toast is shown and nothing is downloaded.
 - "Assigned To" is the UI's own term for the Issue workflow's party (Assignments).
 
 Stock Units view (`stock-units-<date>.csv`): the units listed under the current filter, product and search (Available by default). Columns: `Serial Number, Serial Type, Product, SKU, Status, Where, Supplier, Cost, Purchase Date, Notes, Group` (`Serial Type` is `Generated` or `Real`).

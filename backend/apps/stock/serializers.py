@@ -33,7 +33,7 @@ from .models import (
     Supplier,
     is_low_stock_level,
 )
-from .selectors import group_members, group_stock_totals
+from .selectors import group_members, group_stock_totals, movement_party
 from .serials import generate_receiving_serials, generate_unit_serial
 from .services import (
     cancel_client_upgrade_record,
@@ -721,6 +721,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     performed_by_name = serializers.SerializerMethodField()
+    party = serializers.SerializerMethodField()
     receiving_number = serializers.SerializerMethodField()
     delivery_number = serializers.SerializerMethodField()
     reservation = serializers.IntegerField(source="reservation_record_id", read_only=True)
@@ -751,6 +752,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "notes",
             "performed_by",
             "performed_by_name",
+            "party",
             "movement_date",
             "receiving_record",
             "receiving_number",
@@ -782,6 +784,14 @@ class StockMovementSerializer(serializers.ModelSerializer):
 
     def get_performed_by_name(self, obj):
         return obj.performed_by.get_username() if obj.performed_by else ""
+
+    def get_party(self, obj):
+        found = movement_party(obj)
+        if not found:
+            return None
+        party_type, party, name = found
+        # The party row can be gone or never linked; the name snapshot remains.
+        return _party_payload(party_type, party) or {"type": party_type, "id": None, "name": name}
 
     def get_receiving_number(self, obj):
         return obj.receiving_record.receiving_number if obj.receiving_record else ""

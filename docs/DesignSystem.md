@@ -186,7 +186,8 @@ Do not expose `returned` or `damaged` as active stock-unit badge statuses.
 ## Stock Counts, Filter Chips And Copy Buttons
 
 - A product's stock beside its name in a pick list uses `AvailableCount`: green "N available" (plus "· M in stock" when different), muted `text-zinc-400` at zero, never hidden. Where it would squeeze the name (narrow dropdowns, phone width) it goes on the line below.
-- Filter chips: bordered `rounded-control` buttons with `aria-pressed` and a count; the active chip has the orange focus border and orange text.
+- Filter chips: bordered `rounded-control` buttons with `aria-pressed` and a count; the active chip has the orange focus border and orange text. Stock unit lists use `StockStatusChips`, one chip per status, not a dropdown.
+- A list of units says who has each one ("Where"), and a list of movements says who was involved ("Who").
 - A serial in a unit list uses `UnitSerial`: an icon-only copy button with `aria-label` "Copy serial <serial>" and the toast "Serial copied". A generic unit reads "No serial" and has no copy button.
 
 ## Cards And Empty States

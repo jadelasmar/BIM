@@ -40,6 +40,7 @@ from .selectors import (
     recent_activity_page,
     returnable_generic_groups,
     returnable_units,
+    unit_ids_matching_party,
     unit_journey,
 )
 from .serializers import (
@@ -241,13 +242,17 @@ class ProductUnitListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
         group = self.request.query_params.get("group", "").strip()
 
         if query:
-            queryset = queryset.filter(
+            matches = (
                 Q(serial_number__icontains=query)
                 | Q(product__descript__icontains=query)
                 | Q(product__sku__icontains=query)
                 | Q(product__barcode__icontains=query)
                 | Q(product__group__name__icontains=query)
             )
+            # Lists that show where each unit is can also be searched by who has it.
+            if self.request.query_params.get("with_location") == "1":
+                matches |= Q(pk__in=unit_ids_matching_party(queryset, query))
+            queryset = queryset.filter(matches)
         if status:
             queryset = queryset.filter(status=status)
         if exclude_status:
@@ -374,6 +379,15 @@ class ProductStockMovementListAPIView(generics.ListAPIView):
                 "repair_record",
                 "client_return_record",
                 "removal_record",
+                "delivery_record__client",
+                "client_return_record__client",
+                "issue_record__assigned_to",
+                "reservation_record__reserved_for_client",
+                "reservation_record__reserved_for_supplier",
+                "reservation_record__reserved_for_internal",
+                "repair_record__vendor",
+                "repair_record__source_client",
+                "receiving_record__supplier",
             )
             .order_by("-movement_date", "-crdate", "-pk")[:50]
         )

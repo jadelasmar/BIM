@@ -49,8 +49,10 @@ from .admin import ProductAdmin, ProductUnitAdmin, ProductUnitPurchaseForm
 from apps.core.dashboard import build_dashboard
 from .selectors import delivery_record_count
 from .services import (
+    create_delivery_record,
     create_issue_record,
     create_receiving_record,
+    create_repair_record,
     create_reservation_record,
     release_reservation_record,
     return_issue_record,
@@ -8788,7 +8790,7 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
         labels = {row["serial_number"]: row["movement_type_label"] for row in movements}
         self.assertEqual(labels, {"AWT-KEPT": "Assigned", "AWT-LENT": "Issued"})
         journey = self.client.get(f"/api/stock/product-units/{self.kept.pk}/journey/").json()
-        self.assertIn(f"Assigned ({self.assignment.issue_number})", str(journey))
+        self.assertIn(f"Assigned to Rami ({self.assignment.issue_number})", str(journey))
 
     def test_journey_steps_link_to_their_records(self):
         receiving = create_receiving_record(
@@ -8817,7 +8819,7 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
     def test_search_and_recent_activity(self):
         groups = self.client.get("/api/stock/search/", {"q": "AWT-KEPT"}).json()["groups"]
         units = next(group for group in groups if group["key"] == "stock_units")
-        self.assertEqual(units["results"][0]["subtitle"], "Zebra scanner - Assigned")
+        self.assertEqual(units["results"][0]["subtitle"], "Zebra scanner - Assigned - Rami")
         groups = self.client.get("/api/stock/search/", {"q": self.assignment.issue_number}).json()["groups"]
         self.assertEqual([group["label"] for group in groups], ["Assignments"])
 
@@ -8846,3 +8848,108 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
         with CaptureQueriesContext(connection) as after:
             self.client.get("/api/stock/product-units/")
         self.assertEqual(len(after), len(before))
+
+
+class UnitPartyTests(StaffStockTestMixin, TestCase):
+    """Unit lists, movements, the journey and search name the client, employee or
+    supplier involved."""
+
+    def setUp(self):
+        super().setUp()
+        self.supplier = Supplier.objects.create(name="Parts Co")
+        self.receiving = create_receiving_record(
+            supplier=self.supplier,
+            items=[{"product": self.product, "quantity": 4, "serial_numbers": ["UPT-1", "UPT-2", "UPT-3", "UPT-4"]}],
+        )
+        self.sold, self.assigned, self.reserved, self.repair = (
+            ProductUnit.objects.get(serial_number=f"UPT-{number}") for number in range(1, 5)
+        )
+        create_delivery_record(unit_ids=[self.sold.pk], client_name_input="Acme Bank")
+        create_issue_record(unit_ids=[self.assigned.pk], assigned_to=self.employee)
+        create_reservation_record(
+            unit_ids=[self.reserved.pk],
+            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            client_name_input="Cedar Cafe",
+        )
+        create_repair_record(
+            unit_ids=[self.repair.pk],
+            repair_reason="Broken",
+            vendor_name_input="Fix Co",
+            source=RepairRecord.SOURCE_INTERNAL_PARTY,
+            source_internal_name_input="Maya",
+        )
+        admin_user = User.objects.create_superuser(
+            username="party-admin", email="party@example.com", password="test-pass"
+        )
+        self.client.force_login(admin_user)
+
+    def _units(self, **params):
+        response = self.client.get("/api/stock/product-units/", {"with_location": "1", **params})
+        self.assertEqual(response.status_code, 200, response.content)
+        return {row["serial_number"]: row for row in response.json()}
+
+    def test_each_unit_says_who_has_it(self):
+        rows = self._units(product=self.product.pk)
+
+        self.assertEqual(
+            {serial: (row["location"]["text"], row["location"].get("holder")) for serial, row in rows.items()},
+            {
+                "UPT-1": ("Delivered to Acme Bank", "Acme Bank"),
+                "UPT-2": ("With Rami", "Rami"),
+                "UPT-3": ("Reserved for Cedar Cafe", "Cedar Cafe"),
+                "UPT-4": ("At Fix Co, for Maya", "Fix Co"),
+            },
+        )
+
+    def test_search_finds_units_by_the_party_holding_them(self):
+        for query, serial in (("acme", "UPT-1"), ("rami", "UPT-2"), ("cedar", "UPT-3"), ("maya", "UPT-4"), ("fix co", "UPT-4")):
+            with self.subTest(query=query):
+                self.assertEqual(set(self._units(q=query)), {serial})
+        # "With" and "Delivered" are wording, not names.
+        self.assertEqual(self._units(q="delivered"), {})
+
+    def test_search_without_locations_is_unchanged(self):
+        response = self.client.get("/api/stock/product-units/", {"q": "rami"})
+        self.assertEqual(response.json(), [])
+
+    def test_a_former_holder_is_not_matched(self):
+        issue = IssueRecord.objects.get()
+        return_issue_record(issue, return_reason="Back")
+
+        self.assertEqual(self._units(q="rami"), {})
+
+    def test_movements_name_the_party(self):
+        movements = self.client.get(f"/api/stock/products/{self.product.pk}/movements/").json()
+        parties = {
+            (row["serial_number"], row["movement_type"]): row["party"] and (row["party"]["type"], row["party"]["name"])
+            for row in movements
+        }
+
+        self.assertEqual(parties[("UPT-1", "received")], ("supplier", "Parts Co"))
+        self.assertEqual(parties[("UPT-1", "delivered")], ("client", "Acme Bank"))
+        self.assertEqual(parties[("UPT-2", "issued")], ("internal", "Rami"))
+        self.assertEqual(parties[("UPT-3", "reserved")], ("client", "Cedar Cafe"))
+        self.assertEqual(parties[("UPT-4", "sent_to_repair")], ("supplier", "Fix Co"))
+        delivered = next(row for row in movements if row["movement_type"] == "delivered")
+        self.assertEqual(delivered["party"]["id"], Client.objects.get(name="Acme Bank").pk)
+
+    def test_journey_steps_name_the_party(self):
+        def labels(unit):
+            steps = self.client.get(f"/api/stock/product-units/{unit.pk}/journey/").json()
+            return [step["label"] for step in steps]
+
+        number = self.receiving.receiving_number
+        issue = IssueRecord.objects.get()
+        self.assertEqual(
+            labels(self.assigned),
+            [f"Received from Parts Co ({number})", f"Assigned to Rami ({issue.issue_number})"],
+        )
+        return_issue_record(issue, return_reason="Back")
+        self.assertEqual(labels(self.assigned)[-1], f"Issue Returned by Rami ({issue.issue_number})")
+        reservation = ReservationRecord.objects.get()
+        self.assertEqual(labels(self.reserved)[-1], f"Reserved for Cedar Cafe ({reservation.reservation_number})")
+
+    def test_global_search_says_who_has_the_unit(self):
+        groups = self.client.get("/api/stock/search/", {"q": "UPT-1"}).json()["groups"]
+        units = next(group for group in groups if group["key"] == "stock_units")
+        self.assertEqual(units["results"][0]["subtitle"], "Zebra scanner - Sold - Acme Bank")

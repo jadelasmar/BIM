@@ -5882,7 +5882,7 @@ function CreateRemovalPage({ data }) {
     const controller = new AbortController();
 
     async function loadUnits() {
-      const response = await fetch(`${data.api.productUnits}?exclude_status=sold,removed`, {
+      const response = await fetch(`${data.api.productUnits}?exclude_status=sold,removed&with_location=1`, {
         signal: controller.signal
       });
       setUnits(response.ok ? await response.json() : []);
@@ -6037,6 +6037,9 @@ function CreateRemovalPage({ data }) {
                           <AvailableCount available={available} className="ml-2" />
                         </span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
+                        {unit.location && unit.status !== "available" ? (
+                          <span className="mt-1 block text-xs text-zinc-400">{unit.location.text}</span>
+                        ) : null}
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />
                     </button>
@@ -8108,21 +8111,16 @@ function downloadCsv(filename, header, rows) {
 }
 
 // Per product, who holds its reserved / issued / repair units, as
-// "Acme Ltd (2); Beta Co (1)". Built from the per-unit "where" text the Stock
-// Units view shows ("Reserved for X", "With X", "At <vendor>"), so the wording
-// stays the same. Returns Map(row key -> {reserved, issued, repair}), where the
-// row key is the inventory row's (`group-<id>` or `product-<id>`), so a group's
-// parties are merged across all its products.
-const HOLDER_TEXT_PREFIX = { reserved: "Reserved for ", issued: "With ", repair: "At " };
-
+// "Acme Ltd (2); Beta Co (1)", from the name each unit's "where" carries.
+// Returns Map(row key -> {reserved, issued, repair}), where the row key is the
+// inventory row's (`group-<id>` or `product-<id>`), so a group's parties are
+// merged across all its products.
 function inventoryHolders(units) {
   const counts = new Map();
   for (const unit of units) {
-    const prefix = HOLDER_TEXT_PREFIX[unit.status];
-    const text = unit.location?.text || "";
-    let party = "";
-    if (prefix && text.startsWith(prefix)) party = text.slice(prefix.length);
-    else if (unit.status === "repair" && text === "In repair, no supplier") party = "No supplier";
+    if (!["reserved", "issued", "repair"].includes(unit.status)) continue;
+    // A repair record without a supplier still counts, under "No supplier".
+    const party = unit.location?.holder || (unit.status === "repair" && unit.location?.href ? "No supplier" : "");
     if (!party) continue;
     const rowKey = unit.group ? `group-${unit.group}` : `product-${unit.product}`;
     const byStatus = counts.get(rowKey) || { reserved: new Map(), issued: new Map(), repair: new Map() };
@@ -8205,26 +8203,74 @@ function UnitSerial({ unit, href }) {
   );
 }
 
-// Stock Units filter chips; `statuses: null` lists everything.
+// Status filter chips shared by Inventory > Stock Units and the product page's
+// unit register; `statuses: null` lists everything.
 const STOCK_UNIT_CHIPS = [
   { key: "available", label: "Available", statuses: ["available"] },
   { key: "in_stock", label: "In stock", statuses: ["available", "reserved", "issued", "repair"] },
+  { key: "reserved", label: "Reserved", statuses: ["reserved"] },
+  { key: "issued", label: "Assigned", statuses: ["issued"] },
+  { key: "repair", label: "Repair", statuses: ["repair"] },
   { key: "sold", label: "Sold", statuses: ["sold"] },
   { key: "removed", label: "Removed", statuses: ["removed"] },
+  // Deactivated units are rarely listed, so the chip shows only when there are some.
+  { key: "inactive", label: "Inactive", statuses: ["inactive"], onlyWhenPresent: true },
   { key: "all", label: "All", statuses: null }
-];
-// The single statuses that have no chip of their own.
-const STOCK_UNIT_OTHER_STATUSES = [
-  ["reserved", "Reserved"],
-  ["issued", "Issued"],
-  ["repair", "Repair"],
-  ["inactive", "Inactive"]
 ];
 
 function filterStockUnits(units, filter) {
-  const chip = STOCK_UNIT_CHIPS.find((entry) => entry.key === filter);
-  const statuses = chip ? chip.statuses : [filter];
+  const statuses = STOCK_UNIT_CHIPS.find((chip) => chip.key === filter)?.statuses;
   return statuses ? units.filter((unit) => statuses.includes(unit.status)) : units;
+}
+
+function stockFilterLabel(filter) {
+  return STOCK_UNIT_CHIPS.find((chip) => chip.key === filter)?.label.toLowerCase() || "";
+}
+
+// `units` are the ones the counts are taken from (after any search).
+function StockStatusChips({ units, value, onChange, pending = false }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
+      {STOCK_UNIT_CHIPS.map((chip) => {
+        const count = filterStockUnits(units, chip.key).length;
+        if (chip.onlyWhenPresent && !count && value !== chip.key) return null;
+        return (
+          <button
+            key={chip.key}
+            type="button"
+            aria-pressed={value === chip.key}
+            onClick={() => onChange(chip.key)}
+            className={`inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-semibold ${
+              value === chip.key
+                ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
+                : "border-nexus-line text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-200"
+            }`}
+          >
+            {chip.label}
+            <span className="rounded bg-nexus-panel2 px-1.5 py-0.5 text-xs text-zinc-300">
+              {pending ? "-" : formatCount(count)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Shown when the chosen status has nothing but other statuses do.
+function NoUnitsUnderFilter({ filter, total, onShowAll }) {
+  return (
+    <>
+      No {stockFilterLabel(filter)} unit matches. {formatCount(total)} {total === 1 ? "unit is" : "units are"} listed under All.{" "}
+      <button
+        type="button"
+        onClick={onShowAll}
+        className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]"
+      >
+        Show all
+      </button>
+    </>
+  );
 }
 
 // The Stock Units filter held in the URL: ?status=<chip or status>, plus an
@@ -8232,7 +8278,7 @@ function filterStockUnits(units, filter) {
 function readStockUnitParams() {
   const params = new URLSearchParams(window.location.search);
   const status = params.get("status");
-  const known = [...STOCK_UNIT_CHIPS.map((chip) => chip.key), ...STOCK_UNIT_OTHER_STATUSES.map(([key]) => key)];
+  const known = STOCK_UNIT_CHIPS.map((chip) => chip.key);
   const id = (key) => (/^\d+$/.test(params.get(key) || "") ? params.get(key) : "");
   return {
     filter: known.includes(status) ? status : "available",
@@ -8338,11 +8384,6 @@ function InventoryUnitsView({ data, onRowsChange }) {
     : params.group
       ? groups[params.group]?.name || `Group #${params.group}`
       : "";
-  const filterLabel = (
-    STOCK_UNIT_CHIPS.find((chip) => chip.key === params.filter)?.label ||
-    STOCK_UNIT_OTHER_STATUSES.find(([key]) => key === params.filter)?.[1] ||
-    ""
-  ).toLowerCase();
 
   const visibleUnits = useMemo(() => listedUnits.slice(0, INVENTORY_UNIT_ROW_LIMIT), [listedUnits]);
 
@@ -8504,36 +8545,18 @@ function InventoryUnitsView({ data, onRowsChange }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onScan={setQuery}
-            placeholder="Search serial number, product, group, SKU, or barcode..."
+            placeholder="Search serial, product, client, employee, supplier, group, SKU, or barcode..."
           />
           <span className="text-right text-xs text-zinc-500 md:ml-auto">
             {loading ? "Loading..." : `${formatCount(listedUnits.length)} units`}
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
-          {STOCK_UNIT_CHIPS.map((chip) => (
-            <button
-              key={chip.key}
-              type="button"
-              aria-pressed={params.filter === chip.key}
-              onClick={() => changeParams({ filter: chip.key })}
-              className={`inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-semibold ${
-                params.filter === chip.key
-                  ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
-                  : "border-nexus-line text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-200"
-              }`}
-            >
-              {chip.label}
-              <span className="rounded bg-nexus-panel2 px-1.5 py-0.5 text-xs text-zinc-300">
-                {loading && !units.length ? "-" : formatCount(filterStockUnits(units, chip.key).length)}
-              </span>
-            </button>
-          ))}
-          <Select
-            value={STOCK_UNIT_OTHER_STATUSES.some(([key]) => key === params.filter) ? params.filter : ""}
-            onChange={(value) => changeParams({ filter: value || "available" })}
-            options={STOCK_UNIT_OTHER_STATUSES}
-            label="Other status"
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <StockStatusChips
+            units={units}
+            value={params.filter}
+            onChange={(filter) => changeParams({ filter })}
+            pending={loading && !units.length}
           />
           {scopeName ? (
             <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-control border border-[var(--bim-orange-focus)] pl-3 pr-1 text-sm text-zinc-200">
@@ -8560,16 +8583,7 @@ function InventoryUnitsView({ data, onRowsChange }) {
         ) : !loading && !listedUnits.length ? (
           <p className="px-4 py-5 text-sm text-zinc-400">
             {units.length ? (
-              <>
-                No {filterLabel} unit matches. {formatCount(units.length)} {units.length === 1 ? "unit is" : "units are"} listed under All.{" "}
-                <button
-                  type="button"
-                  onClick={() => changeParams({ filter: "all" })}
-                  className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]"
-                >
-                  Show all
-                </button>
-              </>
+              <NoUnitsUnderFilter filter={params.filter} total={units.length} onShowAll={() => changeParams({ filter: "all" })} />
             ) : (
               "No stock unit matches this search."
             )}
@@ -9346,7 +9360,10 @@ function ProductDetailsPage({ data }) {
   const [activeTab, setActiveTab] = useState(unitQuery ? "Stock Units" : "Overview");
 
   function handleUnitSaved(updated) {
-    setUnits((current) => current.map((unit) => (unit.id === updated.id ? updated : unit)));
+    // The edit response has no "where"; the unit has not moved, so keep it.
+    setUnits((current) =>
+      current.map((unit) => (unit.id === updated.id ? { ...updated, location: unit.location } : unit))
+    );
     fetch(data.api.productMovements.replace("{id}", productId))
       .then((response) => (response.ok ? response.json() : null))
       .then((rows) => {
@@ -9366,7 +9383,7 @@ function ProductDetailsPage({ data }) {
           fetch(data.api.productDetail.replace("{id}", productId), {
             signal: controller.signal
           }),
-          fetch(`${data.api.productUnits}?product=${productId}`, {
+          fetch(`${data.api.productUnits}?product=${productId}&with_location=1`, {
             signal: controller.signal
           }),
           fetch(data.api.productMovements.replace("{id}", productId), {
@@ -9584,6 +9601,9 @@ function ProductDetailsPage({ data }) {
               recentActivity.map((movement) => (
                 <div key={movement.id} className="border-t border-nexus-line px-4 py-4">
                   <p className="text-sm font-bold text-white">{movement.movement_type_label || movement.movement_type}</p>
+                  {movement.party ? (
+                    <p className="mt-1 text-xs text-zinc-300"><PartyLink party={movement.party} /></p>
+                  ) : null}
                   <p className="mt-1 text-xs text-zinc-500">{movement.reference || movement.serial_number || "-"}</p>
                   <p className="mt-1 text-xs text-zinc-600">{formatDate(movement.movement_date || movement.crdate)}</p>
                 </div>
@@ -9763,6 +9783,7 @@ function ProductMovementHistory({ movements, accessDenied, limit = 10 }) {
                   <th className="px-4 py-3 font-medium">Type</th>
                   <th className="px-4 py-3 font-medium">Serial</th>
                   <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Who</th>
                   <th className="px-4 py-3 font-medium">Reference</th>
                   <th className="px-4 py-3 font-medium">User</th>
                   <th className="px-4 py-3 font-medium">Notes</th>
@@ -9781,6 +9802,7 @@ function ProductMovementHistory({ movements, accessDenied, limit = 10 }) {
                     <td className="px-4 py-3 text-zinc-400">
                       {movement.from_status || "-"} {movement.to_status ? "->" : ""} {movement.to_status || ""}
                     </td>
+                    <td className="px-4 py-3 text-zinc-300"><PartyLink party={movement.party} /></td>
                     <td className="px-4 py-3 text-zinc-400"><MovementReference movement={movement} /></td>
                     <td className="px-4 py-3 text-zinc-400">{movement.performed_by_name || "-"}</td>
                     <td className="px-4 py-3 text-zinc-400">{movement.notes || movement.reason || "-"}</td>
@@ -9827,40 +9849,54 @@ function ProductDetailActionLink({ action }) {
 
 function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onUnitSaved }) {
   const [query, setQuery] = useState(initialQuery);
+  const [filter, setFilter] = useState("all");
   const [editingUnit, setEditingUnit] = useState(null);
   const canEdit = Boolean(data.permissions?.canEditStockUnit);
   const search = query.trim().toLowerCase();
   const matchingUnits = search
     ? units.filter((unit) =>
-        `${unit.serial_number} ${unit.supplier_name || ""} ${unit.status_label || unit.status} ${unit.notes || ""}`
+        [
+          unit.serial_number,
+          unit.supplier_name,
+          unit.status_label || unit.status,
+          unit.location?.holder,
+          unit.location?.for,
+          unit.notes
+        ]
+          .join(" ")
           .toLowerCase()
           .includes(search)
       )
     : units;
-  // Without a search only the first 10 are listed; a search lists every match.
-  const visibleUnits = search ? matchingUnits : matchingUnits.slice(0, 10);
+  const listedUnits = filterStockUnits(matchingUnits, filter);
+  const visibleUnits = listedUnits.slice(0, INVENTORY_UNIT_ROW_LIMIT);
   const unitLabel = units.length === 1 ? "unit" : "units";
 
   return (
     <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Stock unit register">
       <PanelHeader title="Stock Unit Register" badge={`${formatCount(units.length)} ${unitLabel}`} />
       {!accessDenied && units.length ? (
-        <div className="border-t border-nexus-line p-4">
+        <div className="space-y-3 border-t border-nexus-line p-4">
           <SearchBar
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onScan={setQuery}
-            placeholder="Search serial number, supplier, status, or notes..."
+            placeholder="Search serial number, client, employee, supplier, status, or notes..."
           />
+          <StockStatusChips units={matchingUnits} value={filter} onChange={setFilter} />
         </div>
       ) : null}
       {accessDenied ? (
         <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-500">
           Stock-unit details require stock-unit access.
         </p>
-      ) : search && !visibleUnits.length ? (
+      ) : search && !matchingUnits.length ? (
         <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-500">
           No stock unit of this product matches "{query.trim()}".
+        </p>
+      ) : units.length && !listedUnits.length ? (
+        <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-400">
+          <NoUnitsUnderFilter filter={filter} total={matchingUnits.length} onShowAll={() => setFilter("all")} />
         </p>
       ) : visibleUnits.length ? (
         <>
@@ -9870,6 +9906,7 @@ function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onU
                 <tr>
                   <th className="px-4 py-3 font-medium">Serial Number</th>
                   <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Where</th>
                   <th className="px-4 py-3 font-medium">Supplier</th>
                   <th className="px-4 py-3 font-medium">Cost</th>
                   <th className="px-4 py-3 font-medium">Purchased</th>
@@ -9890,6 +9927,9 @@ function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onU
                     </td>
                     <td className="px-4 py-3">
                       <Status status={unit.status_label || unit.status} statusClass={unit.status} />
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      <UnitWhere location={unit.location} />
                     </td>
                     <td className="px-4 py-3 text-zinc-400">
                       {unit.supplier_name ? <EntityLink href={unit.supplier ? `/suppliers/${unit.supplier}/` : null} className="font-normal">{unit.supplier_name}</EntityLink> : "-"}
@@ -9914,9 +9954,9 @@ function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onU
               </tbody>
             </table>
           </div>
-          {!search && units.length > visibleUnits.length ? (
+          {listedUnits.length > visibleUnits.length ? (
             <p className="border-t border-nexus-line px-4 py-3 text-xs text-zinc-500">
-              Showing {visibleUnits.length} of {units.length} active stock units. Search to find any unit.
+              Showing {visibleUnits.length} of {formatCount(listedUnits.length)} units. Search or filter by status to find others.
             </p>
           ) : null}
         </>

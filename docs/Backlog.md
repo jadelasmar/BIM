@@ -38,5 +38,8 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
 - Inventory | Search shows available count; Stock Units defaults to Available with status chips and serial copy | small fix | done
 - Operations | Receive stock directly assigned to an office employee; assign from internal reservation | feature | done
+- Inventory | Show the client or employee in unit lists and movements; every status as a filter chip on Stock Units and the product page | small fix | done
+- Inventory | Movement History and the Unit Journey picker still show the made-up serial of a generic unit | small fix | open
+- Inventory | Product page Receiving and Deliveries tabs show 0 and "Coming later" even when the product has records | feature | open
 - Operations | Permanently assigned items stay in Pending Actions and the open-assignment counts forever; decide whether only dated assignments are pending | small fix | open
 - UI | Receive Stock product line: the serial box overflows its card around 1600px width (fine at 1920px) | small fix | open
