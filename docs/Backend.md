@@ -154,6 +154,16 @@ Units received without a typed serial are "generic": `ProductUnit.serial_is_gene
 - `GET /api/stock/client-returns/returnable-generic-groups/` (`q`, `delivery`; needs the client return view permission) returns generic sold units grouped per product and client: `count` and `unit_ids` ordered oldest delivery first. Only units `create_client_return_record` would accept are included. `returnable-units/` no longer lists generic units unless `q` equals the serial exactly.
 - The pickers resolve a quantity to specific unit ids before submitting, so every workflow endpoint receives the usual `unit_ids`. If a picked unit was taken meanwhile, the existing service validation answers with a normal 400 message.
 
+## Stock for an office employee
+
+Items for staff are assigned, never delivered; delivery is only for clients.
+
+- `POST receiving-records/` takes at most one destination: `reserve_for_client` / `reserve_client_name_input`, `reserve_for_internal` / `reserve_internal_name_input` / `reserve_internal_kind_input`, or `assign_to` / `assign_to_name_input` / `assign_to_kind_input`. Units of the lines with `reserve` true (default) go there. `create_receiving_record` calls `create_reservation_record` or `create_issue_record` in the same transaction; an assignment is dated with the receiving date and has no expected return. The response carries `reservation` or `assignment`. Movements per unit: `received`, then `reserved` or `issued`.
+- Reserving needs the reservation add permission and product-unit change; assigning needs the issue add permission and product-unit change, besides the receiving pair.
+- `POST issues/` with `from_reservation` assigns an active employee reservation: `create_issue_record` calls `release_reservation_record` (reason `Assigned to <name>`) and assigns every unit of it, atomically. Movements: `reservation_released`, `issued`, both dated with the assignment date, which cannot precede the reservation. Client, supplier and closed reservations and partial unit lists are refused. It needs issue add, reservation change and product-unit change. (Delivering from a reservation asks only for the delivery pair.)
+- `GET reservations/` carries `assignment`; assignment payloads carry `from_reservation` and `from_reservation_number`.
+- `ProductUnit.status_label` and `StockMovement.type_label` read "Assigned" for an assignment with no expected return date. Lists that show unit status prefetch `issue_items__issue`.
+
 ## Record signatures
 
 `RecordSignature` (`models.py`, migration `0045`) holds a drawn PNG signature for a Receiving, Delivery, Assignment (Issue) or Client Return record, keyed by `record_type` + `record_id` like `RecordChange`. Logic lives in `backend/apps/stock/signatures.py` (`SIGNABLE_RECORDS` registry, `validate_signature_png`, `add_record_signature`), not in `services.py`: it never changes a unit status and never writes a `StockMovement`. Adding another signable type is one registry entry.
@@ -208,7 +218,7 @@ Current services:
 - `cancel_delivery_record`: cancels a delivery record only while linked stock units are still untouched sold units for that delivery.
 - `create_reservation_record`: creates operational reservation records and items, marks selected available product units reserved, and records reservation movements.
 - `release_reservation_record`: releases or cancels a reservation only while linked stock units are still untouched reserved units for that reservation.
-- `create_issue_record`: creates operational issue records and items, marks selected available product units issued, and records issue movements.
+- `create_issue_record`: creates operational issue records and items, marks selected available product units issued, and records issue movements. With `from_reservation` it first releases that employee reservation.
 - `return_issue_record`: returns an issue only while linked stock units are still untouched issued units for that issue.
 - `create_repair_record`: creates operational repair records and items, marks selected available product units repair, and records repair movements.
 - `resolve_repair_record`: resolves a repair only while linked stock units are still untouched repair units for that repair, returning units to available or making them inactive.

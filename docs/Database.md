@@ -123,7 +123,7 @@ Statuses:
 
 When a unit is saved as sold, `sold_date` is filled if empty.
 Reserved units are operational holds and must be released back to available before delivery.
-Issued units are temporary handoffs expected to come back. Repair units physically exist but are not usable while under repair, testing, or decision.
+Issued units are assigned to staff, temporarily when the assignment has an expected return date. Repair units physically exist but are not usable while under repair, testing, or decision.
 Client Return moves sold units to available or repair; it does not introduce a permanent returned status.
 
 ### ReceivingRecord
@@ -281,7 +281,7 @@ Rules:
 
 ### IssueRecord
 
-Operational issue record for temporary stock handoffs that are expected to come back. This is not a sale, invoice, payment, or ERP posting.
+Operational assignment of stock to an employee, temporary when it has an expected return date. This is not a sale, invoice, payment, or ERP posting.
 
 Fields:
 
@@ -299,6 +299,7 @@ Fields:
 - `returned_by`
 - `return_reason`
 - `returned_at`
+- `from_reservation` (nullable; the employee reservation it was assigned from, migration `0046`)
 - `crdate`
 - `isactive`
 

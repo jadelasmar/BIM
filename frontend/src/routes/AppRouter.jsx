@@ -3619,7 +3619,7 @@ function CreateIssuePage({ data }) {
                   : "Assign available stock to an employee. Add an expected return date only if it is coming back."}
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 text-sm">
+            <div className="flex shrink-0 flex-wrap gap-3 text-sm">
               <a href={reservation ? `/operations/reservations/${reservation.id}/` : "/operations/issues/"} className="inline-flex h-9 items-center gap-2 rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
                 <X className="h-4 w-4" />
                 Cancel
@@ -11667,7 +11667,7 @@ function CreateDeliveryPage({ data }) {
                   : "Record outgoing stock and update unit status."}
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 text-sm">
+            <div className="flex shrink-0 flex-wrap gap-3 text-sm">
               <a href={reservation ? `/operations/reservations/${reservation.id}/` : "/inventory/"} className="inline-flex h-9 items-center gap-2 rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
                 <X className="h-4 w-4" />
                 Cancel

@@ -41,6 +41,7 @@ This roadmap documents product direction, not implementation history.
 - Command Center as a module dashboard: Needs Attention list plus one summary card per module, fed by per-module dashboard providers (`apps/core/dashboard.py`)
 - Inventory Stock Units view (every serial with where it is now, editable) and CSV export of products or units
 - Operations page grouped by purpose with live counts and its open work
+- Stock for office employees: assign on receipt or from an employee reservation; undated assignments read "Assigned"
 
 ## Current Product Focus
 
@@ -52,6 +53,7 @@ StockMovement now records receiving, receiving cancellation, delivery, delivery 
 
 ## Near-Term Modules
 
+- Decide how permanently assigned items count in Pending Actions and open assignments (today they count like loans)
 - Better stock history views
 - Broader office stock polish around operational usability
 

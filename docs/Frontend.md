@@ -146,6 +146,7 @@ Current Receiving Records integration:
 
 - `/operations/receiving/new/` submits Receive Stock through `initial_data.api.receivingRecords`.
 - Receive Stock creates one operational receiving record with item inputs, quantity-matched serial numbers, supplier/date/reference details, and reference-only costs.
+- **Destination** (after Supplier, and in the Summary panel): Keep in stock (default), Reserve for... (Client or Employee) or Assign to employee. Each choice shows only with the matching create permission; ticked product lines go to the destination and unticked lines stay available. Add Unit has no Destination.
 - On success, Receive Stock redirects to `/operations/receiving/<id>/` when the API returns an id, otherwise back to the receiving records list.
 - `/inventory/stock-units/new/` remains the manual Add Unit flow and still creates `ProductUnit` rows directly.
 - `/operations/receiving/` renders a real list screen from `AppRouter.jsx`.
@@ -188,21 +189,29 @@ Current Reservation Records integration:
 - It shows reservation number, reserved-for text, reason, expected release date, unit totals, and status.
 - `/operations/reservations/<id>/` fetches one record through `initial_data.api.reservationDetail`.
 - The detail screen shows reservation metadata, reserved item lines, and a Release Reservation action.
+- An active reservation for a client offers Create Delivery; one for an employee offers **Assign** (needs the create-assignment and release-reservation permissions); a supplier reservation offers neither.
+- A reservation turned into an assignment links to it and reads "Assigned" (its stored status is `released`).
 - Releasing a reservation requires a reason and returns linked untouched reserved units to available stock.
 - Reserved units must be released before they can be delivered.
 
-Current Issue Records integration:
+Current Assignment (Issue) integration:
 
-- `/operations/issues/new/` submits Create Issue through `initial_data.api.issues`.
-- The create screen loads active available stock units only and prevents selecting units that are already reserved, issued, sold, inactive, repair, or otherwise unavailable.
-- On success, Create Issue redirects to `/operations/issues/<id>/` when the API returns an id, otherwise back to the issue records list.
-- `/operations/issues/` renders a real list screen from `AppRouter.jsx`.
-- The screen fetches `/api/stock/issues/` through `initial_data.api.issues`.
-- It shows issue number, issued-to text, department/site, expected return date, unit totals, and status.
-- `/operations/issues/<id>/` fetches one record through `initial_data.api.issueDetail`.
-- The detail screen shows issue metadata, issued item lines, and a Return Issue action.
-- Returning an issue requires a reason and returns linked untouched issued units to available stock.
-- Issued units must be returned before they can be delivered.
+- `/operations/issues/new/` submits Create Assignment through `initial_data.api.issues`.
+- The create screen loads active available stock units only. With `?reservation=<id>` (the Assign button) it mirrors delivering a reservation: the employee is prefilled and editable, the units are fixed to the reservation, the unit search and Remove column are hidden, and the POST sends `from_reservation`.
+- On success it redirects to `/operations/issues/<id>/` when the API returns an id, otherwise back to the assignment list.
+- `/operations/issues/` lists assignment number, assigned to, dates, unit totals and status.
+- `/operations/issues/<id>/` shows the assignment details (with From Reservation when it came from one), assigned item lines, and a Return Assignment action.
+- Returning an assignment requires a reason and returns linked untouched assigned units to available stock.
+- Assigned units must be returned before they can be delivered.
+
+## "Assigned" and temporary wording
+
+Items for staff are assigned, never delivered. An assignment with no expected return date reads **Assigned**; one with a date is temporary.
+
+- Names that cover both kinds say "Assignment": the page, search group, Recent Activity type, Create / Return Assignment, "On assignment" on the Command Center, CSV column `Issued`.
+- One active record reads `Assigned` or `Temporary` (`assignmentStatusLabel` in `utils/formatters.js`: list, detail, printed note; Recent Activity gets the same from the server).
+- A unit held by an undated assignment has the status label `Assigned` instead of `Issued`, and its movement reads `Assigned` (both from the server; `genericGroupKey` includes the label).
+- "Temporary assignment is overdue" stays, since only dated assignments can be overdue. Counts that mix both kinds (KPI cards, stock bars, group tiles, status filters) keep "Issued", as do the raw status codes in the movement table.
 
 Current Repair Records integration:
 
@@ -259,7 +268,7 @@ References that link: product name and serial in every record item table (serial
 
 - Global search product and product group results (`available_units`, `total_units`). The count links to the result's `units_href` (Stock Units filtered to that product or group, status Available); it is plain text without stock-unit view permission.
 - Receive Stock / Add Unit product search results and the Create Repair client-item Product dropdown (`SearchableCreatableSelect` `renderOptionMeta`, shown under the option name).
-- Real-serial rows of the Delivery, Reservation, Temporary Assignment, Repair and Removal unit pickers: the product's available count among the loaded units (`buildUnitPickerRows` sets `row.available`). Generic rows already show their own count. Client Return picks sold units, so it shows none.
+- Real-serial rows of the Delivery, Reservation, Assignment, Repair and Removal unit pickers: the product's available count among the loaded units (`buildUnitPickerRows` sets `row.available`). Generic rows already show their own count. Client Return picks sold units, so it shows none.
 
 ## Inventory Stock Units view
 
@@ -273,7 +282,7 @@ References that link: product name and serial in every record item table (serial
 ## Generic (no-serial) units in the UI
 
 - Receive Stock sends only typed/scanned serials plus `auto_serial_count`; Add Unit omits `serial_number` when none was typed. The backend makes and flags the serials. A blank serial box means "generic unit".
-- The unit pickers (Create Delivery, Reservation, Temporary Assignment/Issue, Repair, Removal, Client Return) share `buildUnitPickerRows`, `UnitPickerResults`, `GenericUnitRow` and `groupSelectedUnits` in `AppRouter.jsx`. Per product (and status), generic units are one row: "No serial - N available" with a quantity input and Add. The quantity takes the oldest units first (`oldestGenericUnits`: receiving/entry date, undated last, then id). Real-serial units stay one row each, and mixing both in one record is allowed. A generic unit is found by product text, not by its made-up serial; scanning an exact serial (generated or real) still selects that unit.
+- The unit pickers (Create Delivery, Reservation, Assignment, Repair, Removal, Client Return) share `buildUnitPickerRows`, `UnitPickerResults`, `GenericUnitRow` and `groupSelectedUnits` in `AppRouter.jsx`. Per product (and status), generic units are one row: "No serial - N available" with a quantity input and Add. The quantity takes the oldest units first (`oldestGenericUnits`: receiving/entry date, undated last, then id). Real-serial units stay one row each, and mixing both in one record is allowed. A generic unit is found by product text, not by its made-up serial; scanning an exact serial (generated or real) still selects that unit.
 - Selected lists show generic units of one product as one row with a count and one remove button. Create Delivery's reference sale price is one input per merged row, applied to each unit in it.
 - Client Return takes generic units from `returnable-generic-groups/`: one row per product and client ("N returnable"), oldest delivery first; once a unit is picked only that client's rows are offered.
 - Record detail item tables (Receiving, Delivery, Reservation, Issue, Repair, Removal, Client Return) merge identical generic lines through `groupGenericItems` into "No serial / N units"; real serials list individually. The Receiving and Delivery edit panels edit a merged line for every item in it.
@@ -296,12 +305,12 @@ The Inventory page Export button (`exportCurrentView` in `AppRouter.jsx`) downlo
 
 Products view (`inventory-<date>.csv`): one row per ungrouped product and one row per product group, in the on-screen sort order. A group's row uses the group name and its merged stock numbers; its member products are not listed, and its Category/Brand/Model are empty. Columns, in order:
 
-`Product, Category, Brand, Model, Total In Stock, Available, Reserved, Issued (temporary), In Repair, Reserved For, Assigned To, Repair At, Status`
+`Product, Category, Brand, Model, Total In Stock, Available, Reserved, Issued, In Repair, Reserved For, Assigned To, Repair At, Status`
 
 - SKU, Barcode, Sold, Removed, Low Stock Alert and Group are not exported here (SKU is in the Stock Units export).
 - Total In Stock is available + reserved + issued + repair; sold and removed units never count toward it. Counts come from the inventory row (`total_units`, `available_units`, `reserved_units`, `issued_units`, `repair_units`; for a group, its merged `group_stock` numbers).
 - Reserved For / Assigned To / Repair At list each party with its unit count, e.g. `Acme Ltd (2); Beta Co (1)`, empty when none. They are derived from the same per-unit "where" text as the Stock Units view ("Reserved for X", "With X", "At <vendor>"), fetched on export from the existing `product-units?with_location=1` endpoint (only when a listed product has reserved, issued or repair units). A repair with no supplier shows as `No supplier`. If that fetch fails, a toast is shown and nothing is downloaded.
-- "Assigned To" is the UI's own term for the Issue workflow's party (Temporary Assignments).
+- "Assigned To" is the UI's own term for the Issue workflow's party (Assignments).
 
 Stock Units view (`stock-units-<date>.csv`): the units listed under the current filter, product and search (Available by default). Columns: `Serial Number, Serial Type, Product, SKU, Status, Where, Supplier, Cost, Purchase Date, Notes, Group` (`Serial Type` is `Generated` or `Real`).
 

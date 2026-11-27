@@ -421,6 +421,21 @@ React Create Issue page
   -> redirects to /operations/issues/<id>/ when the API responds with an id
 ```
 
+### Stock For An Employee
+
+```text
+React Receive Stock page (Destination)
+  -> POST /api/stock/receiving-records/ (assign_to... or reserve_for_internal...)
+  -> services.create_receiving_record()
+  -> services.create_issue_record() or create_reservation_record(), same transaction
+
+React Reservation detail (Assign)
+  -> /operations/issues/new/?reservation=<id>
+  -> POST /api/stock/issues/ with from_reservation
+  -> services.create_issue_record()
+  -> services.release_reservation_record(), then the assignment
+```
+
 ### Issue Return
 
 ```text
