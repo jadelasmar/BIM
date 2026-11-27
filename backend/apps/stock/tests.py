@@ -53,6 +53,7 @@ from .services import (
     create_receiving_record,
     create_reservation_record,
     release_reservation_record,
+    return_issue_record,
 )
 from .models import (
     Brand,
@@ -1675,7 +1676,7 @@ class BIMPOSAccessTests(TestCase):
                 "Removal",
                 "Client Return",
                 "Repair",
-                "Temporary Assignment",
+                "Assignment",
                 "Reservation",
                 "Delivery",
                 "Receiving",
@@ -1860,7 +1861,7 @@ class BIMPOSAccessTests(TestCase):
                 "Product Groups",
                 "Create Delivery",
                 "Create Reservation",
-                "Create Temporary Assignment",
+                "Create Assignment",
                 "Create Repair",
                 "Remove Unit",
                 "Create Client Return",
@@ -1874,7 +1875,7 @@ class BIMPOSAccessTests(TestCase):
         self.assertEqual(actions_by_label["Add Product"]["href"], "/inventory/products/new/")
         self.assertEqual(actions_by_label["Create Delivery"]["href"], "/operations/deliveries/new/")
         self.assertEqual(actions_by_label["Create Reservation"]["href"], "/operations/reservations/new/")
-        self.assertEqual(actions_by_label["Create Temporary Assignment"]["href"], "/operations/issues/new/")
+        self.assertEqual(actions_by_label["Create Assignment"]["href"], "/operations/issues/new/")
         self.assertEqual(actions_by_label["Create Repair"]["href"], "/operations/repairs/new/")
         self.assertEqual(actions_by_label["Create Client Return"]["href"], "/operations/client-returns/new/")
         self.assertEqual(actions_by_label["Receive Stock"]["href"], "/operations/receiving/new/")
@@ -1882,15 +1883,15 @@ class BIMPOSAccessTests(TestCase):
         self.assertTrue(actions_by_label["Add Product"]["enabled"])
         self.assertTrue(actions_by_label["Create Delivery"]["enabled"])
         self.assertTrue(actions_by_label["Create Reservation"]["enabled"])
-        self.assertTrue(actions_by_label["Create Temporary Assignment"]["enabled"])
+        self.assertTrue(actions_by_label["Create Assignment"]["enabled"])
         self.assertTrue(actions_by_label["Create Repair"]["enabled"])
         self.assertTrue(actions_by_label["Create Client Return"]["enabled"])
         self.assertTrue(actions_by_label["Receive Stock"]["enabled"])
         self.assertTrue(actions_by_label["Add Unit"]["enabled"])
         self.assertEqual(actions_by_label["Create Delivery"]["icon"], "delivery")
         self.assertEqual(actions_by_label["Create Delivery"]["tone"], "indigo")
-        self.assertEqual(actions_by_label["Create Temporary Assignment"]["icon"], "user-check")
-        self.assertEqual(actions_by_label["Create Temporary Assignment"]["tone"], "cyan")
+        self.assertEqual(actions_by_label["Create Assignment"]["icon"], "user-check")
+        self.assertEqual(actions_by_label["Create Assignment"]["tone"], "cyan")
         self.assertEqual(actions_by_label["Create Repair"]["icon"], "wrench")
         self.assertEqual(actions_by_label["Create Repair"]["tone"], "pink")
         self.assertEqual(actions_by_label["Create Client Return"]["icon"], "reset")
@@ -2008,7 +2009,7 @@ class BIMPOSAccessTests(TestCase):
         self.assertEqual(pending_actions_kpi["tone"], "blue")
         self.assertEqual(
             pending_actions_kpi["detail"],
-            "1 reservation, 1 temporary assignment, 1 repair",
+            "1 reservation, 1 assignment, 1 repair",
         )
 
     def test_command_center_pending_actions_card_links_to_pending_page(self):
@@ -2056,7 +2057,7 @@ class BIMPOSAccessTests(TestCase):
         self.assertEqual(pending_actions_kpi["tone"], "warning")
         self.assertEqual(
             pending_actions_kpi["detail"],
-            "2 temporary assignments (1 overdue), 1 repair (1 without supplier)",
+            "2 assignments (1 overdue), 1 repair (1 without supplier)",
         )
 
     def test_command_center_pending_actions_kpi_is_neutral_when_empty(self):
@@ -2102,7 +2103,7 @@ class BIMPOSAccessTests(TestCase):
                 "Product Groups",
                 "Create Delivery",
                 "Create Reservation",
-                "Create Temporary Assignment",
+                "Create Assignment",
                 "Create Repair",
                 "Remove Unit",
                 "Create Client Return",
@@ -7156,7 +7157,7 @@ class LimitedPermissionVisibilityTests(TestCase):
     """Global search and Recent Activity only return the record types the user may view."""
 
     TERM = "zqxterm"
-    RECENT_TYPES = {"Delivery", "Reservation", "Temporary Assignment", "Repair"}
+    RECENT_TYPES = {"Delivery", "Reservation", "Assignment", "Repair"}
 
     def setUp(self):
         category = Category.objects.create(name="Laptops")
@@ -7213,7 +7214,7 @@ class LimitedPermissionVisibilityTests(TestCase):
         self.assertNotIn("repairs", self._search_keys())
         recent = self._recent_types()
         self.assertNotIn("Repair", recent)
-        self.assertIn("Temporary Assignment", recent)
+        self.assertIn("Assignment", recent)
 
     def test_full_viewer_sees_every_type(self):
         self._login("full-viewer", viewer=True)
@@ -8739,3 +8740,85 @@ class ReceivingDestinationTests(StaffStockTestMixin, TestCase):
                     self.assertFalse(ReceivingRecord.objects.exists())
         self._login(*base)
         self.assertEqual(self._post().status_code, 201)
+
+
+class AssignedWordingTests(StaffStockTestMixin, TestCase):
+    """An assignment with no expected return date reads "Assigned"; a dated one
+    stays temporary."""
+
+    def setUp(self):
+        super().setUp()
+        self.kept = self._unit("AWT-KEPT")
+        self.lent = self._unit("AWT-LENT")
+        self.assignment = create_issue_record(unit_ids=[self.kept.pk], assigned_to=self.employee)
+        self.loan = create_issue_record(
+            unit_ids=[self.lent.pk],
+            assigned_to=self.employee,
+            expected_return_date=timezone.localdate() + timedelta(days=5),
+        )
+        self.viewer = User.objects.create_superuser(
+            username="wording", email="wording@example.com", password="test-pass"
+        )
+        self.client.force_login(self.viewer)
+
+    def _units(self):
+        response = self.client.get("/api/stock/product-units/", {"with_location": "1"})
+        return {row["serial_number"]: row for row in response.json()}
+
+    def test_unit_status_label(self):
+        rows = self._units()
+
+        self.assertEqual(rows["AWT-KEPT"]["status_label"], "Assigned")
+        self.assertEqual(rows["AWT-KEPT"]["status"], "issued")
+        self.assertEqual(rows["AWT-KEPT"]["location"]["text"], "With Rami")
+        self.assertEqual(rows["AWT-LENT"]["status_label"], "Issued")
+
+    def test_record_item_lines_use_the_same_label(self):
+        for issue, label in ((self.assignment, "Assigned"), (self.loan, "Issued")):
+            record = self.client.get(f"/api/stock/issues/{issue.pk}/").json()
+            self.assertEqual(record["items"][0]["product_unit_status_label"], label)
+
+    def test_a_returned_unit_reads_available_again(self):
+        return_issue_record(self.assignment, return_reason="Back")
+
+        self.assertEqual(self._units()["AWT-KEPT"]["status_label"], "Available")
+
+    def test_movement_and_journey_labels(self):
+        movements = self.client.get(f"/api/stock/products/{self.product.pk}/movements/").json()
+        labels = {row["serial_number"]: row["movement_type_label"] for row in movements}
+        self.assertEqual(labels, {"AWT-KEPT": "Assigned", "AWT-LENT": "Issued"})
+        journey = self.client.get(f"/api/stock/product-units/{self.kept.pk}/journey/").json()
+        self.assertIn(f"Assigned ({self.assignment.issue_number})", str(journey))
+
+    def test_search_and_recent_activity(self):
+        groups = self.client.get("/api/stock/search/", {"q": "AWT-KEPT"}).json()["groups"]
+        units = next(group for group in groups if group["key"] == "stock_units")
+        self.assertEqual(units["results"][0]["subtitle"], "Zebra scanner - Assigned")
+        groups = self.client.get("/api/stock/search/", {"q": self.assignment.issue_number}).json()["groups"]
+        self.assertEqual([group["label"] for group in groups], ["Assignments"])
+
+        activity = self.client.get("/api/stock/recent-activity/").json()["results"]
+        rows = {row["reference"]: (row["type"], row["status"]) for row in activity}
+        self.assertEqual(rows[self.assignment.issue_number], ("Assignment", "Assigned"))
+        self.assertEqual(rows[self.loan.issue_number], ("Assignment", "Temporary"))
+
+    def test_command_center_wording(self):
+        self.loan.expected_return_date = timezone.localdate() - timedelta(days=1)
+        self.loan.save(update_fields=("expected_return_date",))
+
+        dashboard = build_dashboard(self.viewer)
+
+        operations = next(s for s in dashboard["sections"] if s["key"] == "operations")
+        stat = next(s for s in operations["stats"] if s["key"] == "active_assignments")
+        self.assertEqual((stat["label"], stat["value"]), ("On assignment", 2))
+        overdue = next(r for r in dashboard["attention"] if r["key"] == "overdue_assignments")
+        self.assertEqual(overdue["label"], "temporary assignment is overdue")
+
+    def test_unit_list_queries_do_not_grow_with_assigned_units(self):
+        with CaptureQueriesContext(connection) as before:
+            self.client.get("/api/stock/product-units/")
+        units = [self._unit(f"AWT-X{number}") for number in range(4)]
+        create_issue_record(unit_ids=[unit.pk for unit in units], assigned_to=self.employee)
+        with CaptureQueriesContext(connection) as after:
+            self.client.get("/api/stock/product-units/")
+        self.assertEqual(len(after), len(before))

@@ -126,7 +126,7 @@ def operations_dashboard(user):
             )
 
     if user.has_perm(stock_constants.VIEW_ISSUE_RECORD):
-        stats.append(_stat("active_assignments", "On temporary assignment", pending_issue_count(), reverse("operations_issues")))
+        stats.append(_stat("active_assignments", "On assignment", pending_issue_count(), reverse("operations_issues")))
         overdue = overdue_issue_count()
         if overdue:
             attention.append(

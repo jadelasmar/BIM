@@ -152,7 +152,7 @@ UI_TOKENS = {
         "tone": "purple",
     },
     "create_issue": {
-        "label": "Create Temporary Assignment",
+        "label": "Create Assignment",
         "icon": "user-check",
         "tone": "cyan",
     },

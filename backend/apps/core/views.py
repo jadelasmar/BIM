@@ -97,7 +97,7 @@ def _pending_actions_detail(reservations, issues, repairs, overdue_issues=0, rep
     if reservations:
         parts.append(f"{_format_count(reservations)} {_plural(reservations, 'reservation')}")
     if issues:
-        issue_part = f"{_format_count(issues)} {_plural(issues, 'temporary assignment')}"
+        issue_part = f"{_format_count(issues)} {_plural(issues, 'assignment')}"
         if overdue_issues:
             issue_part += f" ({_format_count(overdue_issues)} overdue)"
         parts.append(issue_part)
@@ -546,7 +546,7 @@ def _build_command_center_initial_data(request, current_path=None):
             if can_create_issue
             else None,
             "enabled": can_create_issue,
-            "description": "Temporarily assign stock to a person that is expected to come back",
+            "description": "Assign stock to an employee, with a return date if it is coming back",
             **ui_item("create_issue"),
         },
         {
@@ -625,7 +625,7 @@ def _build_command_center_initial_data(request, current_path=None):
             **ui_item("inventory"),
         },
         {
-            "description": "Receiving, delivery, reservation, temporary assignment, repair, unit removal, client returns, stock history",
+            "description": "Receiving, delivery, reservation, assignment, repair, unit removal, client returns, stock history",
             "href": reverse("operations") if can_use_operations else None,
             "enabled": can_use_operations,
             "count": 7,

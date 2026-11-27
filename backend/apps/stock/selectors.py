@@ -555,7 +555,7 @@ def unit_journey(unit):
         elif kind == m.TYPE_REPAIR_RESOLVED and repair:
             steps.append(step(m, f"Repair completed - back in stock ({repair.repair_number})", repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
         else:
-            label = m.get_movement_type_display()
+            label = m.type_label
             steps.append(step(m, f"{label} ({m.reference})" if m.reference else label, m.reference))
     return steps
 
@@ -673,13 +673,13 @@ def recent_stock_activity(user, limit=RECENT_ACTIVITY_LIMIT, offset=0):
         for issue in issues:
             activity.append(
                 {
-                    "type": "Temporary Assignment",
+                    "type": "Assignment",
                     "reference": issue.issue_number,
-                    "related": _items_summary(issue, "Temporary assignment record"),
+                    "related": _items_summary(issue, "Assignment record"),
                     "party": issue.issued_to,
                     "user": _user_display_name(issue.issued_by) if issue.issued_by else "",
                     "date": issue.issue_date,
-                    "status": "Issued",
+                    "status": "Temporary" if issue.expected_return_date else "Assigned",
                     "status_class": "issued",
                     "href": reverse("operations_issue_detail", kwargs={"pk": issue.pk}),
                 }
@@ -956,7 +956,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda unit: {
                 "id": unit.pk,
                 "title": unit.serial_number,
-                "subtitle": f"{unit.product.descript} - {unit.get_status_display()}",
+                "subtitle": f"{unit.product.descript} - {unit.status_label}",
                 "href": reverse("inventory_product_detail", kwargs={"pk": unit.product_id})
                 + "?"
                 + urlencode({"unit": unit.serial_number}),
@@ -1094,7 +1094,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         ).order_by("-issue_date", "-issue_number")
         group = _search_group(
             "temporary_assignments",
-            "Temporary Assignments",
+            "Assignments",
             matches,
             lambda issue: {
                 "id": issue.pk,

@@ -225,6 +225,7 @@ class ProductUnitListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
                 "product__group",
                 "supplier",
             )
+            .prefetch_related("issue_items__issue")
             .order_by("product__descript", "serial_number")
         )
         query = self.request.query_params.get("q", "").strip()
@@ -723,6 +724,7 @@ class IssueRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListCr
                 "items",
                 "items__product",
                 "items__product_unit",
+                "items__product_unit__issue_items__issue",
             )
             .order_by("-issue_date", "-issue_number")
         )
@@ -771,6 +773,7 @@ class IssueRecordDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUp
                 "items",
                 "items__product",
                 "items__product_unit",
+                "items__product_unit__issue_items__issue",
             )
         )
 

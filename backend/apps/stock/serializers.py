@@ -666,7 +666,7 @@ class ProductUnitSerializer(serializers.ModelSerializer):
         return group.name if group else ""
 
     def get_status_label(self, obj):
-        return obj.get_status_display()
+        return obj.status_label
 
     def get_supplier_name(self, obj):
         return obj.supplier.name if obj.supplier else None
@@ -711,7 +711,7 @@ class ProductUnitCorrectionSerializer(serializers.ModelSerializer):
 
 class StockMovementSerializer(serializers.ModelSerializer):
     movement_type_label = serializers.CharField(
-        source="get_movement_type_display",
+        source="type_label",
         read_only=True,
     )
     product_name = serializers.SerializerMethodField()
@@ -822,7 +822,7 @@ class DeliveryItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 
@@ -866,7 +866,7 @@ class ReservationItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 
@@ -1150,7 +1150,7 @@ class IssueItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 
@@ -1368,7 +1368,7 @@ class RepairItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 
@@ -1656,7 +1656,7 @@ class RemovalItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 
@@ -1763,7 +1763,7 @@ class ClientReturnItemSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     product_unit_status_label = serializers.CharField(
-        source="product_unit.get_status_display",
+        source="product_unit.status_label",
         read_only=True,
     )
 

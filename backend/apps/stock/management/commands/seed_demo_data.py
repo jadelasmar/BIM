@@ -160,7 +160,7 @@ RECORD_TYPES_BY_ITEM_RELATION = {
     "Client Return": ClientReturnRecord,
     "Delivery": DeliveryRecord,
     "Reservation": ReservationRecord,
-    "Temporary Assignment": IssueRecord,
+    "Assignment": IssueRecord,
     "Repair": RepairRecord,
     "Removal": RemovalRecord,
     "Receiving": ReceivingRecord,

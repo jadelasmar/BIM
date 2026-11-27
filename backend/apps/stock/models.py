@@ -356,6 +356,19 @@ class ProductUnit(models.Model):
         self.sync_status_dates()
         super().save(*args, **kwargs)
 
+    @property
+    def status_label(self):
+        """The status as shown in the app: a unit held by an assignment with no
+        expected return date reads "Assigned" instead of "Issued". Lists
+        prefetch issue_items__issue so this adds no query per unit."""
+        if self.status == self.STATUS_ISSUED:
+            for item in self.issue_items.all():
+                if item.isactive:
+                    if item.issue.expected_return_date is None:
+                        return "Assigned"
+                    break
+        return self.get_status_display()
+
     def __str__(self):
         return f"{self.product} - {self.serial_number}"
 
@@ -1418,6 +1431,18 @@ class StockMovement(models.Model):
         if self.product_unit_id and not self.product_id:
             self.product = self.product_unit.product
         super().save(*args, **kwargs)
+
+    @property
+    def type_label(self):
+        """The movement type as shown in the app: assigning with no expected
+        return date reads "Assigned"."""
+        if (
+            self.movement_type == self.TYPE_ISSUED
+            and self.issue_record is not None
+            and self.issue_record.expected_return_date is None
+        ):
+            return "Assigned"
+        return self.get_movement_type_display()
 
     def __str__(self):
         return f"{self.get_movement_type_display()} - {self.product_unit}"
