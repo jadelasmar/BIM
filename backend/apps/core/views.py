@@ -66,6 +66,12 @@ WRITE_PAGE_PERMISSIONS = {
         stock_constants.CHANGE_PRODUCT_UNIT,
     ),
     "operations_create_client_upgrade": (stock_constants.ADD_CLIENT_UPGRADE_RECORD,),
+    "operations_create_updater": (stock_constants.ADD_UPDATER,),
+    "operations_updater_rollout": (
+        stock_constants.ADD_CLIENT_UPGRADE_RECORD,
+        stock_constants.VIEW_UPDATER,
+        stock_constants.VIEW_CLIENT,
+    ),
     "supplier_new": (stock_constants.ADD_SUPPLIER,),
     "client_new": (stock_constants.ADD_CLIENT,),
 }
@@ -244,6 +250,14 @@ def _command_center_initial_data(
             "canCreateClientUpgrade": user.has_perm(stock_constants.ADD_CLIENT_UPGRADE_RECORD),
             "canEditClientUpgrade": user.has_perm(stock_constants.CHANGE_CLIENT_UPGRADE_RECORD),
             "canCancelClientUpgrade": user.has_perm(stock_constants.CHANGE_CLIENT_UPGRADE_RECORD),
+            "canViewClientUpgrade": user.has_perm(stock_constants.VIEW_CLIENT_UPGRADE_RECORD),
+            "canViewUpdater": user.has_perm(stock_constants.VIEW_UPDATER),
+            "canCreateUpdater": user.has_perm(stock_constants.ADD_UPDATER),
+            "canEditUpdater": user.has_perm(stock_constants.CHANGE_UPDATER),
+            "canPlanRollout": all(
+                user.has_perm(permission)
+                for permission in WRITE_PAGE_PERMISSIONS["operations_updater_rollout"]
+            ),
             "canEditClientReturn": user.has_perm(stock_constants.CHANGE_CLIENT_RETURN_RECORD),
             "canCancelClientReturn": user.has_perm(
                 stock_constants.CHANGE_CLIENT_RETURN_RECORD
@@ -289,6 +303,12 @@ def _command_center_initial_data(
             "signatures": "/api/stock/signatures/",
             "clientUpgrades": "/api/stock/client-upgrades/",
             "clientUpgradeDetail": "/api/stock/client-upgrades/{id}/",
+            "clientUpgradeAssignees": "/api/stock/client-upgrades/assignees/",
+            "clientUpgradeCalendar": "/api/stock/client-upgrades/{id}/calendar/",
+            "clientUpgradeHistory": "/api/stock/clients/{id}/upgrades/",
+            "updaters": "/api/stock/updaters/",
+            "updaterDetail": "/api/stock/updaters/{id}/",
+            "updaterRollout": "/api/stock/updaters/{id}/rollout/",
             "clientReturns": "/api/stock/client-returns/",
             "clientReturnDetail": "/api/stock/client-returns/{id}/",
             "receivingRecords": "/api/stock/receiving-records/",
@@ -327,6 +347,8 @@ def _command_center_initial_data(
             "removalRecords": reverse("operations_removals"),
             "clientReturnRecords": reverse("operations_client_returns"),
             "clientUpgradeRecords": reverse("operations_client_upgrades"),
+            "updaters": reverse("operations_updaters"),
+            "createUpdater": reverse("operations_create_updater"),
             "clients": reverse("clients"),
             "clientNew": reverse("client_new"),
             "assets": reverse("assets"),
@@ -471,6 +493,7 @@ def _build_command_center_initial_data(request, current_path=None):
         stock_constants.ADD_CLIENT_RETURN_RECORD
     ) and user.has_perm(stock_constants.CHANGE_PRODUCT_UNIT)
     can_create_client_upgrade = user.has_perm(stock_constants.ADD_CLIENT_UPGRADE_RECORD)
+    can_create_updater = user.has_perm(stock_constants.ADD_UPDATER)
     can_receive_stock = user.has_perm(
         stock_constants.ADD_RECEIVING_RECORD
     ) and user.has_perm(stock_constants.ADD_PRODUCT_UNIT)
@@ -580,6 +603,14 @@ def _build_command_center_initial_data(request, current_path=None):
             "enabled": can_create_client_upgrade,
             "description": "Record a software upgrade done at a client site",
             **ui_item("create_client_upgrade"),
+        },
+        {
+            "href": reverse("operations_create_updater")
+            if can_create_updater
+            else None,
+            "enabled": can_create_updater,
+            "description": "Add a software updater to the catalogue",
+            **ui_item("create_updater"),
         },
         {
             "href": reverse("operations_receive_stock")

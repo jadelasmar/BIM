@@ -186,6 +186,11 @@ UI_TOKENS = {
         "icon": "refresh-cw",
         "tone": "sky",
     },
+    "create_updater": {
+        "label": "Add Updater",
+        "icon": "layers",
+        "tone": "indigo",
+    },
 }
 
 

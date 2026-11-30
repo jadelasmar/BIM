@@ -1870,6 +1870,7 @@ class BIMPOSAccessTests(TestCase):
                 "Remove Unit",
                 "Create Client Return",
                 "Add Client Upgrade",
+                "Add Updater",
                 "Receive Stock",
                 "Add Unit",
                 "Add Supplier",
@@ -2112,6 +2113,7 @@ class BIMPOSAccessTests(TestCase):
                 "Remove Unit",
                 "Create Client Return",
                 "Add Client Upgrade",
+                "Add Updater",
                 "Receive Stock",
                 "Add Unit",
                 "Add Supplier",
@@ -9731,3 +9733,61 @@ class UpgradeCalendarTests(UpgradeTrackingTestCase):
         ):
             with self.subTest(status=record.status, date=record.upgrade_date):
                 self.assertEqual(self.client.get(self._url(record)).status_code, 400)
+
+
+class UpdaterPageTests(UpgradeTrackingTestCase):
+    """Shell routes, permissions and the data the updater pages need."""
+
+    def test_pages_follow_permissions(self):
+        pages = ("/operations/updaters/", f"/operations/updaters/{self.u741.pk}/")
+        write_pages = (
+            "/operations/updaters/new/",
+            f"/operations/updaters/{self.u741.pk}/rollout/",
+        )
+        self.client.force_login(self.viewer)
+        for url in pages:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        for url in write_pages:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.client.force_login(self.support)
+        for url in pages + write_pages:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_initial_data_for_viewer_and_it_support(self):
+        flags = ("canViewClientUpgrade", "canViewUpdater", "canCreateUpdater", "canEditUpdater", "canPlanRollout")
+        self.client.force_login(self.viewer)
+        data = self.client.get("/").context["initial_data"]
+        self.assertEqual([data["permissions"][flag] for flag in flags], [True, True, False, False, False])
+        self.client.force_login(self.support)
+        data = self.client.get("/").context["initial_data"]
+        self.assertEqual([data["permissions"][flag] for flag in flags], [True] * 5)
+        self.assertEqual(data["routes"]["updaters"], "/operations/updaters/")
+        self.assertEqual(data["routes"]["createUpdater"], "/operations/updaters/new/")
+        self.assertEqual(
+            {key: data["api"][key] for key in (
+                "updaters", "updaterDetail", "updaterRollout", "clientUpgradeAssignees",
+                "clientUpgradeCalendar", "clientUpgradeHistory",
+            )},
+            {
+                "updaters": "/api/stock/updaters/",
+                "updaterDetail": "/api/stock/updaters/{id}/",
+                "updaterRollout": "/api/stock/updaters/{id}/rollout/",
+                "clientUpgradeAssignees": "/api/stock/client-upgrades/assignees/",
+                "clientUpgradeCalendar": "/api/stock/client-upgrades/{id}/calendar/",
+                "clientUpgradeHistory": "/api/stock/clients/{id}/upgrades/",
+            },
+        )
+        action = next(item for item in data["quickActions"] if item["label"] == "Add Updater")
+        self.assertEqual((action["enabled"], action["href"]), (True, "/operations/updaters/new/"))
+        self.assertEqual((action["icon"], action["tone"]), ("layers", "indigo"))
+        self.assertIn(
+            'create_updater: { icon: "layers", tone: "indigo" }',
+            REACT_REGISTRY_SOURCE.read_text(encoding="utf-8"),
+        )
+
+    def test_react_routes_render_the_updater_pages(self):
+        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        routes = source[source.index("const appRoutes = ["):]
+        for page in ("UpdaterRecordsPage", "CreateUpdaterPage", "UpdaterDetailPage", "UpdaterRolloutPage"):
+            with self.subTest(page=page):
+                self.assertIn(f"<{page} data={{data}} />", routes)

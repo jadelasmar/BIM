@@ -868,6 +868,9 @@ function MasterDataDetailPage({ data, type, isNew = false }) {
           </FormSection>
         </section>
       )}
+      {type === "clients" && recordId && !loadError && data.permissions?.canViewClientUpgrade ? (
+        <ClientUpgradeSection data={data} clientId={recordId} />
+      ) : null}
     </Shell>
   );
 }
@@ -972,6 +975,16 @@ function OperationsPage({ data }) {
       enabled: enabled("Add Client Upgrade"),
       count: count("upgrades_needed", "need an upgrade"),
       ...workflowMeta.create_client_upgrade
+    },
+    {
+      group: "Clients",
+      title: "Add Updater",
+      detail: "Keep the catalogue of updaters and plan their rollout.",
+      href: data.routes.createUpdater,
+      recordsHref: data.routes.updaters,
+      enabled: enabled("Add Updater"),
+      count: count("updaters", "active"),
+      ...workflowMeta.create_updater
     }
   ];
   const visibleWorkflows = workflows.filter((workflow) => workflow.enabled || !workflow.href);
@@ -4727,12 +4740,43 @@ const REMOVAL_REASON_OPTIONS = [
   ["other", "Other"]
 ];
 
-// Where each client stands on a software upgrade: still needs one (optionally
-// with a planned date) or has been upgraded (date done + updater number such as
-// 740 or 741). Not a stock workflow -- no units move.
+// Client version and upgrade tracking: which clients still need an upgrade (with
+// an optional planned date, time and assigned user) and which have been
+// upgraded, against the updaters catalogue (740, 741, ...). Not a stock
+// workflow -- no units move.
 const UPGRADE_STATUS_OPTIONS = [
   ["needs_upgrade", "Needs Upgrade"],
   ["upgraded", "Upgraded"]
+];
+
+// The server puts each record in a due_group by its own date, the same rule the
+// Command Center counts with (selectors.upgrade_due_group).
+const UPGRADE_LIST_GROUPS = [
+  ["overdue", "Overdue"],
+  ["today", "Today"],
+  ["week", "This week"],
+  ["later", "Later"],
+  ["upgraded", "Upgraded"],
+  ["cancelled", "Cancelled"]
+];
+
+const UPDATER_CLIENT_GROUPS = [
+  ["overdue", "Overdue", ["overdue"]],
+  ["planned", "Planned", ["today", "week", "later"]],
+  ["upgraded", "Upgraded", ["upgraded"]],
+  ["cancelled", "Cancelled", ["cancelled"]]
+];
+
+const UPGRADE_FILTERS = [
+  ["all", "All", (record) => record.status !== "cancelled"],
+  ["needs_upgrade", "Needs Upgrade", (record) => record.status === "needs_upgrade"],
+  ["scheduled", "Scheduled", (record) => record.status === "needs_upgrade" && Boolean(record.upgrade_date)],
+  ["overdue", "Overdue", (record) => record.due_group === "overdue"],
+  ["today", "Today", (record) => record.due_group === "today"],
+  ["week", "This week", (record) => record.due_group === "week"],
+  ["later", "Later", (record) => record.due_group === "later"],
+  ["upgraded", "Upgraded", (record) => record.status === "upgraded"],
+  ["cancelled", "Cancelled", (record) => record.status === "cancelled"]
 ];
 
 function upgradeStatusLabel(record) {
@@ -4740,101 +4784,243 @@ function upgradeStatusLabel(record) {
   return record.status === "upgraded" ? "Upgraded" : "Needs Upgrade";
 }
 
-function isUpgradeOverdue(record) {
-  return record.status === "needs_upgrade" && Boolean(record.upgrade_date) && record.upgrade_date < todayLocal();
+function upgradeTime(record) {
+  return record.upgrade_time ? record.upgrade_time.slice(0, 5) : "";
 }
 
-// Needs-upgrade rows first (planned date soonest, undated last), then upgraded
-// (newest first), then cancelled.
-function sortUpgradeRecords(records) {
-  const rank = { needs_upgrade: 0, upgraded: 1, cancelled: 2 };
+// Open upgrades soonest first (undated last); finished ones newest first.
+function sortUpgradeRows(records) {
   return [...records].sort((a, b) => {
-    if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
-    if (a.status === "needs_upgrade") {
-      if (!a.upgrade_date && !b.upgrade_date) return 0;
-      if (!a.upgrade_date) return 1;
-      if (!b.upgrade_date) return -1;
-      return a.upgrade_date.localeCompare(b.upgrade_date);
+    if (a.status !== "needs_upgrade" || b.status !== "needs_upgrade") {
+      return (b.upgrade_date || "").localeCompare(a.upgrade_date || "") || b.id - a.id;
     }
-    return (b.upgrade_date || "").localeCompare(a.upgrade_date || "");
+    const first = `${a.upgrade_date || "9999-12-31"} ${a.upgrade_time || "99"}`;
+    const second = `${b.upgrade_date || "9999-12-31"} ${b.upgrade_time || "99"}`;
+    return first.localeCompare(second) || a.client_name.localeCompare(b.client_name);
   });
 }
 
-// Updater numbers already used, newest number first, for the picker's suggestions.
-function knownUpdaterNumbers(records) {
-  return [...new Set(records.map((record) => record.updater).filter(Boolean))].sort(
-    (a, b) => b.localeCompare(a, undefined, { numeric: true })
+function compareUpdaterNumbers(a, b) {
+  return b.number.localeCompare(a.number, undefined, { numeric: true });
+}
+
+function canAddToCalendar(record) {
+  return record.status === "needs_upgrade" && Boolean(record.upgrade_date);
+}
+
+// Downloads the .ics file the server builds for one open upgrade.
+function AddToCalendarLink({ data, record }) {
+  if (!canAddToCalendar(record)) return null;
+  return (
+    <Button as="a" href={data.api.clientUpgradeCalendar.replace("{id}", record.id)} download variant="outline" className="whitespace-nowrap">
+      <Icon name="download" className="h-4 w-4" />
+      Add to calendar
+    </Button>
   );
+}
+
+function UpdaterLink({ data, id, number }) {
+  if (!number) return "-";
+  return (
+    <EntityLink href={data.permissions?.canViewUpdater && id ? `/operations/updaters/${id}/` : null}>
+      {number}
+    </EntityLink>
+  );
+}
+
+// The one upgrade table: the upgrades list, an updater's clients and a client's
+// history. groups: [{ key, label, rows }]; a group without a label has no heading.
+function UpgradeTable({ data, groups, showClient = true, showUpdater = true, loading = false, error = "", empty }) {
+  const canEdit = Boolean(data.permissions?.canEditClientUpgrade);
+  const columns = 6 + (showClient ? 1 : 0) + (showUpdater ? 1 : 0);
+  const hasRows = groups.some((group) => group.rows.length);
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-full text-left text-sm">
+        <thead className="bg-zinc-800/80 text-zinc-400">
+          <tr>
+            {showClient ? <th className="px-4 py-3 font-medium">Client</th> : null}
+            <th className="px-4 py-3 font-medium">Status</th>
+            {showUpdater ? <th className="px-4 py-3 font-medium">Updater</th> : null}
+            <th className="px-4 py-3 font-medium">Date</th>
+            <th className="px-4 py-3 font-medium">Assigned To</th>
+            <th className="px-4 py-3 font-medium">Notes</th>
+            <th className="px-4 py-3 font-medium">Record</th>
+            <th className="relative px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        {loading || error || !hasRows ? (
+          <tbody>
+            {loading ? (
+              <TableMessage message="Loading client upgrade records..." />
+            ) : error ? (
+              <TableMessage message={error} />
+            ) : (
+              <tr>
+                <td colSpan={columns}>
+                  <EmptyState className="border-t border-nexus-line" {...empty} />
+                </td>
+              </tr>
+            )}
+          </tbody>
+        ) : (
+          groups.map((group) => (
+            <tbody key={group.key}>
+              {group.label ? (
+                <tr className="border-t border-nexus-line bg-nexus-panel2">
+                  <th scope="colgroup" colSpan={columns} className="px-4 py-2 text-left text-sm font-semibold text-white">
+                    {group.label} ({formatCount(group.rows.length)})
+                  </th>
+                </tr>
+              ) : null}
+              {sortUpgradeRows(group.rows).map((record) => {
+                const href = `/operations/upgrades/${record.id}/`;
+                return (
+                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                    {showClient ? (
+                      <td className="px-4 py-4 font-semibold text-white">
+                        <EntityLink href={record.client ? `/clients/${record.client}/` : null}>{record.client_name}</EntityLink>
+                      </td>
+                    ) : null}
+                    <td className="px-4 py-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Status status={upgradeStatusLabel(record)} statusClass={record.status} />
+                        {record.due_group === "overdue" ? <Status status="Overdue" statusClass="overdue" /> : null}
+                      </div>
+                    </td>
+                    {showUpdater ? (
+                      <td className="px-4 py-4 font-mono text-zinc-200">
+                        <UpdaterLink data={data} id={record.updater} number={record.updater_number} />
+                      </td>
+                    ) : null}
+                    <td className="whitespace-nowrap px-4 py-4 text-zinc-300">
+                      {record.upgrade_date ? formatDate(record.upgrade_date) : "No date"}
+                      {upgradeTime(record) ? `, ${upgradeTime(record)}` : ""}
+                      {record.upgrade_date && record.status !== "cancelled" ? (
+                        <p className="mt-1 text-xs text-zinc-400">{record.status === "upgraded" ? "done" : "planned"}</p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-4 text-zinc-300">{record.assigned_to_name || "-"}</td>
+                    <td className="px-4 py-4 text-zinc-300">{record.notes || "-"}</td>
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <RecordNumberLink href={href}>{record.upgrade_number}</RecordNumberLink>
+                      <p className="mt-1 text-xs text-zinc-400">by {record.created_by_name || "-"}</p>
+                    </td>
+                    <td className="px-4 py-4">
+                      <div className="flex justify-end gap-2">
+                        <AddToCalendarLink data={data} record={record} />
+                        {canEdit && record.status === "needs_upgrade" ? (
+                          <Button as="a" href={`${href}?upgraded=1`} variant="outline" className="whitespace-nowrap">
+                            <Icon name="check-circle-2" className="h-4 w-4" />
+                            Mark Upgraded
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </ClickableRow>
+                );
+              })}
+            </tbody>
+          ))
+        )}
+      </table>
+    </div>
+  );
+}
+
+// Fetches a JSON list or object; reloads when the URL or reloadKey changes.
+function useUpgradeResource(url, failureMessage, reloadKey = 0) {
+  const [state, setState] = useState({ value: null, loading: Boolean(url), error: "" });
+
+  useEffect(() => {
+    if (!url) {
+      setState({ value: null, loading: false, error: "" });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setState((current) => ({ ...current, loading: true, error: "" }));
+    fetch(url, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(failureMessage);
+        return response.json();
+      })
+      .then((value) => setState({ value, loading: false, error: "" }))
+      .catch((loadError) => {
+        if (loadError.name !== "AbortError") {
+          setState({ value: null, loading: false, error: loadError.message });
+        }
+      });
+    return () => controller.abort();
+  }, [url, failureMessage, reloadKey]);
+
+  return state;
 }
 
 function ClientUpgradeRecordsPage({ data }) {
   const canCreateUpgrade = Boolean(data.permissions?.canCreateClientUpgrade);
-  const canEditUpgrade = Boolean(data.permissions?.canEditClientUpgrade);
-  const [records, setRecords] = useState([]);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState(() => {
-    const requested = new URLSearchParams(window.location.search).get("filter");
-    return ["needs_upgrade", "scheduled", "overdue", "upgraded", "cancelled"].includes(requested) ? requested : "all";
-  });
-  const [clientFilter, setClientFilter] = useState("");
-  const [updaterFilter, setUpdaterFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // Every filter lives in the URL, so it survives refresh and can be linked.
+  const [initial] = useState(() => new URLSearchParams(window.location.search));
+  const [query, setQuery] = useState(initial.get("q") || "");
+  const [filter, setFilter] = useState(() =>
+    UPGRADE_FILTERS.some(([value]) => value === initial.get("filter")) ? initial.get("filter") : "all"
+  );
+  const [clientFilter, setClientFilter] = useState(initial.get("client") || "");
+  const [updaterFilter, setUpdaterFilter] = useState(initial.get("updater") || "");
+  const [mineOnly, setMineOnly] = useState(initial.get("mine") === "1");
+  const endpoint = query.trim()
+    ? `${data.api.clientUpgrades}?${new URLSearchParams({ q: query.trim() })}`
+    : data.api.clientUpgrades;
+  const { value, loading, error } = useUpgradeResource(endpoint, "Could not load client upgrade records.");
+  const records = value || [];
 
   useEffect(() => {
-    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (filter !== "all") params.set("filter", filter);
+    if (clientFilter) params.set("client", clientFilter);
+    if (updaterFilter) params.set("updater", updaterFilter);
+    if (mineOnly) params.set("mine", "1");
+    const search = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
+  }, [query, filter, clientFilter, updaterFilter, mineOnly]);
 
-    async function loadUpgrades() {
-      setLoading(true);
-      setError("");
-      try {
-        const params = new URLSearchParams();
-        if (query.trim()) params.set("q", query.trim());
-        const endpoint = params.toString()
-          ? `${data.api.clientUpgrades}?${params.toString()}`
-          : data.api.clientUpgrades;
-        const response = await fetch(endpoint, { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error("Could not load client upgrade records.");
-        }
-        setRecords(await response.json());
-      } catch (loadError) {
-        if (loadError.name !== "AbortError") {
-          setError(loadError.message);
-        }
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadUpgrades();
-    return () => controller.abort();
-  }, [data.api.clientUpgrades, query]);
-
-  const needsCount = records.filter((record) => record.status === "needs_upgrade").length;
-  const upgradedCount = records.filter((record) => record.status === "upgraded").length;
-  const scheduledCount = records.filter((record) => record.status === "needs_upgrade" && record.upgrade_date).length;
-  const overdueCount = records.filter(isUpgradeOverdue).length;
-  const cancelledCount = records.filter((record) => record.status === "cancelled").length;
+  // Counts follow the client, updater and My upgrades choices.
+  const scope = records.filter(
+    (record) =>
+      (!mineOnly || record.assigned_to_me) &&
+      (!clientFilter || record.client_name === clientFilter) &&
+      (!updaterFilter || record.updater_number === updaterFilter)
+  );
+  const countFor = Object.fromEntries(UPGRADE_FILTERS.map(([key, , matches]) => [key, scope.filter(matches).length]));
+  const myOpenCount = records.filter((record) => record.assigned_to_me && record.status === "needs_upgrade").length;
+  const matchesFilter = UPGRADE_FILTERS.find(([key]) => key === filter)[2];
+  const visibleRecords = scope.filter(matchesFilter);
+  // "All" shows the five working groups, even empty ones; a filter shows its own rows.
+  const groups = UPGRADE_LIST_GROUPS.map(([key, label]) => ({
+    key,
+    label,
+    rows: visibleRecords.filter((record) => record.due_group === key)
+  })).filter((group) => (filter === "all" ? group.key !== "cancelled" : group.rows.length));
 
   // Clicking the active card again clears it.
-  function toggleFilter(value) {
-    setFilter((current) => (current === value ? "all" : value));
+  function toggleFilter(next) {
+    setFilter((current) => (current === next ? "all" : next));
   }
 
   const upgradeKpis = [
     {
       label: "Needs Upgrade",
-      value: formatCount(needsCount),
+      value: formatCount(countFor.needs_upgrade),
       detail: "clients waiting for an upgrade",
       icon: "clock-3",
-      tone: needsCount > 0 ? "warning" : "neutral",
+      tone: countFor.needs_upgrade > 0 ? "warning" : "neutral",
       onClick: () => toggleFilter("needs_upgrade"),
       active: filter === "needs_upgrade"
     },
     {
       label: "Upgraded",
-      value: formatCount(upgradedCount),
+      value: formatCount(countFor.upgraded),
       detail: "clients already upgraded",
       icon: "check-circle-2",
       tone: "green",
@@ -4843,7 +5029,7 @@ function ClientUpgradeRecordsPage({ data }) {
     },
     {
       label: "Scheduled",
-      value: formatCount(scheduledCount),
+      value: formatCount(countFor.scheduled),
       detail: "waiting clients with a planned date",
       icon: "refresh-cw",
       tone: "cyan",
@@ -4852,66 +5038,61 @@ function ClientUpgradeRecordsPage({ data }) {
     },
     {
       label: "Overdue",
-      value: formatCount(overdueCount),
+      value: formatCount(countFor.overdue),
       detail: "planned date has passed",
       icon: "triangle-alert",
-      tone: overdueCount > 0 ? "danger" : "neutral",
+      tone: countFor.overdue > 0 ? "danger" : "neutral",
       onClick: () => toggleFilter("overdue"),
       active: filter === "overdue"
     }
   ];
 
-  const filters = [
-    ["all", "All", records.length - cancelledCount],
-    ["needs_upgrade", "Needs Upgrade", needsCount],
-    ["scheduled", "Scheduled", scheduledCount],
-    ["overdue", "Overdue", overdueCount],
-    ["upgraded", "Upgraded", upgradedCount],
-    ["cancelled", "Cancelled", cancelledCount]
-  ];
-  const clientOptions = [...new Set(records.map((record) => record.client_name).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => [name, name]);
-  const updaterOptions = knownUpdaterNumbers(records).map((number) => [number, number]);
-
-  const matchesStatusFilter = {
-    all: (record) => record.status !== "cancelled",
-    needs_upgrade: (record) => record.status === "needs_upgrade",
-    scheduled: (record) => record.status === "needs_upgrade" && Boolean(record.upgrade_date),
-    overdue: isUpgradeOverdue,
-    upgraded: (record) => record.status === "upgraded",
-    cancelled: (record) => record.status === "cancelled"
-  }[filter];
-  const visibleRecords = sortUpgradeRecords(
-    records.filter(
-      (record) =>
-        matchesStatusFilter(record) &&
-        (!clientFilter || record.client_name === clientFilter) &&
-        (!updaterFilter || record.updater === updaterFilter)
-    )
-  );
-  const hasActiveFilters = filter !== "all" || Boolean(clientFilter) || Boolean(updaterFilter) || Boolean(query.trim());
+  // A value taken from the URL stays selectable even while no row carries it.
+  const optionsFor = (values, selected) =>
+    [...new Set([...values, selected].filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((name) => [name, name]);
+  const clientOptions = optionsFor(records.map((record) => record.client_name), clientFilter);
+  const updaterOptions = optionsFor(records.map((record) => record.updater_number), updaterFilter).reverse();
+  const hasActiveFilters =
+    filter !== "all" || mineOnly || Boolean(clientFilter) || Boolean(updaterFilter) || Boolean(query.trim());
 
   function clearFilters() {
     setFilter("all");
+    setMineOnly(false);
     setClientFilter("");
     setUpdaterFilter("");
     setQuery("");
   }
+
+  const chipClass = (active) =>
+    `rounded-control border px-3 py-1.5 text-xs font-semibold ${
+      active
+        ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
+        : "border-nexus-line text-zinc-400 hover:text-zinc-200"
+    }`;
 
   return (
     <Shell data={data}>
       <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="bim-page-title">Client Upgrades</h1>
-          <p className="bim-page-description">Which clients still need an upgrade and which have been upgraded, with the updater number and date.</p>
+          <p className="bim-page-description">Which clients still need an upgrade and which have been upgraded, with the updater, date and who is assigned.</p>
         </div>
-        {canCreateUpgrade ? (
-          <Button as="a" href={data.routes.createClientUpgrade} variant="primary">
-            <Plus className="h-4 w-4" />
-            Add Client Upgrade
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-3">
+          {data.permissions?.canViewUpdater ? (
+            <Button as="a" href={data.routes.updaters} variant="outline">
+              <Icon name="layers" className="h-4 w-4" />
+              Updaters
+            </Button>
+          ) : null}
+          {canCreateUpgrade ? (
+            <Button as="a" href={data.routes.createClientUpgrade} variant="primary">
+              <Plus className="h-4 w-4" />
+              Add Client Upgrade
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <KpiGrid items={upgradeKpis} />
@@ -4921,7 +5102,6 @@ function ClientUpgradeRecordsPage({ data }) {
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <SearchBar
               className="flex-1"
-              inputClassName="placeholder:text-zinc-500"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search client, updater number, upgrade number, or notes..."
@@ -4932,113 +5112,42 @@ function ClientUpgradeRecordsPage({ data }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {filters.map(([value, label, count]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFilter(value)}
-                className={`rounded border px-3 py-1.5 text-xs font-semibold ${
-                  filter === value
-                    ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
-                    : "border-nexus-line text-zinc-400 hover:text-white"
-                }`}
-              >
-                {label} ({formatCount(count)})
+            {UPGRADE_FILTERS.map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={chipClass(filter === key)}>
+                {label} ({formatCount(countFor[key])})
               </button>
             ))}
+            <span className="mx-1 h-5 w-px bg-nexus-line" aria-hidden="true" />
+            <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((current) => !current)} className={chipClass(mineOnly)}>
+              My upgrades ({formatCount(myOpenCount)})
+            </button>
             {hasActiveFilters ? (
-              <button type="button" onClick={clearFilters} className="rounded px-3 py-1.5 text-xs font-semibold text-zinc-400 hover:text-white">
+              <button type="button" onClick={clearFilters} className="rounded-control px-3 py-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-200">
                 Clear filters
               </button>
             ) : null}
-            <span className="ml-auto text-xs text-zinc-500">{visibleRecords.length} shown</span>
+            <span className="ml-auto text-xs text-zinc-400">{visibleRecords.length} shown</span>
           </div>
         </div>
       </section>
 
-      <ClientUpgradeRecordsTable records={visibleRecords} loading={loading} error={error} canEdit={canEditUpgrade} />
+      <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+        <UpgradeTable
+          data={data}
+          groups={visibleRecords.length ? groups : []}
+          loading={loading && !value}
+          error={error}
+          empty={
+            hasActiveFilters
+              ? { title: "No upgrades match these filters.", description: "Clear the filters to see every upgrade." }
+              : {
+                  title: "No client upgrades here yet.",
+                  description: "Add Client Upgrade records a client that needs an upgrade, or one that has already been upgraded."
+                }
+          }
+        />
+      </section>
     </Shell>
-  );
-}
-
-function ClientUpgradeRecordsTable({ records, loading, error, canEdit }) {
-  return (
-    <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-zinc-800/80 text-zinc-400">
-            <tr>
-              <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Updater</th>
-              <th className="px-4 py-3 font-medium">Date</th>
-              <th className="px-4 py-3 font-medium">Notes</th>
-              <th className="px-4 py-3 font-medium">Record</th>
-              <th className="relative px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <TableMessage message="Loading client upgrade records..." />
-            ) : error ? (
-              <TableMessage message={error} />
-            ) : records.length ? (
-              records.map((record) => (
-                <ClickableRow key={record.id} href={`/operations/upgrades/${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
-                  <td className="px-4 py-4 font-semibold text-white">
-                    {record.client ? (
-                      <a href={`/clients/${record.client}/`} className="text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-                        {record.client_name}
-                      </a>
-                    ) : (
-                      record.client_name
-                    )}
-                  </td>
-                  <td className="px-4 py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Status status={upgradeStatusLabel(record)} statusClass={record.status} />
-                      {isUpgradeOverdue(record) ? <Status status="Overdue" statusClass="overdue" /> : null}
-                    </div>
-                  </td>
-                  <td className="px-4 py-4 font-mono text-zinc-200">{record.updater || "-"}</td>
-                  <td className="px-4 py-4 text-zinc-300">
-                    {record.upgrade_date ? formatDate(record.upgrade_date) : "-"}
-                    {record.upgrade_date && record.status !== "cancelled" ? (
-                      <p className="mt-1 text-xs text-zinc-500">{record.status === "upgraded" ? "done" : "planned"}</p>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-4 text-zinc-300">{record.notes || "-"}</td>
-                  <td className="px-4 py-4">
-                    <RecordNumberLink href={`/operations/upgrades/${record.id}/`}>
-                      {record.upgrade_number}
-                    </RecordNumberLink>
-                    <p className="mt-1 text-xs text-zinc-500">by {record.created_by_name || "-"}</p>
-                  </td>
-                  <td className="px-4 py-4 text-right">
-                    {canEdit && record.status === "needs_upgrade" ? (
-                      <Button as="a" href={`/operations/upgrades/${record.id}/?upgraded=1`} variant="outline">
-                        <Icon name="check-circle-2" className="h-4 w-4" />
-                        Mark Upgraded
-                      </Button>
-                    ) : null}
-                  </td>
-                </ClickableRow>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="7">
-                  <EmptyState
-                    className="border-t border-nexus-line"
-                    title="No client upgrades here yet."
-                    description="Add Client Upgrade records a client that needs an upgrade, or one that has already been upgraded."
-                  />
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 
@@ -5052,52 +5161,117 @@ function clientUpgradeClientPayload(value, clients) {
   return selected.__pending ? { client_name_input: selected.name } : { client: selected.id };
 }
 
-// Type a new updater number, or pick one that was used before (740, 741, ...).
-function UpdaterInput({ value, onChange, suggestions, placeholder = "e.g. 741" }) {
-  return (
-    <>
-      <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} list="client-upgrade-updaters" className="" />
-      <datalist id="client-upgrade-updaters">
-        {suggestions.map((number) => (
-          <option key={number} value={number} />
-        ))}
-      </datalist>
-    </>
-  );
+function clientUpgradePayload(form, clients) {
+  return {
+    ...clientUpgradeClientPayload(form.client, clients),
+    upgrade_date: form.upgradeDate || null,
+    upgrade_time: form.status === "upgraded" ? null : form.upgradeTime || null,
+    status: form.status,
+    updater: form.updater ? Number(form.updater) : null,
+    assigned_to: form.assignedTo ? Number(form.assignedTo) : null,
+    notes: form.notes
+  };
 }
 
 function clientUpgradeValidation(form) {
   if (!form.client) return "Choose the client.";
   if (form.status === "upgraded") {
     if (!form.upgradeDate) return "Choose the date the upgrade was done.";
-    if (!form.updater.trim()) return "Enter the updater number that was used.";
+    if (!form.updater) return "Choose the updater that was used.";
+  } else if (form.upgradeTime && !form.upgradeDate) {
+    return "Choose a planned date for the planned time.";
   }
   return "";
 }
 
-function useKnownUpdaters(data) {
-  const [updaters, setUpdaters] = useState([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(data.api.clientUpgrades, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((records) => setUpdaters(knownUpdaterNumbers(records)))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [data.api.clientUpgrades]);
-  return updaters;
+// Choices for the upgrade form: active updaters (newest number first) and active
+// users, plus whatever the record already has even if since deactivated.
+function useUpgradeChoices(data, record) {
+  const updaters = useUpgradeResource(
+    data.permissions?.canViewUpdater ? data.api.updaters : "",
+    "Could not load updaters."
+  ).value;
+  const canAssign = Boolean(data.permissions?.canCreateClientUpgrade || data.permissions?.canEditClientUpgrade);
+  const users = useUpgradeResource(canAssign ? data.api.clientUpgradeAssignees : "", "Could not load users.").value;
+
+  const updaterOptions = [...(updaters || [])]
+    .filter((updater) => updater.isactive)
+    .sort(compareUpdaterNumbers)
+    .map((updater) => [String(updater.id), updater.number]);
+  if (record?.updater && !updaterOptions.some(([id]) => id === String(record.updater))) {
+    updaterOptions.push([String(record.updater), `${record.updater_number} (inactive)`]);
+  }
+  const assigneeOptions = (users || []).map((user) => [String(user.id), user.name]);
+  if (record?.assigned_to && !assigneeOptions.some(([id]) => id === String(record.assigned_to))) {
+    assigneeOptions.push([String(record.assigned_to), record.assigned_to_name]);
+  }
+  return { updaterOptions, assigneeOptions };
 }
 
+// Field order (convention 7): date and time, client, status, updater, assigned
+// user, notes. The summary and detail rows follow the same order.
+function UpgradeFormFields({ data, form, onField, onStatus, partyLookups, choices }) {
+  const isUpgraded = form.status === "upgraded";
+  return (
+    <>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Field label={isUpgraded ? "Upgrade Date" : "Planned Date (optional)"} required={isUpgraded}>
+          <DateInput value={form.upgradeDate} onChange={(value) => onField("upgradeDate", value)} />
+        </Field>
+        {isUpgraded ? null : (
+          <Field label="Planned Time (optional)">
+            <TextInput type="time" value={form.upgradeTime} onChange={(value) => onField("upgradeTime", value)} />
+          </Field>
+        )}
+        <SearchableCreatableSelect
+          label="Client"
+          required
+          value={form.client}
+          onChange={(value) => onField("client", value)}
+          options={partyLookups.clients}
+          onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
+          placeholder="Search or create client..."
+        />
+        <Field label="Status" required>
+          <SelectInput value={form.status} onChange={onStatus} options={UPGRADE_STATUS_OPTIONS} placeholder="Select status" />
+        </Field>
+        <div>
+          <Field label={isUpgraded ? "Updater" : "Updater (optional)"} required={isUpgraded}>
+            <SelectInput value={form.updater} onChange={(value) => onField("updater", value)} options={choices.updaterOptions} placeholder="No updater" />
+          </Field>
+          {data.permissions?.canViewUpdater ? (
+            <a href={data.routes.updaters} className="mt-2 inline-flex text-xs font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+              Manage updaters
+            </a>
+          ) : null}
+        </div>
+        <Field label="Assigned To (optional)">
+          <SelectInput value={form.assignedTo} onChange={(value) => onField("assignedTo", value)} options={choices.assigneeOptions} placeholder="Nobody" />
+        </Field>
+      </div>
+      <div className="mt-5">
+        <Field label="Notes">
+          <TextInput value={form.notes} onChange={(value) => onField("notes", value)} placeholder="Anything worth remembering" />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+const EMPTY_UPGRADE_FORM = {
+  status: "needs_upgrade",
+  upgradeDate: "",
+  upgradeTime: "",
+  client: "",
+  updater: "",
+  assignedTo: "",
+  notes: ""
+};
+
 function CreateClientUpgradePage({ data }) {
-  const [form, setForm] = useState({
-    status: "needs_upgrade",
-    upgradeDate: "",
-    client: "",
-    updater: "",
-    notes: ""
-  });
+  const [form, setForm] = useState(EMPTY_UPGRADE_FORM);
   const partyLookups = usePartyLookups(data, { clients: true });
-  const knownUpdaters = useKnownUpdaters(data);
+  const choices = useUpgradeChoices(data, null);
   const [saving, setSaving] = useState(false);
   const { showSuccess, showError } = useToast();
   const isUpgraded = form.status === "upgraded";
@@ -5128,13 +5302,7 @@ function CreateClientUpgradePage({ data }) {
           "Content-Type": "application/json",
           "X-CSRFToken": data.csrfToken
         },
-        body: JSON.stringify({
-          ...clientUpgradeClientPayload(form.client, partyLookups.clients),
-          status: form.status,
-          upgrade_date: form.upgradeDate || null,
-          updater: form.updater.trim(),
-          notes: form.notes
-        })
+        body: JSON.stringify(clientUpgradePayload(form, partyLookups.clients))
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
@@ -5149,6 +5317,7 @@ function CreateClientUpgradePage({ data }) {
     }
   }
 
+  const optionLabel = (options, value) => options.find(([id]) => id === value)?.[1];
   const clientName = partyLookups.clients.find((client) => String(client.id) === String(form.client))?.name;
 
   return (
@@ -5173,32 +5342,8 @@ function CreateClientUpgradePage({ data }) {
             </div>
           </header>
 
-          <FormSection icon="refresh-cw" title="Upgrade Information" subtitle="Needs an upgrade (planned date is optional) or already upgraded (date and updater are required).">
-            <div className="grid gap-5 md:grid-cols-2">
-              <Field label="Status" required>
-                <SelectInput value={form.status} onChange={changeStatus} options={UPGRADE_STATUS_OPTIONS} placeholder="Select status" />
-              </Field>
-              <Field label={isUpgraded ? "Upgrade Date" : "Planned Date (optional)"} required={isUpgraded}>
-                <DateInput value={form.upgradeDate} onChange={(value) => updateField("upgradeDate", value)} />
-              </Field>
-              <SearchableCreatableSelect
-                label="Client"
-                required
-                value={form.client}
-                onChange={(value) => updateField("client", value)}
-                options={partyLookups.clients}
-                onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-                placeholder="Search or create client..."
-              />
-              <Field label={isUpgraded ? "Updater" : "Updater (optional)"} required={isUpgraded}>
-                <UpdaterInput value={form.updater} onChange={(value) => updateField("updater", value)} suggestions={knownUpdaters} />
-              </Field>
-            </div>
-            <div className="mt-5">
-              <Field label="Notes">
-                <TextInput value={form.notes} onChange={(value) => updateField("notes", value)} placeholder="Anything worth remembering" />
-              </Field>
-            </div>
+          <FormSection icon="refresh-cw" title="Upgrade Information" subtitle="Needs an upgrade (date, time and assigned user are optional) or already upgraded (date and updater are required).">
+            <UpgradeFormFields data={data} form={form} onField={updateField} onStatus={changeStatus} partyLookups={partyLookups} choices={choices} />
           </FormSection>
         </div>
 
@@ -5208,10 +5353,12 @@ function CreateClientUpgradePage({ data }) {
               <h2 className="bim-section-title">Upgrade Summary</h2>
             </div>
             <dl className="divide-y divide-nexus-line p-4">
-              <DetailRow label="Status" value={isUpgraded ? "Upgraded" : "Needs Upgrade"} highlight />
               <DetailRow label={isUpgraded ? "Upgrade Date" : "Planned Date"} value={form.upgradeDate ? formatDate(form.upgradeDate) : "-"} />
+              {isUpgraded ? null : <DetailRow label="Planned Time" value={form.upgradeTime || "-"} />}
               <DetailRow label="Client" value={clientName || "-"} strong />
-              <DetailRow label="Updater" value={form.updater || "-"} />
+              <DetailRow label="Status" value={isUpgraded ? "Upgraded" : "Needs Upgrade"} highlight />
+              <DetailRow label="Updater" value={optionLabel(choices.updaterOptions, form.updater) || "-"} />
+              <DetailRow label="Assigned To" value={optionLabel(choices.assigneeOptions, form.assignedTo) || "-"} />
               <DetailRow label="Notes" value={form.notes || "-"} />
             </dl>
           </section>
@@ -5231,7 +5378,7 @@ function ClientUpgradeRecordDetailPage({ data }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
-  const [form, setForm] = useState({ status: "needs_upgrade", upgradeDate: "", client: "", updater: "", notes: "" });
+  const [form, setForm] = useState(EMPTY_UPGRADE_FORM);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -5239,7 +5386,7 @@ function ClientUpgradeRecordDetailPage({ data }) {
   const canEdit = Boolean(data.permissions?.canEditClientUpgrade);
   const canCancel = Boolean(data.permissions?.canCancelClientUpgrade);
   const partyLookups = usePartyLookups(data, { clients: true, enabled: editing });
-  const knownUpdaters = useKnownUpdaters(data);
+  const choices = useUpgradeChoices(data, record);
   const wantsMarkUpgraded = new URLSearchParams(window.location.search).get("upgraded") === "1";
 
   useEffect(() => {
@@ -5274,8 +5421,10 @@ function ClientUpgradeRecordDetailPage({ data }) {
     setForm({
       status: record.status === "cancelled" ? "needs_upgrade" : record.status,
       upgradeDate: record.upgrade_date || "",
+      upgradeTime: upgradeTime(record),
       client: record.client ? String(record.client) : "",
-      updater: record.updater || "",
+      updater: record.updater ? String(record.updater) : "",
+      assignedTo: record.assigned_to ? String(record.assigned_to) : "",
       notes: record.notes || ""
     });
   }, [record]);
@@ -5322,13 +5471,7 @@ function ClientUpgradeRecordDetailPage({ data }) {
           "Content-Type": "application/json",
           "X-CSRFToken": data.csrfToken
         },
-        body: JSON.stringify({
-          ...clientUpgradeClientPayload(form.client, partyLookups.clients),
-          status: form.status,
-          upgrade_date: form.upgradeDate || null,
-          updater: form.updater.trim(),
-          notes: form.notes
-        })
+        body: JSON.stringify(clientUpgradePayload(form, partyLookups.clients))
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
@@ -5374,7 +5517,8 @@ function ClientUpgradeRecordDetailPage({ data }) {
     }
   }
 
-  if (loading) {
+  // Reloading after a save keeps the page on screen.
+  if (loading && !record) {
     return (
       <Shell data={data}>
         <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
@@ -5396,7 +5540,6 @@ function ClientUpgradeRecordDetailPage({ data }) {
 
   const isOpen = record.status !== "cancelled";
   const isUpgraded = record.status === "upgraded";
-  const formUpgraded = form.status === "upgraded";
 
   return (
     <Shell data={data}>
@@ -5408,12 +5551,16 @@ function ClientUpgradeRecordDetailPage({ data }) {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="bim-page-title">{record.client_name}</h1>
             <Status status={upgradeStatusLabel(record)} statusClass={record.status} />
-            {isUpgradeOverdue(record) ? <Status status="Overdue" statusClass="overdue" /> : null}
+            {record.due_group === "overdue" ? <Status status="Overdue" statusClass="overdue" /> : null}
           </div>
           <p className="bim-page-description">{record.upgrade_number}</p>
+          {record.status === "needs_upgrade" && !record.upgrade_date ? (
+            <p className="mt-1 text-xs text-zinc-400">Set a planned date to add this upgrade to your calendar.</p>
+          ) : null}
         </div>
-        {isOpen && (canEdit || canCancel) ? (
+        {isOpen ? (
           <div className="flex flex-wrap items-center gap-3">
+            <AddToCalendarLink data={data} record={record} />
             {canEdit && !isUpgraded ? (
               <Button
                 type="button"
@@ -5453,7 +5600,7 @@ function ClientUpgradeRecordDetailPage({ data }) {
         <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div>
-              <h2 className="text-sm font-bold text-white">Edit upgrade details</h2>
+              <h2 className="bim-section-title">Edit upgrade details</h2>
               <p className="bim-page-description">Every field on this record can be corrected.</p>
             </div>
             <Button type="button" variant="ghost" onClick={() => { setEditing(false); setEditError(""); }}>
@@ -5461,28 +5608,8 @@ function ClientUpgradeRecordDetailPage({ data }) {
               Close
             </Button>
           </div>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <Field label="Status" required>
-              <SelectInput value={form.status} onChange={changeStatus} options={UPGRADE_STATUS_OPTIONS} placeholder="Select status" />
-            </Field>
-            <Field label={formUpgraded ? "Upgrade Date" : "Planned Date (optional)"} required={formUpgraded}>
-              <DateInput value={form.upgradeDate} onChange={(value) => updateField("upgradeDate", value)} />
-            </Field>
-            <SearchableCreatableSelect
-              label="Client"
-              required
-              value={form.client}
-              onChange={(value) => updateField("client", value)}
-              options={partyLookups.clients}
-              onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-              placeholder="Search or create client..."
-            />
-            <Field label={formUpgraded ? "Updater" : "Updater (optional)"} required={formUpgraded}>
-              <UpdaterInput value={form.updater} onChange={(value) => updateField("updater", value)} suggestions={knownUpdaters} />
-            </Field>
-            <Field label="Notes">
-              <TextInput value={form.notes} onChange={(value) => updateField("notes", value)} />
-            </Field>
+          <div className="mt-5">
+            <UpgradeFormFields data={data} form={form} onField={updateField} onStatus={changeStatus} partyLookups={partyLookups} choices={choices} />
           </div>
           {editError ? <p className="mt-4 text-sm font-semibold text-[var(--tone-red-text)]">{editError}</p> : null}
           <div className="mt-5 flex flex-wrap gap-3">
@@ -5524,22 +5651,16 @@ function ClientUpgradeRecordDetailPage({ data }) {
         <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
           <SectionTitle title="Upgrade Details" />
           <dl className="mt-4 divide-y divide-nexus-line">
-            <DetailRow label="Status" value={upgradeStatusLabel(record)} highlight />
             <DetailRow label={isUpgraded ? "Upgrade Date" : "Planned Date"} value={record.upgrade_date ? formatDate(record.upgrade_date) : "-"} />
+            {isUpgraded ? null : <DetailRow label="Planned Time" value={upgradeTime(record) || "-"} />}
             <DetailRow
               label="Client"
               strong
-              value={
-                record.client ? (
-                  <a href={`/clients/${record.client}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-                    {record.client_name}
-                  </a>
-                ) : (
-                  record.client_name
-                )
-              }
+              value={<EntityLink href={record.client ? `/clients/${record.client}/` : null}>{record.client_name}</EntityLink>}
             />
-            <DetailRow label="Updater" value={record.updater || "-"} />
+            <DetailRow label="Status" value={upgradeStatusLabel(record)} highlight />
+            <DetailRow label="Updater" value={<UpdaterLink data={data} id={record.updater} number={record.updater_number} />} />
+            <DetailRow label="Assigned To" value={record.assigned_to_name || "-"} />
             <DetailRow label="Notes" value={record.notes || "-"} />
             {!isOpen ? <DetailRow label="Cancelled" value={formatDate(record.cancelled_at)} /> : null}
             {!isOpen ? <DetailRow label="Cancel Reason" value={record.cancel_reason || "-"} /> : null}
@@ -5556,6 +5677,722 @@ function ClientUpgradeRecordDetailPage({ data }) {
         </aside>
       </div>
       <RecordHistory data={data} type="client_upgrade" id={upgradeId} refreshKey={reloadKey} />
+    </Shell>
+  );
+}
+
+// A client's current version (updater of the latest Upgraded record, chosen by
+// the server) and every upgrade it has had.
+function ClientUpgradeSection({ data, clientId }) {
+  const { value, loading, error } = useUpgradeResource(
+    data.api.clientUpgradeHistory.replace("{id}", clientId),
+    "Could not load this client's upgrades."
+  );
+  const current = value?.current_version;
+
+  return (
+    <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Upgrades">
+      <div className="px-4 py-4">
+        <h2 className="bim-section-title">Upgrades</h2>
+        {loading || error ? null : (
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm text-zinc-400">
+            Current version
+            {current ? (
+              <>
+                <span className="font-mono text-2xl font-semibold text-white">
+                  <UpdaterLink data={data} id={current.updater} number={current.updater_number} />
+                </span>
+                upgraded {formatDate(current.upgrade_date)}
+              </>
+            ) : (
+              <span className="font-semibold text-zinc-200">not recorded yet</span>
+            )}
+          </p>
+        )}
+      </div>
+      <div className="border-t border-nexus-line">
+        <UpgradeTable
+          data={data}
+          groups={[{ key: "history", rows: value?.upgrades || [] }]}
+          showClient={false}
+          loading={loading}
+          error={error}
+          empty={{ title: "No upgrades for this client yet.", description: "Upgrades added for this client are listed here." }}
+        />
+      </div>
+    </section>
+  );
+}
+
+function updaterActiveStatus(updater) {
+  return <Status status={updater.isactive ? "Active" : "Inactive"} statusClass={updater.isactive ? "available" : "inactive"} />;
+}
+
+function UpdaterRecordsPage({ data }) {
+  const canCreate = Boolean(data.permissions?.canCreateUpdater);
+  const [query, setQuery] = useState("");
+  const endpoint = query.trim() ? `${data.api.updaters}?${new URLSearchParams({ q: query.trim() })}` : data.api.updaters;
+  const { value, loading, error } = useUpgradeResource(endpoint, "Could not load updaters.");
+  const updaters = [...(value || [])].sort(compareUpdaterNumbers);
+  const countCell = (count, tone = "text-zinc-200") => (
+    <td className={`px-4 py-4 font-semibold ${count ? tone : "text-zinc-400"}`}>{count === null ? "-" : formatCount(count)}</td>
+  );
+
+  return (
+    <Shell data={data}>
+      <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="bim-page-title">Updaters</h1>
+          <p className="bim-page-description">The software updaters clients are upgraded to, and how far each rollout has got.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {data.permissions?.canViewClientUpgrade ? (
+            <Button as="a" href={data.routes.clientUpgradeRecords} variant="outline">
+              <Icon name="refresh-cw" className="h-4 w-4" />
+              Client Upgrades
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button as="a" href={data.routes.createUpdater} variant="primary">
+              <Plus className="h-4 w-4" />
+              Add Updater
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <SearchBar
+            className="flex-1"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search updater number or notes..."
+          />
+          <span className="text-xs text-zinc-400">{updaters.length} shown</span>
+        </div>
+      </section>
+
+      <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-zinc-800/80 text-zinc-400">
+              <tr>
+                <th className="px-4 py-3 font-medium">Updater</th>
+                <th className="px-4 py-3 font-medium">Release Date</th>
+                <th className="px-4 py-3 font-medium">Overdue</th>
+                <th className="px-4 py-3 font-medium">Planned</th>
+                <th className="px-4 py-3 font-medium">Upgraded</th>
+                <th className="px-4 py-3 font-medium">Notes</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && !value ? (
+                <TableMessage message="Loading updaters..." />
+              ) : error ? (
+                <TableMessage message={error} />
+              ) : updaters.length ? (
+                updaters.map((updater) => {
+                  const href = `/operations/updaters/${updater.id}/`;
+                  return (
+                    <ClickableRow key={updater.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                      <td className="px-4 py-4">
+                        <RecordNumberLink href={href}>{updater.number}</RecordNumberLink>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 text-zinc-300">{formatDate(updater.release_date)}</td>
+                      {countCell(updater.overdue_count, "text-[var(--tone-red-text)]")}
+                      {countCell(updater.planned_count)}
+                      {countCell(updater.upgraded_count, "text-[var(--tone-green-text)]")}
+                      <td className="px-4 py-4 text-zinc-300">{updater.notes || "-"}</td>
+                      <td className="px-4 py-4">{updaterActiveStatus(updater)}</td>
+                    </ClickableRow>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="7">
+                    <EmptyState
+                      className="border-t border-nexus-line"
+                      title={query.trim() ? "No updaters match this search." : "No updaters yet."}
+                      description="Add Updater records a version that clients can be upgraded to."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </Shell>
+  );
+}
+
+function updaterPayload(form) {
+  return {
+    release_date: form.releaseDate || null,
+    number: form.number.trim(),
+    notes: form.notes
+  };
+}
+
+// Release date, updater number, (active), notes -- the form, the edit panel and
+// the summary share this order (convention 7).
+function UpdaterFormFields({ form, onField, showActive = false }) {
+  return (
+    <>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Field label="Release Date (optional)">
+          <DateInput value={form.releaseDate} onChange={(value) => onField("releaseDate", value)} />
+        </Field>
+        <Field label="Updater Number" required>
+          <TextInput value={form.number} onChange={(value) => onField("number", value)} placeholder="e.g. 742" />
+        </Field>
+      </div>
+      {showActive ? (
+        <label className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-zinc-300">
+          <input
+            type="checkbox"
+            checked={form.isactive}
+            onChange={(event) => onField("isactive", event.target.checked)}
+            className="h-4 w-4 rounded border-nexus-line bg-black"
+          />
+          Active (can be chosen and rolled out)
+        </label>
+      ) : null}
+      <div className="mt-5">
+        <Field label="Notes">
+          <TextInput value={form.notes} onChange={(value) => onField("notes", value)} placeholder="What this updater changes" />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function CreateUpdaterPage({ data }) {
+  const [form, setForm] = useState({ releaseDate: "", number: "", notes: "" });
+  const [saving, setSaving] = useState(false);
+  const { showSuccess, showError } = useToast();
+
+  function updateField(name, value) {
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function saveUpdater() {
+    setSaving(true);
+    try {
+      if (!form.number.trim()) throw new Error("Enter the updater number.");
+      const response = await fetch(data.api.updaters, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+        body: JSON.stringify(updaterPayload(form))
+      });
+      if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        throw new Error(firstApiError(details) || "Could not save the updater.");
+      }
+      const saved = await response.json();
+      showSuccess("Updater saved.");
+      navigateAfterDelay(`/operations/updaters/${saved.id}/`);
+    } catch (saveError) {
+      showError(saveError.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Shell data={data}>
+      <SavingOverlay active={saving} />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <h1 className="bim-page-title">Add Updater</h1>
+              <p className="bim-page-description">Add a version that clients can be upgraded to.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button as="a" href={data.routes.updaters} variant="secondary">
+                <X className="h-4 w-4" />
+                Cancel
+              </Button>
+              <Button type="button" variant="primary" disabled={saving} onClick={saveUpdater}>
+                <Save className="h-4 w-4" />
+                Save Updater
+              </Button>
+            </div>
+          </header>
+
+          <FormSection icon="layers" title="Updater Information" subtitle="The number must be new to the catalogue.">
+            <UpdaterFormFields form={form} onField={updateField} />
+          </FormSection>
+        </div>
+
+        <aside className="space-y-4">
+          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+            <div className="border-b border-nexus-line px-4 py-4">
+              <h2 className="bim-section-title">Updater Summary</h2>
+            </div>
+            <dl className="divide-y divide-nexus-line p-4">
+              <DetailRow label="Release Date" value={form.releaseDate ? formatDate(form.releaseDate) : "-"} />
+              <DetailRow label="Updater Number" value={form.number || "-"} strong />
+              <DetailRow label="Notes" value={form.notes || "-"} />
+            </dl>
+          </section>
+        </aside>
+      </div>
+    </Shell>
+  );
+}
+
+function updaterIdFromPath(data) {
+  return (data.currentPath || window.location.pathname).match(/\/operations\/updaters\/(\d+)\//)?.[1];
+}
+
+function UpdaterDetailPage({ data }) {
+  const updaterId = updaterIdFromPath(data);
+  const canEdit = Boolean(data.permissions?.canEditUpdater);
+  const canViewUpgrades = Boolean(data.permissions?.canViewClientUpgrade);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [message, setMessage] = useState("");
+  const [form, setForm] = useState({ releaseDate: "", number: "", notes: "", isactive: true });
+  const detail = useUpgradeResource(
+    data.api.updaterDetail.replace("{id}", updaterId),
+    "Updater was not found.",
+    reloadKey
+  );
+  const upgrades = useUpgradeResource(
+    canViewUpgrades ? `${data.api.clientUpgrades}?updater=${updaterId}` : "",
+    "Could not load the clients for this updater."
+  );
+  const updater = detail.value;
+
+  useEffect(() => {
+    if (!updater) return;
+    setForm({
+      releaseDate: updater.release_date || "",
+      number: updater.number,
+      notes: updater.notes || "",
+      isactive: updater.isactive
+    });
+  }, [updater]);
+
+  function updateField(name, value) {
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function saveEdit() {
+    setSaving(true);
+    setEditError("");
+    try {
+      if (!form.number.trim()) throw new Error("Enter the updater number.");
+      const response = await fetch(data.api.updaterDetail.replace("{id}", updaterId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+        body: JSON.stringify({ ...updaterPayload(form), isactive: form.isactive })
+      });
+      if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        throw new Error(firstApiError(details) || "Could not update the updater.");
+      }
+      setEditing(false);
+      setMessage("Updater saved.");
+      setReloadKey((current) => current + 1);
+    } catch (saveError) {
+      setEditError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!updater) {
+    return (
+      <Shell data={data}>
+        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+          {detail.error || "Loading updater..."}
+        </div>
+      </Shell>
+    );
+  }
+
+  const records = upgrades.value || [];
+  const groups = UPDATER_CLIENT_GROUPS.map(([key, label, dueGroups]) => ({
+    key,
+    label,
+    rows: records.filter((record) => dueGroups.includes(record.due_group))
+  }));
+
+  return (
+    <Shell data={data}>
+      <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <a href={data.routes.updaters} className="mb-2 inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+            Back to updaters
+          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="bim-page-title">Updater {updater.number}</h1>
+            {updaterActiveStatus(updater)}
+          </div>
+          <p className="bim-page-description">Every client with this updater and where it stands.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {canEdit ? (
+            <Button type="button" variant="outline" onClick={() => setEditing((current) => !current)}>
+              <Edit3 className="h-4 w-4" />
+              Edit Details
+            </Button>
+          ) : null}
+          {data.permissions?.canPlanRollout && updater.isactive ? (
+            <Button as="a" href={`/operations/updaters/${updater.id}/rollout/`} variant="primary">
+              <Plus className="h-4 w-4" />
+              Plan Rollout
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      {message ? (
+        <div className="mb-4 rounded-lg border border-[rgb(var(--bim-green-rgb)/60%)] bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-[var(--tone-green-text)]">
+          {message}
+        </div>
+      ) : null}
+
+      {editing && canEdit ? (
+        <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <h2 className="bim-section-title">Edit updater details</h2>
+          <div className="mt-5">
+            <UpdaterFormFields form={form} onField={updateField} showActive />
+          </div>
+          {editError ? <p className="mt-4 text-sm font-semibold text-[var(--tone-red-text)]">{editError}</p> : null}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button type="button" variant="primary" loading={saving} onClick={saveEdit}>
+              <Save className="h-4 w-4" />
+              Save Details
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => { setEditing(false); setEditError(""); }}>
+              Cancel
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <SectionTitle title="Updater Details" />
+          <dl className="mt-4 divide-y divide-nexus-line">
+            <DetailRow label="Release Date" value={formatDate(updater.release_date)} />
+            <DetailRow label="Updater Number" value={updater.number} strong />
+            <DetailRow label="Active" value={updater.isactive ? "Yes" : "No"} />
+            <DetailRow label="Notes" value={updater.notes || "-"} />
+          </dl>
+        </section>
+        <aside className="rounded-lg border border-nexus-line bg-nexus-panel p-4 xl:self-start">
+          <h2 className="bim-section-title">Activity</h2>
+          <dl className="divide-y divide-nexus-line pt-2">
+            <DetailRow label="Added By" value={updater.created_by_name || "-"} />
+            <DetailRow label="Added On" value={formatDate(updater.crdate)} />
+          </dl>
+        </aside>
+      </div>
+
+      {canViewUpgrades ? (
+        <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Clients">
+          <PanelHeader title="Clients" badge={records.length ? formatCount(records.length) : null} />
+          <div className="border-t border-nexus-line">
+            <UpgradeTable
+              data={data}
+              groups={records.length ? groups : []}
+              showUpdater={false}
+              loading={upgrades.loading}
+              error={upgrades.error}
+              empty={{ title: "No clients have this updater yet.", description: "Plan Rollout adds the clients that need it." }}
+            />
+          </div>
+        </section>
+      ) : null}
+      <RecordHistory data={data} type="updater" id={updaterId} refreshKey={reloadKey} />
+    </Shell>
+  );
+}
+
+const ROLLOUT_EXISTING_LABELS = { needs_upgrade: "Already planned", upgraded: "Already upgraded" };
+
+// What a saved rollout did: the records created and the clients skipped.
+function RolloutResult({ data, updater, result }) {
+  const sections = [
+    {
+      key: "created",
+      title: "Planned",
+      rows: result.created.map((record) => ({
+        id: record.id,
+        number: record.upgrade_number,
+        client: record.client,
+        clientName: record.client_name,
+        detail: record.upgrade_date ? formatDate(record.upgrade_date) : "No date"
+      }))
+    },
+    {
+      key: "skipped",
+      title: "Skipped",
+      rows: result.skipped.map((row) => ({
+        id: row.upgrade_id,
+        number: row.upgrade_number,
+        client: row.client,
+        clientName: row.client_name,
+        detail: ROLLOUT_EXISTING_LABELS[row.status]
+      }))
+    }
+  ];
+
+  return (
+    <Shell data={data}>
+      <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="bim-page-title">Rollout saved</h1>
+          <p className="bim-page-description" role="status">
+            Updater {updater.number}: {formatCount(result.created.length)} planned, {formatCount(result.skipped.length)} skipped.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button as="a" href={`/operations/updaters/${updater.id}/rollout/`} variant="outline">
+            Plan more clients
+          </Button>
+          <Button as="a" href={`/operations/updaters/${updater.id}/`} variant="primary">
+            Back to updater {updater.number}
+          </Button>
+        </div>
+      </header>
+
+      {sections.map((section) =>
+        section.rows.length ? (
+          <section key={section.key} className="mb-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+            <PanelHeader title={section.title} badge={formatCount(section.rows.length)} />
+            <div className="overflow-x-auto border-t border-nexus-line">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-zinc-800/80 text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Client</th>
+                    <th className="px-4 py-3 font-medium">{section.key === "created" ? "Planned Date" : "Reason"}</th>
+                    <th className="px-4 py-3 font-medium">Record</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.rows.map((row) => {
+                    const href = `/operations/upgrades/${row.id}/`;
+                    return (
+                      <ClickableRow key={row.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                        <td className="px-4 py-4 font-semibold text-white">
+                          <EntityLink href={`/clients/${row.client}/`}>{row.clientName}</EntityLink>
+                        </td>
+                        <td className="px-4 py-4 text-zinc-300">{row.detail}</td>
+                        <td className="px-4 py-4">
+                          <RecordNumberLink href={href}>{row.number}</RecordNumberLink>
+                        </td>
+                      </ClickableRow>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null
+      )}
+    </Shell>
+  );
+}
+
+function UpdaterRolloutPage({ data }) {
+  const updaterId = updaterIdFromPath(data);
+  const detail = useUpgradeResource(data.api.updaterDetail.replace("{id}", updaterId), "Updater was not found.");
+  const candidates = useUpgradeResource(data.api.updaterRollout.replace("{id}", updaterId), "Could not load clients.");
+  const [sharedDate, setSharedDate] = useState("");
+  const [perClient, setPerClient] = useState(false);
+  const [clientDates, setClientDates] = useState({});
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState(null);
+  const { showError } = useToast();
+  const updater = detail.value;
+
+  if (!updater) {
+    return (
+      <Shell data={data}>
+        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+          {detail.error || "Loading updater..."}
+        </div>
+      </Shell>
+    );
+  }
+
+  if (result) return <RolloutResult data={data} updater={updater} result={result} />;
+
+  const clients = candidates.value || [];
+  const byId = new Map(clients.map((client) => [client.id, client]));
+  const term = search.trim().toLowerCase();
+  const matches = term ? clients.filter((client) => client.name.toLowerCase().includes(term)) : clients;
+  const notYet = clients.filter((client) => !client.existing);
+  const chosen = selected.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+  const skipCount = chosen.filter((client) => client.existing).length;
+  // A client's own date starts from the shared one until it is changed.
+  const dateFor = (id) => clientDates[id] ?? sharedDate;
+
+  function toggleClient(id) {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  async function saveRollout() {
+    setSaving(true);
+    try {
+      if (!chosen.length) throw new Error("Choose at least one client.");
+      const response = await fetch(data.api.updaterRollout.replace("{id}", updaterId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+        body: JSON.stringify({
+          entries: chosen.map((client) => ({
+            client: client.id,
+            upgrade_date: (perClient ? dateFor(client.id) : sharedDate) || null
+          }))
+        })
+      });
+      if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        throw new Error(firstApiError(details) || "Could not plan the rollout. Nothing was saved.");
+      }
+      setResult(await response.json());
+    } catch (saveError) {
+      showError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Shell data={data}>
+      <SavingOverlay active={saving} />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <h1 className="bim-page-title">Plan Rollout</h1>
+              <p className="bim-page-description">Add Needs Upgrade records for updater {updater.number}. Clients who already have it are skipped.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button as="a" href={`/operations/updaters/${updater.id}/`} variant="secondary">
+                <X className="h-4 w-4" />
+                Cancel
+              </Button>
+              <Button type="button" variant="primary" disabled={saving || !chosen.length || !updater.isactive} onClick={saveRollout}>
+                <Save className="h-4 w-4" />
+                Save Rollout
+              </Button>
+            </div>
+          </header>
+
+          {updater.isactive ? null : (
+            <p className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel2 px-4 py-3 text-sm font-semibold text-zinc-300">
+              Updater {updater.number} is inactive, so it cannot be rolled out.
+            </p>
+          )}
+
+          <FormSection icon="refresh-cw" title="Rollout Information" subtitle="The planned date is optional.">
+            {perClient ? (
+              <p className="text-sm text-zinc-400">Set each client's date under Planned Dates below.</p>
+            ) : (
+              <div className="max-w-sm">
+                <Field label="Planned Date (optional)">
+                  <DateInput value={sharedDate} onChange={setSharedDate} />
+                </Field>
+              </div>
+            )}
+            <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-zinc-300">
+              <input
+                type="checkbox"
+                checked={perClient}
+                onChange={(event) => setPerClient(event.target.checked)}
+                className="h-4 w-4 rounded border-nexus-line bg-black"
+              />
+              Set a date per client
+            </label>
+          </FormSection>
+
+          <FormSection icon="clients" title="Clients" subtitle="Search and tick the clients to plan.">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <SearchBar className="flex-1" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients..." />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={!notYet.length} onClick={() => setSelected(notYet.map((client) => client.id))}>
+                  All clients not yet on this updater ({formatCount(notYet.length)})
+                </Button>
+                <Button type="button" variant="secondary" disabled={!selected.length} onClick={() => setSelected([])}>
+                  Clear
+                </Button>
+              </div>
+            </div>
+            <ul className="mt-4 max-h-96 divide-y divide-nexus-line overflow-auto rounded-md border border-nexus-line">
+              {matches.map((client) => (
+                <li key={client.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 hover:bg-nexus-panel2">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(client.id)}
+                      onChange={() => toggleClient(client.id)}
+                      className="h-4 w-4 rounded border-nexus-line bg-black"
+                    />
+                    <span className="min-w-0 break-words font-semibold text-zinc-200">{client.name}</span>
+                    <span className="whitespace-nowrap text-xs text-zinc-400">
+                      {client.current_version ? `on ${client.current_version}` : "no version recorded"}
+                    </span>
+                  </label>
+                  {client.existing ? (
+                    <a href={`/operations/upgrades/${client.existing.id}/`} className="inline-flex items-center gap-2 text-xs">
+                      <Status status={ROLLOUT_EXISTING_LABELS[client.existing.status]} statusClass={client.existing.status} />
+                      <span className="font-mono font-bold text-[var(--bim-orange-text)]">{client.existing.upgrade_number}</span>
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+              {matches.length ? null : (
+                <li className="px-3 py-4 text-sm text-zinc-400">
+                  {candidates.loading ? "Loading clients..." : candidates.error || "No clients match."}
+                </li>
+              )}
+            </ul>
+          </FormSection>
+
+          {perClient && chosen.length ? (
+            <FormSection icon="clock-3" title="Planned Dates" subtitle="One date per selected client; leave empty for no date.">
+              <div className="grid gap-4 md:grid-cols-2">
+                {chosen.map((client) => (
+                  <Field key={client.id} label={client.existing ? `${client.name} (will be skipped)` : client.name}>
+                    <DateInput
+                      value={dateFor(client.id)}
+                      disabled={Boolean(client.existing)}
+                      onChange={(value) => setClientDates((current) => ({ ...current, [client.id]: value }))}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </FormSection>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4 xl:sticky xl:top-5 xl:h-fit">
+          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+            <div className="border-b border-nexus-line px-4 py-4">
+              <h2 className="bim-section-title">Rollout Summary</h2>
+            </div>
+            <dl className="divide-y divide-nexus-line p-4">
+              <DetailRow label="Planned Date" value={perClient ? "Per client" : sharedDate ? formatDate(sharedDate) : "No date"} />
+              <DetailRow label="Clients Selected" value={formatCount(chosen.length)} strong />
+              <DetailRow label="Updater" value={updater.number} />
+              <DetailRow label="To Be Planned" value={formatCount(chosen.length - skipCount)} highlight />
+              <DetailRow label="Will Be Skipped" value={formatCount(skipCount)} />
+            </dl>
+          </section>
+        </aside>
+      </div>
     </Shell>
   );
 }
@@ -13901,6 +14738,22 @@ const appRoutes = [
   {
     match: (path) => path === "/operations/upgrades/",
     render: (data) => <ClientUpgradeRecordsPage data={data} />
+  },
+  {
+    match: (path) => /^\/operations\/updaters\/\d+\/rollout\//.test(path),
+    render: (data) => <UpdaterRolloutPage data={data} />
+  },
+  {
+    match: (path) => /^\/operations\/updaters\/\d+\//.test(path),
+    render: (data) => <UpdaterDetailPage data={data} />
+  },
+  {
+    match: (path) => path.startsWith("/operations/updaters/new"),
+    render: (data) => <CreateUpdaterPage data={data} />
+  },
+  {
+    match: (path) => path === "/operations/updaters/",
+    render: (data) => <UpdaterRecordsPage data={data} />
   },
   {
     match: (path) => path === "/operations/pending/",
