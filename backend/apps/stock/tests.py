@@ -9357,3 +9357,377 @@ class ClientUpgradeScheduleTests(UpgradeTrackingTestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self._user("up-adder", "add_clientupgraderecord"))
         self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class RolloutTests(UpgradeTrackingTestCase):
+    """Planning an updater for many clients in one atomic call."""
+
+    def setUp(self):
+        super().setUp()
+        self.beta = Client.objects.create(name="Beta")
+        self.cedar = Client.objects.create(name="Cedar")
+        self.delta = Client.objects.create(name="Delta")
+        self.url = f"/api/stock/updaters/{self.u741.pk}/rollout/"
+        self.client.force_login(self.support)
+
+    def _entries(self, *clients, upgrade_date="2026-12-03"):
+        return {"entries": [{"client": c.pk, "upgrade_date": upgrade_date} for c in clients]}
+
+    def test_creates_needs_upgrade_records_with_one_date_per_client(self):
+        response = self._post(
+            self.url,
+            {"entries": [
+                {"client": self.beta.pk, "upgrade_date": "2026-12-04"},
+                {"client": self.acme.pk, "upgrade_date": "2026-12-03"},
+                {"client": self.cedar.pk, "upgrade_date": None},
+            ]},
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["skipped"], [])
+        rows = {row["client_name"]: row for row in response.json()["created"]}
+        self.assertEqual(
+            {name: row["upgrade_date"] for name, row in rows.items()},
+            {"Acme": "2026-12-03", "Beta": "2026-12-04", "Cedar": None},
+        )
+        for record in ClientUpgradeRecord.objects.all():
+            self.assertEqual(
+                (record.status, record.updater, record.created_by),
+                ("needs_upgrade", self.u741, self.support),
+            )
+            self.assertTrue(record.upgrade_number.startswith("UPG-"))
+        self.assertEqual(ClientUpgradeRecord.objects.values("upgrade_number").distinct().count(), 3)
+
+    def test_skips_open_and_upgraded_clients_and_reports_them(self):
+        planned = self._upgrade(client=self.acme)
+        done = self._upgrade(client=self.beta, status="upgraded", upgrade_date=date(2026, 11, 1))
+        self._upgrade(client=self.cedar, status="cancelled")
+        self._upgrade(client=self.delta, updater=Updater.objects.create(number="740"))
+
+        response = self._post(self.url, self._entries(self.acme, self.beta, self.cedar, self.delta))
+
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        self.assertEqual(sorted(row["client_name"] for row in body["created"]), ["Cedar", "Delta"])
+        self.assertEqual(
+            [(row["client_name"], row["status"], row["upgrade_number"]) for row in body["skipped"]],
+            [
+                ("Acme", "needs_upgrade", planned.upgrade_number),
+                ("Beta", "upgraded", done.upgrade_number),
+            ],
+        )
+
+    def test_a_second_identical_rollout_creates_nothing(self):
+        self._post(self.url, self._entries(self.acme, self.beta))
+
+        again = self._post(self.url, self._entries(self.acme, self.beta))
+
+        self.assertEqual(again.status_code, 200, again.content)
+        self.assertEqual(again.json()["created"], [])
+        self.assertEqual(len(again.json()["skipped"]), 2)
+        self.assertEqual(ClientUpgradeRecord.objects.count(), 2)
+
+    def test_refused_calls_create_nothing(self):
+        inactive = Client.objects.create(name="Closed", isactive=False)
+        cases = {
+            "empty": {"entries": []},
+            "missing": {},
+            "twice": self._entries(self.acme, self.acme),
+            "inactive client": self._entries(self.acme, inactive),
+            "unknown client": {"entries": [{"client": self.acme.pk}, {"client": 999999}]},
+            "bad date": {"entries": [{"client": self.acme.pk, "upgrade_date": "soon"}]},
+        }
+        for name, payload in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(self._post(self.url, payload).status_code, 400)
+        self.u741.isactive = False
+        self.u741.save(update_fields=("isactive",))
+        self.assertEqual(self._post(self.url, self._entries(self.acme)).status_code, 400)
+        self.assertEqual(ClientUpgradeRecord.objects.count(), 0)
+
+    def test_a_failure_part_way_rolls_everything_back(self):
+        from apps.stock import services
+
+        real_create = services.create_client_upgrade_record
+        calls = []
+
+        def fail_on_second(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 2:
+                raise RuntimeError("disk full")
+            return real_create(**kwargs)
+
+        entries = [{"client": self.acme, "upgrade_date": None}, {"client": self.beta, "upgrade_date": None}]
+        with patch.object(services, "create_client_upgrade_record", side_effect=fail_on_second):
+            with self.assertRaises(RuntimeError):
+                services.plan_client_upgrade_rollout(self.u741, entries, created_by=self.support)
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(ClientUpgradeRecord.objects.count(), 0)
+
+    def test_candidates_list_active_clients_with_their_state(self):
+        Client.objects.create(name="Closed", isactive=False)
+        u740 = Updater.objects.create(number="740")
+        self._upgrade(client=self.beta, updater=u740, status="upgraded", upgrade_date=date(2026, 10, 1))
+        planned = self._upgrade(client=self.beta)
+        self._upgrade(client=self.cedar, status="cancelled")
+
+        rows = self.client.get(self.url).json()
+
+        self.assertEqual([row["name"] for row in rows], ["Acme", "Beta", "Cedar", "Delta"])
+        by_name = {row["name"]: row for row in rows}
+        self.assertEqual(by_name["Beta"]["current_version"], "740")
+        self.assertEqual(
+            by_name["Beta"]["existing"],
+            {"id": planned.pk, "upgrade_number": planned.upgrade_number, "status": "needs_upgrade"},
+        )
+        self.assertIsNone(by_name["Cedar"]["existing"])
+        self.assertIsNone(by_name["Acme"]["current_version"])
+
+    def test_permissions(self):
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self._post(self.url, self._entries(self.acme)).status_code, 403)
+        for name, codenames, get_status, post_status in (
+            ("add-only", ["add_clientupgraderecord"], 403, 403),
+            ("no-client-view", ["add_clientupgraderecord", "view_updater"], 403, 201),
+            ("all", ["add_clientupgraderecord", "view_updater", "view_client"], 200, 200),
+        ):
+            with self.subTest(name=name):
+                self.client.force_login(self._user(f"up-{name}", *codenames))
+                self.assertEqual(self.client.get(self.url).status_code, get_status)
+                self.assertEqual(self._post(self.url, self._entries(self.acme)).status_code, post_status)
+        missing = "/api/stock/updaters/999999/rollout/"
+        self.client.force_login(self.support)
+        self.assertEqual(self.client.get(missing).status_code, 404)
+
+
+class UpgradeReminderTests(UpgradeTrackingTestCase):
+    """Due groups, the Command Center rows and a client's current version.
+    2026-12-02 is a Wednesday; its week ends Sunday 2026-12-06."""
+
+    WEDNESDAY = date(2026, 12, 2)
+    SUNDAY = date(2026, 12, 6)
+    DATES = (
+        ("overdue", date(2026, 12, 1)),
+        ("today", date(2026, 12, 2)),
+        ("week", date(2026, 12, 3)),
+        ("week", date(2026, 12, 6)),
+        ("later", date(2026, 12, 7)),
+        ("later", None),
+    )
+
+    def _on(self, day):
+        return patch("django.utils.timezone.localdate", return_value=day)
+
+    def _records(self):
+        return [(group, self._upgrade(upgrade_date=day)) for group, day in self.DATES]
+
+    def test_due_groups_follow_the_server_date(self):
+        records = self._records()
+        done = self._upgrade(status="upgraded", upgrade_date=self.WEDNESDAY)
+        cancelled = self._upgrade(status="cancelled", upgrade_date=self.WEDNESDAY)
+        self.client.force_login(self.viewer)
+
+        with self._on(self.WEDNESDAY):
+            rows = {row["id"]: row["due_group"] for row in self.client.get("/api/stock/client-upgrades/").json()}
+
+        self.assertEqual([rows[record.pk] for _group, record in records], [group for group, _record in records])
+        self.assertEqual((rows[done.pk], rows[cancelled.pk]), ("upgraded", "cancelled"))
+
+    def test_on_sunday_nothing_is_left_for_this_week(self):
+        from apps.stock.selectors import upgrade_due_group
+
+        groups = [upgrade_due_group("needs_upgrade", day, self.SUNDAY) for _group, day in self.DATES]
+
+        self.assertEqual(groups, ["overdue", "overdue", "overdue", "today", "later", "later"])
+
+    def test_command_center_rows_count_and_link_to_the_filtered_list(self):
+        self._records()
+        self._upgrade(upgrade_date=date(2026, 12, 4), assigned_to=self.viewer)
+        self._upgrade(status="upgraded", upgrade_date=self.WEDNESDAY, assigned_to=self.viewer)
+        self._upgrade(status="cancelled", upgrade_date=self.WEDNESDAY)
+
+        with self._on(self.WEDNESDAY):
+            dashboard = build_dashboard(self.viewer)
+
+        rows = {item["key"]: item for item in dashboard["attention"] if item["module"] == "clients"}
+        self.assertEqual(
+            {key: (row["count"], row["href"], row["tone"], row["label"]) for key, row in rows.items()},
+            {
+                "overdue_client_upgrades": (
+                    1, "/operations/upgrades/?filter=overdue", "danger",
+                    "client upgrade is past its planned date",
+                ),
+                "client_upgrades_due_today": (
+                    1, "/operations/upgrades/?filter=today", "warning", "client upgrade is due today",
+                ),
+                "client_upgrades_due_this_week": (
+                    3, "/operations/upgrades/?filter=week", "warning",
+                    "client upgrades are due later this week",
+                ),
+            },
+        )
+        clients = next(section for section in dashboard["sections"] if section["key"] == "clients")
+        stats = {stat["key"]: stat for stat in clients["stats"]}
+        self.assertEqual(
+            (stats["my_upgrades"]["value"], stats["my_upgrades"]["href"]),
+            (1, "/operations/upgrades/?mine=1&filter=needs_upgrade"),
+        )
+        self.assertEqual(
+            (stats["updaters"]["value"], stats["updaters"]["href"]), (1, "/operations/updaters/")
+        )
+        with self._on(self.WEDNESDAY):
+            other = build_dashboard(self.support)
+        section = next(section for section in other["sections"] if section["key"] == "clients")
+        self.assertEqual(
+            next(stat for stat in section["stats"] if stat["key"] == "my_upgrades")["value"], 0
+        )
+
+    def test_command_center_shows_nothing_without_the_permissions(self):
+        self._records()
+
+        with self._on(self.WEDNESDAY):
+            dashboard = build_dashboard(self._user("up-clients-only", "view_client"))
+
+        self.assertEqual(dashboard["attention"], [])
+        keys = [stat["key"] for section in dashboard["sections"] for stat in section["stats"]]
+        self.assertEqual(keys, ["clients"])
+
+    def test_current_version_is_the_latest_upgraded_record(self):
+        u740 = Updater.objects.create(number="740")
+        u742 = Updater.objects.create(number="742")
+        # Created first but done last, so the upgrade date wins over the id.
+        latest = self._upgrade(updater=self.u741, status="upgraded", upgrade_date=date(2026, 11, 20))
+        self._upgrade(updater=u740, status="upgraded", upgrade_date=date(2026, 5, 1))
+        self._upgrade(updater=u742, upgrade_date=date(2026, 12, 20))
+        self._upgrade(updater=u742, status="cancelled", upgrade_date=date(2026, 11, 30))
+        self._upgrade(client=Client.objects.create(name="Other"), updater=u742, status="upgraded", upgrade_date=date(2026, 11, 29))
+        self.client.force_login(self.viewer)
+        url = f"/api/stock/clients/{self.acme.pk}/upgrades/"
+
+        body = self.client.get(url).json()
+
+        self.assertEqual(
+            (body["current_version"]["id"], body["current_version"]["updater_number"]),
+            (latest.pk, "741"),
+        )
+        self.assertEqual(
+            [row["upgrade_date"] for row in body["upgrades"]],
+            ["2026-12-20", "2026-11-30", "2026-11-20", "2026-05-01"],
+        )
+        # Same day: the newer record wins.
+        newer = self._upgrade(updater=u742, status="upgraded", upgrade_date=date(2026, 11, 20))
+        self.assertEqual(self.client.get(url).json()["current_version"]["id"], newer.pk)
+
+    def test_a_client_never_upgraded_has_no_current_version(self):
+        self._upgrade()
+        self.client.force_login(self.viewer)
+
+        body = self.client.get(f"/api/stock/clients/{self.acme.pk}/upgrades/").json()
+
+        self.assertIsNone(body["current_version"])
+        self.assertEqual(len(body["upgrades"]), 1)
+
+    def test_client_history_needs_client_and_upgrade_view(self):
+        url = f"/api/stock/clients/{self.acme.pk}/upgrades/"
+        for name, codenames in (("c", ["view_client"]), ("u", ["view_clientupgraderecord"])):
+            with self.subTest(name=name):
+                self.client.force_login(self._user(f"up-history-{name}", *codenames))
+                self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get("/api/stock/clients/999999/upgrades/").status_code, 404)
+
+
+class UpgradeCalendarTests(UpgradeTrackingTestCase):
+    """The .ics download for one open upgrade."""
+
+    def _url(self, record):
+        return f"/api/stock/client-upgrades/{record.pk}/calendar/"
+
+    def _lines(self, response):
+        """Unfolded content lines."""
+        return response.content.decode("utf-8").replace("\r\n ", "").split("\r\n")
+
+    def test_timed_event_in_utc_with_two_alarms_and_a_link_back(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 3), upgrade_time=time(14, 30))
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(self._url(record))
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        self.assertEqual(
+            response["Content-Disposition"], f'attachment; filename="{record.upgrade_number}.ics"'
+        )
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        lines = self._lines(response)
+        link = f"http://testserver/operations/upgrades/{record.pk}/"
+        self.assertEqual((lines[0], lines[-2], lines[-1]), ("BEGIN:VCALENDAR", "END:VCALENDAR", ""))
+        # 14:30 in Beirut (UTC+2 in December), one hour long.
+        self.assertIn("DTSTART:20261203T123000Z", lines)
+        self.assertIn("DTEND:20261203T133000Z", lines)
+        self.assertIn(f"UID:client-upgrade-{record.pk}@bim-nexus", lines)
+        self.assertIn("SUMMARY:Client upgrade: Acme - updater 741", lines)
+        self.assertIn(f"URL:{link}", lines)
+        description = next(line for line in lines if line.startswith("DESCRIPTION:Client"))
+        for part in ("Client: Acme", "Updater: 741", "Planned: 2026-12-03 14:30", record.upgrade_number, link):
+            self.assertIn(part, description)
+        self.assertEqual(lines.count("BEGIN:VALARM"), 2)
+        self.assertEqual(
+            [line for line in lines if line.startswith("TRIGGER")], ["TRIGGER:-P1D", "TRIGGER:-PT1H"]
+        )
+        self.assertEqual(lines.count("ACTION:DISPLAY"), 2)
+
+    def test_summer_time_is_converted_too(self):
+        record = self._upgrade(upgrade_date=date(2027, 7, 1), upgrade_time=time(9, 0))
+        self.client.force_login(self.viewer)
+
+        self.assertIn("DTSTART:20270701T060000Z", self._lines(self.client.get(self._url(record))))
+
+    def test_a_date_without_a_time_is_an_all_day_event(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 31), updater=None)
+        self.client.force_login(self.viewer)
+
+        lines = self._lines(self.client.get(self._url(record)))
+
+        self.assertIn("DTSTART;VALUE=DATE:20261231", lines)
+        self.assertIn("DTEND;VALUE=DATE:20270101", lines)
+        self.assertIn("SUMMARY:Client upgrade: Acme - updater not set", lines)
+        self.assertEqual(lines.count("BEGIN:VALARM"), 2)
+
+    def test_text_is_escaped_and_folded_without_splitting_characters(self):
+        name = "Caf\u00e9; \u0634\u0631\u0643\u0629 \u0627\u0644\u0623\u0631\u0632, Beirut\\North\r\nBranch " + "\u00e9" * 60
+        client = Client.objects.create(name=name)
+        record = self._upgrade(client=client, upgrade_date=date(2026, 12, 3))
+        self.client.force_login(self.viewer)
+
+        content = self.client.get(self._url(record)).content
+
+        for line in content.split(b"\r\n"):
+            self.assertLessEqual(len(line), 75, line)
+            line.decode("utf-8")  # no character was cut in half
+        self.assertNotIn(b"\n", content.replace(b"\r\n", b""))
+        unfolded = content.decode("utf-8").replace("\r\n ", "")
+        escaped = name.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n")
+        self.assertIn(f"SUMMARY:Client upgrade: {escaped} - updater 741\r\n", unfolded)
+
+    def test_access(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 3))
+        self.assertIn(self.client.get(self._url(record)).status_code, (401, 403))
+        self.client.force_login(self._user("up-cal-none", "view_client", "view_updater"))
+        self.assertEqual(self.client.get(self._url(record)).status_code, 403)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(self._url(record)).status_code, 200)
+        self.assertEqual(self.client.get("/api/stock/client-upgrades/999999/calendar/").status_code, 404)
+        self.assertEqual(self.client.post(self._url(record)).status_code, 405)
+
+    def test_only_an_open_dated_upgrade_has_a_calendar_file(self):
+        self.client.force_login(self.viewer)
+        for record in (
+            self._upgrade(),
+            self._upgrade(status="upgraded", upgrade_date=date(2026, 12, 3)),
+            self._upgrade(status="cancelled", upgrade_date=date(2026, 12, 3)),
+        ):
+            with self.subTest(status=record.status, date=record.upgrade_date):
+                self.assertEqual(self.client.get(self._url(record)).status_code, 400)

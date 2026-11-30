@@ -1,7 +1,10 @@
+from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
@@ -11,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import constants as stock_constants
+from .ics import build_upgrade_event
 from .models import (
     Brand,
     Category,
@@ -32,6 +36,7 @@ from .models import (
     RecordSignature,
     StockMovement,
     Supplier,
+    Updater,
 )
 from .selectors import (
     RECENT_ACTIVITY_LIMIT,
@@ -43,7 +48,9 @@ from .selectors import (
     returnable_units,
     unit_ids_matching_party,
     unit_journey,
+    rollout_candidates,
     updaters_with_counts,
+    current_versions,
 )
 from .serializers import (
     UpdaterSerializer,
@@ -82,6 +89,7 @@ from .serializers import (
     ClientUpgradeRecordSerializer,
     StockMovementSerializer,
     SupplierSerializer,
+    UpgradeRolloutSerializer,
     ProductUnitCorrectionSerializer,
 )
 from .services import create_stock_movement
@@ -1426,6 +1434,51 @@ class UpdaterDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUpdate
         return updaters_with_counts()
 
 
+class UpdaterRolloutAPIView(APIView):
+    """Plan an updater for many clients. GET lists the clients that can be
+    picked; POST {entries: [{client, upgrade_date}]} creates the records. No
+    unit is touched, so no CHANGE_PRODUCT_UNIT pairing."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, pk):
+        for permission in (
+            stock_constants.ADD_CLIENT_UPGRADE_RECORD,
+            stock_constants.VIEW_UPDATER,
+            stock_constants.VIEW_CLIENT,
+        ):
+            _require_perm(request.user, permission)
+        return Response(rollout_candidates(get_object_or_404(Updater, pk=pk)))
+
+    def post(self, request, pk):
+        _require_perm(request.user, stock_constants.ADD_CLIENT_UPGRADE_RECORD)
+        _require_perm(request.user, stock_constants.VIEW_UPDATER)
+        serializer = UpgradeRolloutSerializer(
+            data=request.data,
+            context={"request": request, "updater": get_object_or_404(Updater, pk=pk)},
+        )
+        serializer.is_valid(raise_exception=True)
+        created, skipped = serializer.save()
+        return Response(
+            {
+                "created": ClientUpgradeRecordSerializer(
+                    created, many=True, context={"request": request}
+                ).data,
+                "skipped": [
+                    {
+                        "client": row["client"].pk,
+                        "client_name": row["client"].name,
+                        "status": row["record"].status,
+                        "upgrade_id": row["record"].pk,
+                        "upgrade_number": row["record"].upgrade_number,
+                    }
+                    for row in skipped
+                ],
+            },
+            status=201 if created else 200,
+        )
+
+
 def _upgrade_records():
     return ClientUpgradeRecord.objects.all().select_related(
         "created_by", "cancelled_by", "updater", "assigned_to"
@@ -1497,6 +1550,56 @@ class ClientUpgradeAssigneeListAPIView(APIView):
         users = get_user_model().objects.filter(is_active=True)
         rows = [{"id": user.pk, "name": user_display_name(user)} for user in users]
         return Response(sorted(rows, key=lambda row: row["name"].casefold()))
+
+
+class ClientUpgradeCalendarAPIView(APIView):
+    """"Add to calendar": an .ics file for one open upgrade with a planned date."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, pk):
+        _require_perm(request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
+        upgrade = get_object_or_404(_upgrade_records(), pk=pk)
+        if upgrade.status != ClientUpgradeRecord.STATUS_NEEDS_UPGRADE:
+            return Response({"detail": "Only an open upgrade can be added to a calendar."}, status=400)
+        if upgrade.upgrade_date is None:
+            return Response({"detail": "Set a planned date first."}, status=400)
+        record_url = request.build_absolute_uri(
+            reverse("operations_client_upgrade_detail", kwargs={"pk": upgrade.pk})
+        )
+        response = HttpResponse(
+            build_upgrade_event(upgrade, record_url),
+            content_type="text/calendar; charset=utf-8",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{upgrade.upgrade_number}.ics"'
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class ClientUpgradeHistoryAPIView(APIView):
+    """A client's upgrade records, newest first, and its current version."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, pk):
+        _require_perm(request.user, stock_constants.VIEW_CLIENT)
+        _require_perm(request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
+        client = get_object_or_404(Client, pk=pk)
+        records = sorted(
+            _upgrade_records().filter(client=client),
+            key=lambda row: (row.upgrade_date or date.max, row.pk),
+            reverse=True,
+        )
+        current = current_versions([client.pk]).get(client.pk)
+        context = {"request": request}
+        return Response(
+            {
+                "current_version": ClientUpgradeRecordSerializer(current, context=context).data
+                if current
+                else None,
+                "upgrades": ClientUpgradeRecordSerializer(records, many=True, context=context).data,
+            }
+        )
 
 
 class ClientUpgradeRecordCancelAPIView(APIView):

@@ -2368,6 +2368,53 @@ def create_client_upgrade_record(
 
 
 @transaction.atomic
+def plan_client_upgrade_rollout(updater, entries, *, created_by=None):
+    """Creates one Needs Upgrade record per entry ({"client", "upgrade_date"}),
+    all or nothing. A client who already has an open or completed upgrade for
+    this updater is skipped; cancelled records do not count. Returns
+    (created records, [{"client", "record"}] for the skipped clients)."""
+    # Re-read inside the transaction: it may have been deactivated meanwhile.
+    updater = Updater.objects.select_for_update().get(pk=updater.pk)
+    _check_updater_choice(updater)
+    if not entries:
+        raise ValidationError("Choose at least one client.")
+    client_ids = [entry["client"].pk for entry in entries]
+    if len(client_ids) != len(set(client_ids)):
+        raise ValidationError("A client is listed more than once.")
+    for entry in entries:
+        if not entry["client"].isactive:
+            raise ValidationError(f"{entry['client'].name} is inactive.")
+
+    existing = {}
+    for record in ClientUpgradeRecord.objects.filter(
+        updater=updater,
+        client_id__in=client_ids,
+        status__in=(
+            ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
+            ClientUpgradeRecord.STATUS_UPGRADED,
+        ),
+    ).order_by("pk"):
+        existing.setdefault(record.client_id, record)
+
+    created = []
+    skipped = []
+    for entry in sorted(entries, key=lambda item: item["client"].name.casefold()):
+        client = entry["client"]
+        if client.pk in existing:
+            skipped.append({"client": client, "record": existing[client.pk]})
+            continue
+        created.append(
+            create_client_upgrade_record(
+                client=client,
+                updater=updater,
+                upgrade_date=entry.get("upgrade_date"),
+                created_by=created_by,
+            )
+        )
+    return created, skipped
+
+
+@transaction.atomic
 def update_client_upgrade_record(
     upgrade,
     *,

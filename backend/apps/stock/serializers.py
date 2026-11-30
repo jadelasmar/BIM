@@ -41,6 +41,7 @@ from .services import (
     cancel_client_upgrade_record,
     create_client_upgrade_record,
     create_updater,
+    plan_client_upgrade_rollout,
     update_client_upgrade_record,
     update_updater,
     cancel_client_return_record,
@@ -2798,6 +2799,26 @@ class ClientUpgradeRecordCorrectionSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         return ClientUpgradeRecordSerializer(instance, context=self.context).data
+
+
+class RolloutEntrySerializer(serializers.Serializer):
+    client = serializers.PrimaryKeyRelatedField(queryset=Client.objects.all())
+    upgrade_date = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class UpgradeRolloutSerializer(serializers.Serializer):
+    entries = RolloutEntrySerializer(many=True, allow_empty=False)
+
+    def save(self, **kwargs):
+        request = self.context.get("request")
+        try:
+            return plan_client_upgrade_rollout(
+                self.context["updater"],
+                self.validated_data["entries"],
+                created_by=request.user if request else None,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
 
 class ClientUpgradeRecordCancelSerializer(serializers.Serializer):

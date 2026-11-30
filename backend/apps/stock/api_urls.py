@@ -127,6 +127,11 @@ urlpatterns = [
     path("updaters/", api_views.UpdaterListCreateAPIView.as_view(), name="updaters"),
     path("updaters/<int:pk>/", api_views.UpdaterDetailAPIView.as_view(), name="updater-detail"),
     path(
+        "updaters/<int:pk>/rollout/",
+        api_views.UpdaterRolloutAPIView.as_view(),
+        name="updater-rollout",
+    ),
+    path(
         "client-upgrades/",
         api_views.ClientUpgradeRecordListCreateAPIView.as_view(),
         name="client-upgrades",
@@ -135,6 +140,11 @@ urlpatterns = [
         "client-upgrades/assignees/",
         api_views.ClientUpgradeAssigneeListAPIView.as_view(),
         name="client-upgrade-assignees",
+    ),
+    path(
+        "client-upgrades/<int:pk>/calendar/",
+        api_views.ClientUpgradeCalendarAPIView.as_view(),
+        name="client-upgrade-calendar",
     ),
     path(
         "client-upgrades/<int:pk>/cancel/",
@@ -186,6 +196,11 @@ urlpatterns = [
     path("suppliers/<int:pk>/", api_views.SupplierDetailAPIView.as_view(), name="supplier-detail"),
     path("clients/", api_views.ClientListCreateAPIView.as_view(), name="clients"),
     path("clients/<int:pk>/", api_views.ClientDetailAPIView.as_view(), name="client-detail"),
+    path(
+        "clients/<int:pk>/upgrades/",
+        api_views.ClientUpgradeHistoryAPIView.as_view(),
+        name="client-upgrade-history",
+    ),
     path(
         "client-returns/returnable-units/",
         api_views.ReturnableUnitsAPIView.as_view(),

@@ -20,7 +20,11 @@ from .selectors import (
     active_product_count,
     client_count,
     client_upgrade_needed_count,
+    client_upgrades_due_this_week_count,
+    client_upgrades_due_today_count,
     delivery_record_count,
+    my_open_client_upgrade_count,
+    updater_count,
     long_held_reservation_count,
     long_open_repair_count,
     low_stock_counts,
@@ -191,22 +195,46 @@ def clients_dashboard(user):
     if user.has_perm(stock_constants.VIEW_SUPPLIER):
         stats.append(_stat("suppliers", "Suppliers", supplier_count(), reverse("suppliers")))
 
+    if user.has_perm(stock_constants.VIEW_UPDATER):
+        stats.append(_stat("updaters", "Updaters", updater_count(), reverse("operations_updaters")))
+
     if user.has_perm(stock_constants.VIEW_CLIENT_UPGRADE_RECORD):
         upgrades = reverse("operations_client_upgrades")
         needed = client_upgrade_needed_count()
         stats.append(
             _stat("upgrades_needed", "Need an upgrade", needed, f"{upgrades}?filter=needs_upgrade", "warning" if needed else None)
         )
-        overdue = overdue_client_upgrade_count()
-        if overdue:
-            attention.append(
-                _attention(
-                    "clients", "overdue_client_upgrades", overdue,
-                    "client upgrade is past its planned date",
-                    "client upgrades are past their planned date",
-                    f"{upgrades}?filter=overdue", "danger", "refresh-cw",
-                )
+        stats.append(
+            _stat(
+                "my_upgrades", "My upgrades", my_open_client_upgrade_count(user),
+                f"{upgrades}?mine=1&filter=needs_upgrade",
             )
+        )
+        reminders = (
+            (
+                "overdue_client_upgrades", overdue_client_upgrade_count(), "overdue",
+                "client upgrade is past its planned date",
+                "client upgrades are past their planned date",
+                "danger", "refresh-cw",
+            ),
+            (
+                "client_upgrades_due_today", client_upgrades_due_today_count(), "today",
+                "client upgrade is due today",
+                "client upgrades are due today",
+                "warning", "clock-3",
+            ),
+            (
+                "client_upgrades_due_this_week", client_upgrades_due_this_week_count(), "week",
+                "client upgrade is due later this week",
+                "client upgrades are due later this week",
+                "warning", "clock-3",
+            ),
+        )
+        for key, count, group, one, many, tone, icon in reminders:
+            if count:
+                attention.append(
+                    _attention("clients", key, count, one, many, f"{upgrades}?filter={group}", tone, icon)
+                )
 
     if not stats:
         return {"section": None, "attention": attention}

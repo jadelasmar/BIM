@@ -141,6 +141,32 @@ def upgrade_week_end(today):
     return today + timedelta(days=6 - today.weekday())
 
 
+def _open_client_upgrades():
+    return ClientUpgradeRecord.objects.filter(
+        status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE
+    )
+
+
+def client_upgrades_due_today_count():
+    return _open_client_upgrades().filter(upgrade_date=timezone.localdate()).count()
+
+
+def client_upgrades_due_this_week_count():
+    """After today, up to Sunday -- the same rows as the list's This week group."""
+    today = timezone.localdate()
+    return _open_client_upgrades().filter(
+        upgrade_date__gt=today, upgrade_date__lte=upgrade_week_end(today)
+    ).count()
+
+
+def my_open_client_upgrade_count(user):
+    return _open_client_upgrades().filter(assigned_to=user).count()
+
+
+def updater_count():
+    return Updater.objects.filter(isactive=True).count()
+
+
 def upgrade_due_group(status, upgrade_date, today=None):
     """Where an upgrade record belongs, by the server's date: "overdue",
     "today", "week" (after today, up to Sunday), "later" (also undated),
@@ -174,6 +200,56 @@ def updaters_with_counts(today=None):
             filter=Q(upgrade_records__status=ClientUpgradeRecord.STATUS_UPGRADED),
         ),
     ).select_related("created_by")
+
+
+def current_versions(client_ids=None):
+    """{client id: that client's latest Upgraded record} -- latest upgrade date,
+    then the newest record. Its updater is the client's current version."""
+    records = ClientUpgradeRecord.objects.filter(
+        status=ClientUpgradeRecord.STATUS_UPGRADED, client__isnull=False
+    ).select_related("created_by", "cancelled_by", "updater", "assigned_to")
+    if client_ids is not None:
+        records = records.filter(client_id__in=client_ids)
+    latest = {}
+    for record in sorted(records, key=lambda row: (row.upgrade_date or date.min, row.pk)):
+        latest[record.client_id] = record
+    return latest
+
+
+def rollout_candidates(updater):
+    """Every active client, with its current version and the open or completed
+    upgrade it already has for this updater (None when it can be planned)."""
+    versions = current_versions()
+    existing = {}
+    for record in ClientUpgradeRecord.objects.filter(
+        updater=updater,
+        client__isnull=False,
+        status__in=(
+            ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
+            ClientUpgradeRecord.STATUS_UPGRADED,
+        ),
+    ).order_by("pk"):
+        existing.setdefault(record.client_id, record)
+
+    rows = []
+    for client in Client.objects.filter(isactive=True):
+        version = versions.get(client.pk)
+        record = existing.get(client.pk)
+        rows.append(
+            {
+                "id": client.pk,
+                "name": client.name,
+                "current_version": version.updater.number if version and version.updater else None,
+                "existing": {
+                    "id": record.pk,
+                    "upgrade_number": record.upgrade_number,
+                    "status": record.status,
+                }
+                if record
+                else None,
+            }
+        )
+    return sorted(rows, key=lambda row: row["name"].casefold())
 
 
 def recent_receiving_count():
