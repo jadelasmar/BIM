@@ -5101,7 +5101,7 @@ function ClientUpgradeRecordsPage({ data }) {
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <SearchBar
-              className="flex-1"
+              className="md:flex-1"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search client, updater number, upgrade number, or notes..."
@@ -5198,12 +5198,14 @@ function useUpgradeChoices(data, record) {
     .filter((updater) => updater.isactive)
     .sort(compareUpdaterNumbers)
     .map((updater) => [String(updater.id), updater.number]);
+  // "(inactive)" is only claimed once the list has loaded and shows it.
   if (record?.updater && !updaterOptions.some(([id]) => id === String(record.updater))) {
-    updaterOptions.push([String(record.updater), `${record.updater_number} (inactive)`]);
+    const inactive = updaters?.some((updater) => updater.id === record.updater && !updater.isactive);
+    updaterOptions.push([String(record.updater), `${record.updater_number}${inactive ? " (inactive)" : ""}`]);
   }
   const assigneeOptions = (users || []).map((user) => [String(user.id), user.name]);
   if (record?.assigned_to && !assigneeOptions.some(([id]) => id === String(record.assigned_to))) {
-    assigneeOptions.push([String(record.assigned_to), record.assigned_to_name]);
+    assigneeOptions.push([String(record.assigned_to), `${record.assigned_to_name}${users ? " (inactive)" : ""}`]);
   }
   return { updaterOptions, assigneeOptions };
 }
@@ -5764,7 +5766,7 @@ function UpdaterRecordsPage({ data }) {
       <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
-            className="flex-1"
+            className="md:flex-1"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search updater number or notes..."
@@ -6320,7 +6322,7 @@ function UpdaterRolloutPage({ data }) {
 
           <FormSection icon="clients" title="Clients" subtitle="Search and tick the clients to plan.">
             <div className="flex flex-col gap-3 md:flex-row md:items-center">
-              <SearchBar className="flex-1" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients..." />
+              <SearchBar className="md:flex-1" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search clients..." />
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" disabled={!notYet.length} onClick={() => setSelected(notYet.map((client) => client.id))}>
                   All clients not yet on this updater ({formatCount(notYet.length)})

@@ -9340,6 +9340,8 @@ class ClientUpgradeScheduleTests(UpgradeTrackingTestCase):
         self.assertEqual(ids(updater=u742.pk), [theirs.pk])
         self.assertEqual(ids(client=self.acme.pk), [mine.pk])
         self.assertEqual(ids(updater="abc"), [])
+        # Too large for the database: nothing matches, no server error.
+        self.assertEqual(ids(client="9" * 30), [])
         self.assertEqual(ids(q="742"), [theirs.pk])
         rows = {row["id"]: row for row in self.client.get("/api/stock/client-upgrades/").json()}
         self.assertTrue(rows[mine.pk]["assigned_to_me"])

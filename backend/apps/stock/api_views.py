@@ -1506,7 +1506,7 @@ class ClientUpgradeRecordListCreateAPIView(WritePermissionRequiredMixin, generic
         for param in ("updater", "client"):
             value = self.request.query_params.get(param, "").strip()
             if value:
-                if not value.isdecimal():
+                if not value.isdecimal() or len(value) > 18:
                     return queryset.none()
                 queryset = queryset.filter(**{f"{param}_id": int(value)})
 
