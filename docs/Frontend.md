@@ -57,6 +57,13 @@ Important rendered routes:
 - `/operations/client-returns/` Client Return Records list
 - `/operations/client-returns/new/` Create Client Return
 - `/operations/client-returns/<id>/` Client Return Record detail
+- `/operations/upgrades/` Client Upgrades list
+- `/operations/upgrades/new/` Add Client Upgrade
+- `/operations/upgrades/<id>/` Client Upgrade detail
+- `/operations/updaters/` Updaters list
+- `/operations/updaters/new/` Add Updater
+- `/operations/updaters/<id>/` Updater detail
+- `/operations/updaters/<id>/rollout/` Plan Rollout
 - `/suppliers/` Supplier list
 - `/suppliers/new/` Create Supplier
 - `/suppliers/<id>/` Supplier detail/edit
@@ -256,9 +263,21 @@ Current Delivery Records integration:
   - Wrong delivered unit, product, or serial mistakes are handled by cancelling and recreating the record when linked units are still untouched sold units.
 - If cancellation is blocked because a linked stock unit is no longer an untouched sold unit, the detail screen shows the backend operational message.
 
+## Client versions and upgrades
+
+All in `AppRouter.jsx`; the grouping comes from the server's `due_group`, never the browser clock.
+
+- `UpgradeTable` is the one upgrade table (upgrades list, updater page, client page): grouped headings with counts, clickable rows, **Add to calendar** (`AddToCalendarLink`) on open upgrades with a planned date, **Mark Upgraded** with edit permission.
+- Upgrades list: groups Overdue, Today, This week, Later, Upgraded (empty ones shown under All); Cancelled has its own chip. KPI cards, chips and a **My upgrades** toggle. `q`, `filter`, `client`, `updater` and `mine` live in the URL, so the Command Center links land on their rows. Chip counts follow the client, updater and My upgrades choices.
+- Upgrade form and edit panel (`UpgradeFormFields`): Date, Planned Time (hidden for Upgraded), Client, Status, Updater (pick list of active updaters; no free text), Assigned To, Notes. Summary and detail rows use the same order.
+- Updaters: list with Overdue / Planned / Upgraded counts; detail with edit, Edit History and every client grouped Overdue, Planned, Upgraded, Cancelled; **Plan Rollout** for active updaters.
+- Plan Rollout: one planned date or one per client, search, multi-select, "All clients not yet on this updater"; clients who already have it are marked, counted as skipped and listed on the result screen.
+- Client page: **Current version** and the upgrade history (`ClientUpgradeSection`, needs the upgrade view permission).
+- Operations page, Clients group: Add Client Upgrade and Add Updater.
+
 ## Clickable rows and references
 
-Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
+Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, the Updaters list and rollout results, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
 
 References that link: product name and serial in every record item table (serial opens the product page filtered to that unit, generic serials excluded), supplier/client names in lists and details, Original Delivery on Client Return, movement history serial and record references (`MovementReference`), Stock Units and unit register product/supplier, global search results (real anchors), Unit Journey steps and Stock Units "Where" (backend href). Not linked, no page exists: users, employees, Edit History values.
 

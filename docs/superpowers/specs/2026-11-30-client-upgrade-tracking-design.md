@@ -41,7 +41,7 @@ Not task management: no comments, priorities, chat or generic tasks (Tasklogger 
 - Only active updaters can be newly chosen or rolled out. A record that already points at an inactive one keeps it and stays editable.
 - Edits go through `update_updater` and are logged (`UPDATER_HISTORY_FIELDS`: release date, number, active, notes).
 
-Pages: `/operations/updaters/` (search, clickable rows, counts of overdue / planned / upgraded clients), `/operations/updaters/new/`, `/operations/updaters/<id>/`, `/operations/updaters/<id>/rollout/`. Form order: Release Date, Updater Number, Active (edit only), Notes.
+Pages: `/operations/updaters/` (search, clickable rows, counts of overdue / planned / upgraded records), `/operations/updaters/new/`, `/operations/updaters/<id>/`, `/operations/updaters/<id>/rollout/`. Form order: Release Date, Updater Number, Active (edit only), Notes.
 
 The updater page lists every upgrade record for the updater grouped **Overdue / Planned / Upgraded / Cancelled** with counts. Planned includes today, later and undated records.
 

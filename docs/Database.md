@@ -432,6 +432,51 @@ Rules:
 - Item lines preserve the original delivery item, returned product, and product-unit serial relationship for traceability.
 - Product, product-unit link, delivery-item link, and serial number are not directly editable after creation.
 
+### Updater
+
+Catalogue of software updaters a client can be upgraded to. Migration `0047`.
+
+Fields:
+
+- `number` (unique, max 50, e.g. "741")
+- `release_date` (optional)
+- `notes`
+- `isactive`
+- `created_by`
+- `crdate`
+
+Rules:
+
+- The number is trimmed and may not repeat another one ignoring case (checked in Python; the database constraint alone is case-sensitive on SQLite).
+- Never deleted; retire one with `isactive`.
+
+### ClientUpgradeRecord
+
+Where a client stands on an updater. Not a stock workflow: no items, no unit changes, no movements.
+
+Fields:
+
+- `upgrade_number`
+- `client`, `client_name` (name snapshot)
+- `upgrade_date` (planned while open, done once upgraded)
+- `upgrade_time` (optional planned time, migration `0050`)
+- `assigned_to` (optional user, migration `0050`)
+- `updater` (nullable link to `Updater`, protected)
+- `notes`
+- `status`
+- `cancel_reason`, `cancelled_at`, `cancelled_by`
+- `created_by`
+- `crdate`
+- `isactive`
+
+Rules:
+
+- Numbers are generated as `UPG-YYYY-0001`.
+- Status is `needs_upgrade`, `upgraded` or `cancelled`. Upgraded needs a date and an updater.
+- A planned time needs a date; it is empty once upgraded.
+- A client's current version is the updater of its latest Upgraded record.
+- Migrations `0047`-`0049` replaced the free-text `updater` column. `0048` created one `Updater` per distinct trimmed value (matched exactly, in Python), linked the records, left blank ones unlinked, and printed the mapping and any look-alike values (for example "741" and "v741"), which it never merges. To merge by hand, move each record to the right updater and deactivate the other. Reversing copies the number back into the text column.
+
 ### StockMovement
 
 Durable operational movement ledger for physical product units.
@@ -527,6 +572,5 @@ Rules:
 Likely future models:
 
 - attachments/documents
-- clients
 - assets
 - audit logs

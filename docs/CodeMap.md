@@ -64,6 +64,8 @@ Important routes:
 - `/operations/repairs/`
 - `/operations/repairs/new/`
 - `/operations/repairs/<id>/`
+- `/operations/upgrades/`, `new/`, `<id>/`
+- `/operations/updaters/`, `new/`, `<id>/`, `<id>/rollout/`
 - `/suppliers/`
 - `/suppliers/new/`
 - `/suppliers/<id>/`
@@ -103,6 +105,7 @@ Inventory business app:
 - `selectors.py`: reusable read queries for dashboards/app shell
 - `services.py`: multi-model stock write workflows
 - `serials.py`: generates serials for units with no typed serial (flagged `serial_is_generated` by the serializers)
+- `ics.py`: calendar file for one planned client upgrade (standard library only)
 - `constants.py`: app label and permission strings
 - `roles.py`: prepared Administrator, IT Support, and Viewer stock permissions; removes the legacy Operations Manager group
 - `tests.py`: backend and source-inspection tests
@@ -138,6 +141,9 @@ Important API routes:
 - `/api/stock/brands/`
 - `/api/stock/models/`
 - `/api/stock/categories/`
+- `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`)
+- `/api/stock/updaters/` (`<id>/`, `<id>/rollout/`)
+- `/api/stock/clients/<id>/upgrades/`
 
 ## Templates And Static
 
@@ -203,6 +209,7 @@ Current main operational UI implementation:
 - Client Return Records list
 - Client Return Record detail
 - Create Client Return
+- Client Upgrades list/detail/create, Updaters list/detail/create, Plan Rollout, client version section (`UpgradeTable`)
 - Supplier list/detail/create/edit
 - Client list/detail/create/edit
 - placeholder pages
@@ -613,6 +620,17 @@ React Add Unit page
   -> ProductUnitSerializer
   -> creates ProductUnit rows directly
   -> writes StockMovement manual_add rows
+```
+
+### Client Upgrade Rollout
+
+```text
+React Plan Rollout page
+  -> GET /api/stock/updaters/<id>/rollout/ (clients, current version, existing record)
+  -> POST /api/stock/updaters/<id>/rollout/ {entries}
+  -> UpgradeRolloutSerializer.save()
+  -> services.plan_client_upgrade_rollout() (atomic; skips clients who already have it)
+  -> creates ClientUpgradeRecord rows; no stock units, no movements
 ```
 
 ### Product Movement History

@@ -55,6 +55,7 @@ Owns Inventory:
 - reservation records and reservation items
 - issue records and issue items
 - repair records and repair items
+- updaters and client upgrade records
 - stock movements
 - stock selectors
 - stock API views and serializers
@@ -74,6 +75,7 @@ The package path is `apps.stock`, but the Django app label remains `bim_stock` f
 - New users are assigned to the Viewer group by account signals.
 - Admin / IT lead users should remain superuser or staff-level accounts when they need Django Admin, user, group, permission, or system settings access.
 - IT Support is the daily stock operations role. It receives Inventory view/add/change permissions except delete permissions, so it can create and correct stock records, products, units, suppliers, and clients without managing Django users/groups/settings.
+- No group, Administrator included, is given `delete_updater` or `delete_clientupgraderecord` (`roles.NEVER_GRANTED`); there are no DELETE routes and the admin refuses to delete either.
 - Viewer is read-only. It receives Inventory view permissions only and cannot create, edit, cancel, return, resolve, or insert records through the APIs.
 - Initial app data exposes stock action permission flags so the frontend can hide write actions for Viewer while backend API checks remain authoritative.
 
@@ -107,7 +109,9 @@ Stock API views:
 - client list/create/detail/update
 - client return list/create/detail/cancel
 - removal list/create/detail (create-only)
-- client upgrade list/create/detail/cancel
+- client upgrade list/create/detail/cancel, calendar file, assignable users
+- updater list/create/detail/update, rollout
+- client upgrade history and current version
 - record history, global search, recent activity, product groups, product unit journey
 - product movement history
 - inventory summary
@@ -144,6 +148,34 @@ Receiving correction is intentionally limited:
 - Cancellation also requires product-unit change permission when linked stock units are affected.
 - Cancellation is blocked when any linked product unit is not active and available, or has already been delivered.
 - Successful cancellation marks the receiving record cancelled/inactive, marks its receiving items inactive, and marks linked available product units inactive.
+
+## Client versions and upgrades
+
+Version and date tracking only (no tasks, comments or priorities). No stock unit is touched, so there is no `StockMovement` and no `CHANGE_PRODUCT_UNIT` pairing.
+
+- `Updater` is the catalogue; `ClientUpgradeRecord.updater` links to it. A number is trimmed and may not repeat another ignoring case (`Updater.clean()`, compared in Python). Only active updaters and active users can be newly chosen; a record keeps what it already has.
+- Services: `create_updater`, `update_updater` (logged as record type `updater`), `create_client_upgrade_record`, `update_client_upgrade_record`, `cancel_client_upgrade_record`, `plan_client_upgrade_rollout`.
+- A planned time needs a date, is cleared with the date, and is cleared when the record becomes Upgraded.
+- `plan_client_upgrade_rollout(updater, entries, created_by)` is atomic. It skips (and returns) clients who already have a `needs_upgrade` or `upgraded` record for the updater; an empty list, a repeated or inactive client, or an inactive updater refuses the whole call.
+- `selectors.upgrade_due_group` is the one grouping rule, by the server date: `overdue`, `today`, `week` (after today up to Sunday), `later` (also undated), `upgraded`, `cancelled`. The upgrade payload carries it as `due_group`.
+- Current version (`selectors.current_versions`): the updater of the client's latest Upgraded record by upgrade date, then newest record.
+- Calendar files are built by `apps/stock/ics.py` (standard library only): UTC times from Asia/Beirut, one hour long, all-day when there is no time, display alarms 1 day and 1 hour before.
+- Command Center (`clients_dashboard`): Needs Attention rows for overdue, due today and due later this week; stats Updaters and My upgrades.
+
+| Endpoint (under `/api/stock/`) | Methods | Permission |
+|---|---|---|
+| `updaters/` (`q`), `updaters/<id>/` | GET | view updater |
+| same | POST / PATCH | add / change updater |
+| `updaters/<id>/rollout/` | GET | add upgrade, view updater, view client |
+| `updaters/<id>/rollout/` `{entries: [{client, upgrade_date}]}` | POST | add upgrade, view updater |
+| `client-upgrades/` (`q`, `updater`, `client`), `client-upgrades/<id>/` | GET | view upgrade |
+| `client-upgrades/` | POST | add upgrade |
+| `client-upgrades/<id>/`, `client-upgrades/<id>/cancel/` | PATCH, POST (cancel) | change upgrade |
+| `client-upgrades/<id>/calendar/` | GET | view upgrade; 400 unless open with a planned date |
+| `client-upgrades/assignees/` (id and name only) | GET | add or change upgrade |
+| `clients/<id>/upgrades/` `{current_version, upgrades}` | GET | view client and view upgrade |
+
+Rollout answers `{created, skipped}` with 201 when anything was created, else 200. The upgrade payload's `updater` is an updater id (with `updater_number`), plus `upgrade_time`, `assigned_to`, `assigned_to_name`, `assigned_to_me`. Global search has an Updaters group (number, notes; inactive ones included and marked).
 
 ## Generic (no-serial) units
 
@@ -225,10 +257,11 @@ Current services:
 - `create_repair_record`: creates operational repair records and items, marks selected available product units repair, and records repair movements.
 - `resolve_repair_record`: resolves a repair only while linked stock units are still untouched repair units for that repair, returning units to available or making them inactive.
 - `create_client_return_record`: creates operational client return records and items, validates selected units are active sold units linked to completed delivery items, moves them to available or repair, clears sold date, and records client-return movements.
+- `plan_client_upgrade_rollout` and the updater and upgrade services: see [Client versions and upgrades](#client-versions-and-upgrades).
 
 Receiving creation, receiving cancellation, delivery creation, delivery cancellation, reservation creation, reservation release/cancel, issue creation, issue return, repair creation, repair resolution, client return creation, manual Add Unit, and direct product-unit status updates now write `StockMovement` rows going forward. Clean deployments do not need legacy backfill.
 
-Every `update_*` function in `services.py` (receiving, delivery, reservation, issue, repair, client return, client upgrade, product unit details, product group) is `@transaction.atomic`, so a header edit and its `RecordChange` log rows are saved together or not at all.
+Every `update_*` function in `services.py` (receiving, delivery, reservation, issue, repair, client return, client upgrade, updater, product unit details, product group) is `@transaction.atomic`, so a header edit and its `RecordChange` log rows are saved together or not at all.
 
 Keep views thin. Broader stock adjustment workflows should write movements through services instead of direct ad hoc model updates.
 

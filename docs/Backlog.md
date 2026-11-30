@@ -18,6 +18,7 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-11-19 Every record list row and every reference to a record, product, unit, supplier or client links to its detail page (see DesignSystem.md).
 - 2026-11-20 Signatures are append-only, stored in the database, attached after the record exists, and never written by stock services.
 - 2026-11-27 Items for staff are assigned, never delivered; delivery is only for clients.
+- 2026-11-30 Upgrade tracking stays version and date tracking, not task management; reminders come from the Command Center and calendar files, not email.
 
 ## Items
 
@@ -43,3 +44,8 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - Inventory | Product page Receiving and Deliveries tabs show 0 and "Coming later" even when the product has records | feature | open
 - Operations | Permanently assigned items stay in Pending Actions and the open-assignment counts forever; decide whether only dated assignments are pending | small fix | open
 - UI | Receive Stock product line: the serial box overflows its card around 1600px width (fine at 1920px) | small fix | open
+- Operations | Client upgrades: updaters catalogue, rollout planning, schedule, calendar reminders, grouped UI | feature | done
+- UI | Search bars on other list pages (for example Clients) are squashed to about 22px at phone width | small fix | open
+- Operations | The single Add Client Upgrade form allows a second record for the same client and updater (only the rollout skips them) | small fix | open
+- Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | open
+- Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | open

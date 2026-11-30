@@ -26,6 +26,7 @@ This roadmap documents product direction, not implementation history.
 - Client return workflow using sold-to-available and sold-to-repair transitions
 - Removal workflow (`RemovalRecord`, `RMV-YYYY-####`): permanently removes units from stock as damaged, lost, stolen, written off or other; create-only, no undo
 - Client Upgrade workflow (`ClientUpgradeRecord`, `/operations/upgrades/...`): tracks which clients still need a software upgrade and which are done; it never touches stock units
+- Client version tracking: updaters catalogue (`/operations/updaters/`), rollout planning, planned time and assigned user, Command Center reminders and calendar files, current version on the client page. It stays version and date tracking, not task management
 - Product edit (`/inventory/products/<id>/edit/`) and Product Groups (`/inventory/groups/`)
 - Uploaded media (`/media/`) requires a login and `backend\media` is copied to the backup share on deploy
 - Global search across products, groups, units, suppliers, clients and every record type, permission-gated
@@ -64,7 +65,7 @@ StockMovement now records receiving, receiving cancellation, delivery, delivery 
 - Knowledge Base
 - Reports
 - Forms/Documents
-- Notifications
+- Notifications (client upgrade reminders deliberately use the Command Center and calendar files, not email)
 - A dedicated audit-log browser (record history and stock movements are recorded and shown per record/unit today; there is no system-wide log page)
 - Users/Roles operational UI
 
