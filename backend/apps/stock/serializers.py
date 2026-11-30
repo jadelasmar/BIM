@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 
@@ -31,14 +32,17 @@ from .models import (
     ReservationRecord,
     StockMovement,
     Supplier,
+    Updater,
     is_low_stock_level,
 )
-from .selectors import group_members, group_stock_totals, movement_party
+from .selectors import group_members, group_stock_totals, movement_party, upgrade_due_group
 from .serials import generate_receiving_serials, generate_unit_serial
 from .services import (
     cancel_client_upgrade_record,
     create_client_upgrade_record,
+    create_updater,
     update_client_upgrade_record,
+    update_updater,
     cancel_client_return_record,
     cancel_delivery_record,
     cancel_receiving_record,
@@ -2542,12 +2546,108 @@ class ReceivingRecordCancelSerializer(serializers.Serializer):
             raise serializers.ValidationError(exc.messages) from exc
 
 
+def user_display_name(user):
+    return (user.get_full_name().strip() or user.get_username()) if user else ""
+
+
+class UpdaterSerializer(serializers.ModelSerializer):
+    """The counts come from selectors.updaters_with_counts() and are null for a
+    user who may not view upgrade records."""
+
+    # No UniqueValidator: Updater.clean() checks duplicates ignoring case.
+    number = serializers.CharField(max_length=50)
+    created_by_name = serializers.CharField(
+        source="created_by.get_username",
+        read_only=True,
+        default="",
+    )
+    overdue_count = serializers.SerializerMethodField()
+    planned_count = serializers.SerializerMethodField()
+    upgraded_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Updater
+        fields = (
+            "id",
+            "number",
+            "release_date",
+            "notes",
+            "isactive",
+            "created_by_name",
+            "crdate",
+            "overdue_count",
+            "planned_count",
+            "upgraded_count",
+        )
+        read_only_fields = ("created_by_name", "crdate")
+        extra_kwargs = {
+            "release_date": {"required": False, "allow_null": True},
+            "notes": {"required": False, "allow_blank": True},
+            "isactive": {"required": False},
+        }
+
+    def _count(self, obj, name):
+        request = self.context.get("request")
+        if not request or not request.user.has_perm(stock_constants.VIEW_CLIENT_UPGRADE_RECORD):
+            return None
+        return getattr(obj, name, 0)
+
+    def get_overdue_count(self, obj):
+        return self._count(obj, "overdue_count")
+
+    def get_planned_count(self, obj):
+        return self._count(obj, "planned_count")
+
+    def get_upgraded_count(self, obj):
+        return self._count(obj, "upgraded_count")
+
+    def create(self, validated_data):
+        request = self.context.get("request")
+        # A new updater is always active.
+        validated_data.pop("isactive", None)
+        try:
+            return create_updater(
+                created_by=request.user if request else None,
+                **validated_data,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+    def update(self, instance, validated_data):
+        try:
+            return update_updater(
+                instance,
+                changed_by=getattr(self.context.get("request"), "user", None),
+                **validated_data,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
 class ClientUpgradeRecordSerializer(serializers.ModelSerializer):
     client = serializers.PrimaryKeyRelatedField(
         queryset=Client.objects.filter(isactive=True),
         required=False,
         allow_null=True,
     )
+    updater = serializers.PrimaryKeyRelatedField(
+        queryset=Updater.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    updater_number = serializers.CharField(
+        source="updater.number",
+        read_only=True,
+        default="",
+    )
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    assigned_to_name = serializers.SerializerMethodField()
+    assigned_to_me = serializers.SerializerMethodField()
+    due_group = serializers.SerializerMethodField()
     client_name_input = serializers.CharField(
         required=False,
         write_only=True,
@@ -2581,7 +2681,13 @@ class ClientUpgradeRecordSerializer(serializers.ModelSerializer):
             "client_name",
             "client_name_input",
             "upgrade_date",
+            "upgrade_time",
             "updater",
+            "updater_number",
+            "assigned_to",
+            "assigned_to_name",
+            "assigned_to_me",
+            "due_group",
             "notes",
             "status",
             "status_label",
@@ -2607,10 +2713,20 @@ class ClientUpgradeRecordSerializer(serializers.ModelSerializer):
             "crdate",
         )
         extra_kwargs = {
-            "updater": {"required": False, "allow_blank": True},
             "notes": {"required": False, "allow_blank": True},
             "upgrade_date": {"required": False, "allow_null": True},
+            "upgrade_time": {"required": False, "allow_null": True},
         }
+
+    def get_assigned_to_name(self, obj):
+        return user_display_name(obj.assigned_to)
+
+    def get_assigned_to_me(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        return bool(user and obj.assigned_to_id == user.pk)
+
+    def get_due_group(self, obj):
+        return upgrade_due_group(obj.status, obj.upgrade_date)
 
     def create(self, validated_data):
         request = self.context.get("request")
@@ -2637,6 +2753,16 @@ class ClientUpgradeRecordCorrectionSerializer(serializers.ModelSerializer):
         ),
         required=False,
     )
+    updater = serializers.PrimaryKeyRelatedField(
+        queryset=Updater.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(),
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = ClientUpgradeRecord
@@ -2645,12 +2771,14 @@ class ClientUpgradeRecordCorrectionSerializer(serializers.ModelSerializer):
             "client_name_input",
             "status",
             "upgrade_date",
+            "upgrade_time",
             "updater",
+            "assigned_to",
             "notes",
         )
         extra_kwargs = {
             "upgrade_date": {"required": False, "allow_null": True},
-            "updater": {"required": False, "allow_blank": True},
+            "upgrade_time": {"required": False, "allow_null": True},
             "notes": {"required": False, "allow_blank": True},
         }
 

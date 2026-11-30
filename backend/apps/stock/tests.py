@@ -6,14 +6,15 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, models
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.db.migrations.executor import MigrationExecutor
+from django.test import RequestFactory, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 import base64
 from io import BytesIO
-from datetime import timedelta
+from datetime import date, time, timedelta
 from pathlib import Path
 from PIL import Image
 from tempfile import TemporaryDirectory
@@ -80,6 +81,7 @@ from .models import (
     RepairRecord,
     ReservationItem,
     ClientUpgradeRecord,
+    Updater,
     RecordChange,
     RecordSignature,
     ReservationRecord,
@@ -4727,6 +4729,7 @@ class InventoryApiTests(TestCase):
             "change_clientupgraderecord",
         )
         self.client.force_login(user)
+        u741 = Updater.objects.create(number="741")
 
         # A brand-new client that still needs an upgrade: no date, no updater yet.
         response = self.client.post(
@@ -4746,7 +4749,7 @@ class InventoryApiTests(TestCase):
         # A planned date is optional but allowed.
         planned = self.client.patch(
             f"/api/stock/client-upgrades/{record.pk}/",
-            {"upgrade_date": "2026-11-01", "updater": "741"},
+            {"upgrade_date": "2026-11-01", "updater": u741.pk},
             content_type="application/json",
         )
         self.assertEqual(planned.status_code, 200, planned.content)
@@ -4754,7 +4757,7 @@ class InventoryApiTests(TestCase):
         # Marking it upgraded needs the date done and the updater number.
         no_updater = self.client.patch(
             f"/api/stock/client-upgrades/{record.pk}/",
-            {"status": "upgraded", "updater": ""},
+            {"status": "upgraded", "updater": None},
             content_type="application/json",
         )
         self.assertEqual(no_updater.status_code, 400)
@@ -4769,14 +4772,14 @@ class InventoryApiTests(TestCase):
 
         done = self.client.patch(
             f"/api/stock/client-upgrades/{record.pk}/",
-            {"status": "upgraded", "upgrade_date": "2026-10-12", "updater": "741"},
+            {"status": "upgraded", "upgrade_date": "2026-10-12", "updater": u741.pk},
             content_type="application/json",
         )
         self.assertEqual(done.status_code, 200, done.content)
         record.refresh_from_db()
         self.assertEqual(record.status, ClientUpgradeRecord.STATUS_UPGRADED)
         self.assertEqual(str(record.upgrade_date), "2026-10-12")
-        self.assertEqual(record.updater, "741")
+        self.assertEqual(record.updater, u741)
 
         listing = self.client.get("/api/stock/client-upgrades/?q=741")
         self.assertEqual([row["id"] for row in listing.json()], [record.pk])
@@ -4802,11 +4805,12 @@ class InventoryApiTests(TestCase):
             "add_clientupgraderecord",
         )
         existing_client = Client.objects.create(name="Done Client")
+        u740 = Updater.objects.create(number="740")
         self.client.force_login(user)
 
         missing_date = self.client.post(
             "/api/stock/client-upgrades/",
-            {"client": existing_client.pk, "status": "upgraded", "updater": "740"},
+            {"client": existing_client.pk, "status": "upgraded", "updater": u740.pk},
             content_type="application/json",
         )
         self.assertEqual(missing_date.status_code, 400)
@@ -4817,13 +4821,13 @@ class InventoryApiTests(TestCase):
                 "client": existing_client.pk,
                 "status": "upgraded",
                 "upgrade_date": "2026-10-05",
-                "updater": "740",
+                "updater": u740.pk,
             },
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()["status_label"], "Upgraded")
-        self.assertEqual(response.json()["updater"], "740")
+        self.assertEqual(response.json()["updater_number"], "740")
 
     def test_client_upgrade_api_requires_client_and_permissions(self):
         viewer = self._user_with_permissions("view_clientupgraderecord")
@@ -4852,7 +4856,7 @@ class InventoryApiTests(TestCase):
         ClientUpgradeRecord.objects.create(
             client=client_obj,
             client_name=client_obj.name,
-            updater="ZetaUpdater",
+            updater=Updater.objects.create(number="ZetaUpdater"),
         )
         viewer = self._user_with_permissions("view_clientupgraderecord")
         self.client.force_login(viewer)
@@ -4933,6 +4937,7 @@ class InventoryApiTests(TestCase):
             "change_clientupgraderecord",
         )
         today = timezone.localdate()
+        u740, u741 = Updater.objects.create(number="740"), Updater.objects.create(number="741")
         cases = [
             (
                 "receiving",
@@ -4976,8 +4981,8 @@ class InventoryApiTests(TestCase):
             (
                 "client_upgrade",
                 "/api/stock/client-upgrades/",
-                ClientUpgradeRecord.objects.create(client_name="Upgrade Co", updater="740"),
-                {"updater": "741"},
+                ClientUpgradeRecord.objects.create(client_name="Upgrade Co", updater=u740),
+                {"updater": u741.pk},
                 ("Updater", "740", "741"),
             ),
         ]
@@ -6908,7 +6913,7 @@ class ModuleDashboardTests(TestCase):
         today = timezone.localdate()
         RepairRecord.objects.create(repair_reason="Old repair", repair_date=today - timedelta(days=45))
         ClientUpgradeRecord.objects.create(
-            client_name="Upgrade Co", updater="740", upgrade_date=today - timedelta(days=1)
+            client_name="Upgrade Co", upgrade_date=today - timedelta(days=1)
         )
 
         dashboard = build_dashboard(self._user("view_repairrecord", "view_clientupgraderecord"))
@@ -8953,3 +8958,402 @@ class UnitPartyTests(StaffStockTestMixin, TestCase):
         groups = self.client.get("/api/stock/search/", {"q": "UPT-1"}).json()["groups"]
         units = next(group for group in groups if group["key"] == "stock_units")
         self.assertEqual(units["results"][0]["subtitle"], "Zebra scanner - Sold - Acme Bank")
+
+
+# ---------------------------------------------------------------------------
+# Client upgrade tracking: see docs/superpowers/specs/2026-11-30-client-upgrade-tracking-design.md
+# ---------------------------------------------------------------------------
+
+
+class UpdaterMigrationTests(TransactionTestCase):
+    """0047-0049 move the free-text updater of client upgrades into the catalogue."""
+
+    BEFORE = [("bim_stock", "0046_issuerecord_from_reservation")]
+    AFTER = [("bim_stock", "0049_replace_updater_text")]
+    TEXTS = (" 741 ", "741", "v741", "V741", "", "   ", "7४1", "740")
+
+    def _migrate(self, target):
+        executor = MigrationExecutor(connection)
+        executor.migrate(target)
+        executor.loader.build_graph()
+        return executor.loader.project_state(target).apps
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_lookalike_key_groups_the_same_updater_written_differently(self):
+        import importlib
+
+        key = importlib.import_module(
+            "apps.stock.migrations.0048_link_upgrade_updaters"
+        ).lookalike_key
+        for variant in ("v741", "V 741", "ver.741", "Updater 741", "0741", "#741", "741."):
+            with self.subTest(variant=variant):
+                self.assertEqual(key(variant), key("741"))
+        self.assertNotEqual(key("742"), key("741"))
+        self.assertNotEqual(key("7410"), key("741"))
+
+    def test_text_values_become_updaters_and_reverse_restores_the_text(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        old = self._migrate(self.BEFORE)
+        Record = old.get_model("bim_stock", "ClientUpgradeRecord")
+        for index, text in enumerate(self.TEXTS, start=1):
+            Record.objects.create(
+                upgrade_number=f"UPG-2026-{index:04d}", client_name=f"Client {index}", updater=text
+            )
+
+        with redirect_stdout(StringIO()) as out:
+            new = self._migrate(self.AFTER)
+
+        Updater = new.get_model("bim_stock", "Updater")
+        Record = new.get_model("bim_stock", "ClientUpgradeRecord")
+        self.assertEqual(
+            sorted(Updater.objects.values_list("number", flat=True)),
+            sorted({"741", "v741", "V741", "7४1", "740"}),
+        )
+        linked = {
+            row.upgrade_number: row.updater.number if row.updater else None
+            for row in Record.objects.select_related("updater")
+        }
+        self.assertEqual(
+            [linked[f"UPG-2026-{index:04d}"] for index in range(1, 9)],
+            ["741", "741", "v741", "V741", None, None, "7४1", "740"],
+        )
+        report = out.getvalue()
+        # Printable on a Windows console whatever the old text held.
+        self.assertTrue(report.isascii(), report)
+        self.assertIn("Look-alike values, NOT merged", report)
+        lookalikes = report[report.index("Look-alike values, NOT merged"):]
+        self.assertIn("'741', 'v741', 'V741'", lookalikes)
+        self.assertNotIn("'740'", lookalikes)
+        self.assertIn("UPG-2026-0005", report)  # listed as having no updater
+
+        old = self._migrate(self.BEFORE)
+        texts = list(
+            old.get_model("bim_stock", "ClientUpgradeRecord")
+            .objects.order_by("upgrade_number")
+            .values_list("updater", flat=True)
+        )
+        self.assertEqual(texts, [text.strip() for text in self.TEXTS])
+
+
+class UpgradeTrackingTestCase(TestCase):
+    """Users and helpers shared by the upgrade tracking tests."""
+
+    def setUp(self):
+        self.viewer = self._member("up-viewer", "Viewer")
+        self.support = self._member("up-support", "IT Support")
+        self.acme = Client.objects.create(name="Acme")
+        self.u741 = Updater.objects.create(number="741")
+
+    def _member(self, username, group):
+        user = User.objects.create_user(username=username, password="test-pass")
+        user.groups.set([Group.objects.get(name=group)])
+        return user
+
+    def _user(self, username, *codenames):
+        user = User.objects.create_user(username=username, password="test-pass")
+        user.groups.clear()
+        for codename in codenames:
+            user.user_permissions.add(Permission.objects.get(codename=codename))
+        return user
+
+    def _post(self, url, data):
+        return self.client.post(url, data, content_type="application/json")
+
+    def _patch(self, url, data):
+        return self.client.patch(url, data, content_type="application/json")
+
+    def _upgrade(self, client=None, **fields):
+        client = client or self.acme
+        fields.setdefault("updater", self.u741)
+        return ClientUpgradeRecord.objects.create(client=client, client_name=client.name, **fields)
+
+
+class UpdaterApiTests(UpgradeTrackingTestCase):
+    def test_viewer_reads_but_cannot_write(self):
+        self.client.force_login(self.viewer)
+
+        self.assertEqual(self.client.get("/api/stock/updaters/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/stock/updaters/{self.u741.pk}/").status_code, 200)
+        self.assertEqual(self._post("/api/stock/updaters/", {"number": "742"}).status_code, 403)
+        self.assertEqual(
+            self._patch(f"/api/stock/updaters/{self.u741.pk}/", {"notes": "x"}).status_code, 403
+        )
+        self.assertEqual(Updater.objects.count(), 1)
+
+    def test_a_user_without_updater_permission_sees_nothing(self):
+        self.client.force_login(self._user("up-nobody"))
+
+        self.assertEqual(self.client.get("/api/stock/updaters/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/stock/updaters/{self.u741.pk}/").status_code, 403)
+
+    def test_it_support_creates_and_edits_with_history(self):
+        self.client.force_login(self.support)
+
+        created = self._post(
+            "/api/stock/updaters/", {"number": " 742 ", "release_date": "2026-11-20", "notes": "Autumn"}
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        body = created.json()
+        self.assertEqual((body["number"], body["release_date"], body["isactive"]), ("742", "2026-11-20", True))
+        self.assertEqual(body["created_by_name"], "up-support")
+
+        edited = self._patch(
+            f"/api/stock/updaters/{body['id']}/",
+            {"release_date": None, "isactive": False, "number": "742A"},
+        )
+        self.assertEqual(edited.status_code, 200, edited.content)
+        updater = Updater.objects.get(pk=body["id"])
+        self.assertEqual((updater.number, updater.release_date, updater.isactive), ("742A", None, False))
+        history = self.client.get("/api/stock/record-history/", {"type": "updater", "id": updater.pk}).json()
+        self.assertEqual(
+            {(row["field_label"], row["old_value"], row["new_value"]) for row in history},
+            {
+                ("Release date", "2026-11-20", ""),
+                ("Updater number", "742", "742A"),
+                ("Active", "Yes", "No"),
+            },
+        )
+        self.assertEqual(history[0]["changed_by_name"], "up-support")
+
+    def test_number_is_required_trimmed_and_unique_ignoring_case(self):
+        self.client.force_login(self.support)
+        Updater.objects.create(number="741a")
+
+        for number in ("", "   ", "741", " 741 ", "741A", "x" * 51):
+            with self.subTest(number=number):
+                self.assertEqual(
+                    self._post("/api/stock/updaters/", {"number": number}).status_code, 400
+                )
+        duplicate = self._post("/api/stock/updaters/", {"number": "741A"})
+        self.assertIn("already exists", duplicate.content.decode())
+        rename = self._patch(f"/api/stock/updaters/{self.u741.pk}/", {"number": "741A"})
+        self.assertEqual(rename.status_code, 400)
+        self.u741.refresh_from_db()
+        self.assertEqual(self.u741.number, "741")
+        self.assertEqual(Updater.objects.count(), 2)
+
+    def test_a_legacy_lookalike_pair_stays_editable(self):
+        lower = Updater.objects.create(number="v741")
+        Updater.objects.create(number="V741")
+        self.client.force_login(self.support)
+
+        response = self._patch(f"/api/stock/updaters/{lower.pk}/", {"number": "v741", "isactive": False})
+
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_nobody_deletes(self):
+        for group in ("Administrator", "IT Support", "Viewer"):
+            with self.subTest(group=group):
+                codenames = set(
+                    Group.objects.get(name=group).permissions.values_list("codename", flat=True)
+                )
+                self.assertIn("view_updater", codenames)
+                self.assertFalse(codenames & {"delete_updater", "delete_clientupgraderecord"})
+                self.assertEqual("add_updater" in codenames, group != "Viewer")
+                self.assertEqual("change_updater" in codenames, group != "Viewer")
+        superuser = User.objects.create_superuser("up-root", "root@example.com", "test-pass")
+        request = RequestFactory().get("/")
+        request.user = superuser
+        for model in (Updater, ClientUpgradeRecord):
+            self.assertFalse(admin.site._registry[model].has_delete_permission(request))
+        self.client.force_login(superuser)
+        self.assertEqual(self.client.delete(f"/api/stock/updaters/{self.u741.pk}/").status_code, 405)
+        record = self._upgrade()
+        self.assertEqual(self.client.delete(f"/api/stock/client-upgrades/{record.pk}/").status_code, 405)
+
+    def test_list_counts_search_and_counts_need_the_upgrade_permission(self):
+        today = timezone.localdate()
+        self._upgrade(upgrade_date=today - timedelta(days=1))
+        self._upgrade(upgrade_date=today)
+        self._upgrade()
+        self._upgrade(status="upgraded", upgrade_date=today)
+        self._upgrade(status="cancelled")
+        Updater.objects.create(number="740", notes="spring release")
+        self.client.force_login(self.viewer)
+
+        rows = {row["number"]: row for row in self.client.get("/api/stock/updaters/").json()}
+        self.assertEqual(
+            [rows["741"][key] for key in ("overdue_count", "planned_count", "upgraded_count")], [1, 2, 1]
+        )
+        self.assertEqual(rows["740"]["upgraded_count"], 0)
+        found = self.client.get("/api/stock/updaters/", {"q": "spring"}).json()
+        self.assertEqual([row["number"] for row in found], ["740"])
+
+        self.client.force_login(self._user("up-updaters-only", "view_updater"))
+        only = self.client.get(f"/api/stock/updaters/{self.u741.pk}/").json()
+        self.assertIsNone(only["upgraded_count"])
+        self.assertIsNone(only["overdue_count"])
+
+    def test_global_search_finds_updaters_including_inactive_ones(self):
+        Updater.objects.create(number="739", isactive=False, release_date=date(2025, 3, 2))
+        self.client.force_login(self.viewer)
+
+        groups = self.client.get("/api/stock/search/", {"q": "739"}).json()["groups"]
+        group = next(group for group in groups if group["key"] == "updaters")
+        result = group["results"][0]
+        self.assertEqual(group["label"], "Updaters")
+        self.assertEqual(result["title"], "739")
+        self.assertEqual(result["subtitle"], "Released 02 Mar 2025 - Inactive")
+        self.assertEqual(result["href"], f"/operations/updaters/{result['id']}/")
+
+        self.client.force_login(self._user("up-search-none", "view_client"))
+        keys = [g["key"] for g in self.client.get("/api/stock/search/", {"q": "739"}).json()["groups"]]
+        self.assertNotIn("updaters", keys)
+
+
+class ClientUpgradeScheduleTests(UpgradeTrackingTestCase):
+    """Planned time, assignee and the updater link on an upgrade record."""
+
+    def setUp(self):
+        super().setUp()
+        self.tech = User.objects.create_user(
+            username="rami", password="test-pass", first_name="Rami", last_name="Haddad",
+            email="rami@example.com",
+        )
+        self.client.force_login(self.support)
+
+    def _create(self, **data):
+        data.setdefault("client", self.acme.pk)
+        return self._post("/api/stock/client-upgrades/", data)
+
+    def test_create_with_updater_time_and_assignee(self):
+        response = self._create(
+            upgrade_date="2026-12-03", upgrade_time="14:30", updater=self.u741.pk, assigned_to=self.tech.pk
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        self.assertEqual(
+            (body["updater"], body["updater_number"], body["upgrade_time"]),
+            (self.u741.pk, "741", "14:30:00"),
+        )
+        self.assertEqual((body["assigned_to"], body["assigned_to_name"]), (self.tech.pk, "Rami Haddad"))
+        self.assertFalse(body["assigned_to_me"])
+
+    def test_all_scheduling_fields_are_optional(self):
+        response = self._create()
+
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        self.assertEqual(
+            (body["updater"], body["updater_number"], body["upgrade_time"], body["assigned_to_name"]),
+            (None, "", None, ""),
+        )
+
+    def test_a_time_needs_a_date(self):
+        response = self._create(upgrade_time="09:00")
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("planned date", response.content.decode())
+        record = self._upgrade()
+        patched = self._patch(f"/api/stock/client-upgrades/{record.pk}/", {"upgrade_time": "09:00"})
+        self.assertEqual(patched.status_code, 400)
+
+    def test_clearing_the_date_clears_the_time(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 3), upgrade_time=time(9, 0))
+
+        response = self._patch(f"/api/stock/client-upgrades/{record.pk}/", {"upgrade_date": None})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record.refresh_from_db()
+        self.assertEqual((record.upgrade_date, record.upgrade_time), (None, None))
+
+    def test_becoming_upgraded_clears_the_planned_time_and_keeps_the_assignee(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 3), upgrade_time=time(9, 0), assigned_to=self.tech)
+
+        response = self._patch(
+            f"/api/stock/client-upgrades/{record.pk}/",
+            {"status": "upgraded", "upgrade_date": "2026-12-01", "upgrade_time": "09:00"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record.refresh_from_db()
+        self.assertEqual((record.upgrade_time, record.assigned_to), (None, self.tech))
+
+    def test_upgraded_needs_an_updater(self):
+        response = self._create(status="upgraded", upgrade_date="2026-12-01")
+        self.assertEqual(response.status_code, 400)
+        record = self._upgrade(status="upgraded", upgrade_date=date(2026, 12, 1))
+        cleared = self._patch(f"/api/stock/client-upgrades/{record.pk}/", {"updater": None})
+        self.assertEqual(cleared.status_code, 400)
+
+    def test_inactive_choices_are_refused_when_new_and_kept_when_unchanged(self):
+        old = Updater.objects.create(number="739", isactive=False)
+        gone = User.objects.create_user(username="gone", password="test-pass", is_active=False)
+        self.assertEqual(self._create(updater=old.pk).status_code, 400)
+        self.assertEqual(self._create(assigned_to=gone.pk).status_code, 400)
+        record = self._upgrade(updater=old, assigned_to=gone)
+
+        kept = self._patch(
+            f"/api/stock/client-upgrades/{record.pk}/",
+            {"updater": old.pk, "assigned_to": gone.pk, "notes": "still editable"},
+        )
+        self.assertEqual(kept.status_code, 200, kept.content)
+
+        other = self._upgrade()
+        for payload in ({"updater": old.pk}, {"assigned_to": gone.pk}):
+            with self.subTest(payload=payload):
+                self.assertEqual(
+                    self._patch(f"/api/stock/client-upgrades/{other.pk}/", payload).status_code, 400
+                )
+        cleared = self._patch(
+            f"/api/stock/client-upgrades/{record.pk}/", {"updater": None, "assigned_to": None}
+        )
+        self.assertEqual(cleared.status_code, 200, cleared.content)
+        record.refresh_from_db()
+        self.assertEqual((record.updater, record.assigned_to), (None, None))
+
+    def test_scheduling_edits_are_logged(self):
+        record = self._upgrade(upgrade_date=date(2026, 12, 3))
+        u742 = Updater.objects.create(number="742")
+
+        response = self._patch(
+            f"/api/stock/client-upgrades/{record.pk}/",
+            {"upgrade_time": "14:30", "assigned_to": self.tech.pk, "updater": u742.pk},
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            {
+                (change.field_label, change.old_value, change.new_value)
+                for change in RecordChange.objects.filter(record_type="client_upgrade", record_id=record.pk)
+            },
+            {("Planned time", "", "14:30"), ("Assigned to", "", "rami"), ("Updater", "741", "742")},
+        )
+
+    def test_list_filters_by_updater_and_client_and_marks_mine(self):
+        beta = Client.objects.create(name="Beta")
+        u742 = Updater.objects.create(number="742")
+        mine = self._upgrade(assigned_to=self.support)
+        theirs = self._upgrade(client=beta, updater=u742)
+
+        def ids(**params):
+            return [row["id"] for row in self.client.get("/api/stock/client-upgrades/", params).json()]
+
+        self.assertEqual(ids(updater=u742.pk), [theirs.pk])
+        self.assertEqual(ids(client=self.acme.pk), [mine.pk])
+        self.assertEqual(ids(updater="abc"), [])
+        self.assertEqual(ids(q="742"), [theirs.pk])
+        rows = {row["id"]: row for row in self.client.get("/api/stock/client-upgrades/").json()}
+        self.assertTrue(rows[mine.pk]["assigned_to_me"])
+        self.assertFalse(rows[theirs.pk]["assigned_to_me"])
+
+    def test_assignable_users_need_write_access_and_show_only_names(self):
+        User.objects.create_user(username="gone", password="test-pass", is_active=False)
+        url = "/api/stock/client-upgrades/assignees/"
+
+        rows = self.client.get(url).json()
+        self.assertTrue(all(set(row) == {"id", "name"} for row in rows))
+        names = [row["name"] for row in rows]
+        self.assertIn("Rami Haddad", names)
+        self.assertNotIn("gone", names)
+
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self._user("up-adder", "add_clientupgraderecord"))
+        self.assertEqual(self.client.get(url).status_code, 200)

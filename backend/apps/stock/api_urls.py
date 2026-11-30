@@ -124,10 +124,17 @@ urlpatterns = [
         api_views.RecordSignatureImageAPIView.as_view(),
         name="signature-image",
     ),
+    path("updaters/", api_views.UpdaterListCreateAPIView.as_view(), name="updaters"),
+    path("updaters/<int:pk>/", api_views.UpdaterDetailAPIView.as_view(), name="updater-detail"),
     path(
         "client-upgrades/",
         api_views.ClientUpgradeRecordListCreateAPIView.as_view(),
         name="client-upgrades",
+    ),
+    path(
+        "client-upgrades/assignees/",
+        api_views.ClientUpgradeAssigneeListAPIView.as_view(),
+        name="client-upgrade-assignees",
     ),
     path(
         "client-upgrades/<int:pk>/cancel/",

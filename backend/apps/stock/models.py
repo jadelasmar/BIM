@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -1448,11 +1449,58 @@ class StockMovement(models.Model):
         return f"{self.get_movement_type_display()} - {self.product_unit}"
 
 
+class Updater(models.Model):
+    """The catalogue of software updaters a client can be upgraded to, e.g. 740
+    or 741. Never deleted: a retired one is made inactive."""
+
+    number = models.CharField(max_length=50, unique=True)
+    release_date = models.DateField(blank=True, null=True)
+    notes = models.TextField(blank=True)
+    isactive = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="stock_updaters",
+    )
+    crdate = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-number",)
+
+    def clean(self):
+        """Trims the number and refuses one already in the catalogue, ignoring
+        case (compared in Python, not by the database). An unchanged number is
+        not re-checked, so look-alikes created by the data migration stay
+        editable."""
+        self.number = (self.number or "").strip()
+        if not self.number:
+            raise ValidationError({"number": "Enter the updater number."})
+        if len(self.number) > 50:
+            raise ValidationError({"number": "The updater number is at most 50 characters."})
+        stored = None
+        if self.pk:
+            stored = Updater.objects.filter(pk=self.pk).values_list("number", flat=True).first()
+        if self.number == stored:
+            return
+        wanted = self.number.casefold()
+        for pk, number in Updater.objects.values_list("pk", "number"):
+            if pk != self.pk and number.casefold() == wanted:
+                raise ValidationError({"number": f"Updater {number} already exists."})
+
+    def get_isactive_display(self):
+        return "Yes" if self.isactive else "No"
+
+    def __str__(self):
+        return self.number
+
+
 class ClientUpgradeRecord(models.Model):
     """Where a client stands on a software upgrade: it still needs one (with an
     optional planned date) or it has been upgraded (with the date it was done and
-    the updater number used, e.g. 740 or 741). It does not touch stock units, so
-    it has no items and writes no StockMovement."""
+    the updater used). It does not touch stock units, so it has no items and
+    writes no StockMovement."""
 
     STATUS_NEEDS_UPGRADE = "needs_upgrade"
     STATUS_UPGRADED = "upgraded"
@@ -1484,8 +1532,22 @@ class ClientUpgradeRecord(models.Model):
     # Planned date while the client still needs the upgrade (optional), the date
     # it was done once upgraded (required).
     upgrade_date = models.DateField(blank=True, null=True)
-    # The updater number, e.g. "740" or "741".
-    updater = models.CharField(max_length=50, blank=True)
+    # Planned time of day, only meaningful while the client still needs the upgrade.
+    upgrade_time = models.TimeField(blank=True, null=True)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="assigned_client_upgrades",
+    )
+    updater = models.ForeignKey(
+        Updater,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="upgrade_records",
+    )
     notes = models.TextField(blank=True)
     status = models.CharField(
         max_length=20,
@@ -1531,6 +1593,9 @@ class ClientUpgradeRecord(models.Model):
                     next_number = latest.pk + 1
             self.upgrade_number = f"{prefix}{next_number:04d}"
         super().save(*args, **kwargs)
+
+    def get_upgrade_time_display(self):
+        return self.upgrade_time.strftime("%H:%M") if self.upgrade_time else ""
 
     def __str__(self):
         return self.upgrade_number or "Client upgrade"

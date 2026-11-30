@@ -40,7 +40,11 @@ VIEW_CLIENT_UPGRADE_RECORD = f"{APP_LABEL}.view_clientupgraderecord"
 ADD_CLIENT_UPGRADE_RECORD = f"{APP_LABEL}.add_clientupgraderecord"
 CHANGE_CLIENT_UPGRADE_RECORD = f"{APP_LABEL}.change_clientupgraderecord"
 
-VIEW_STOCK_MOVEMENT = f"{APP_LABEL}.view_stockmovement"
+VIEW_UPDATER = f"{APP_LABEL}.view_updater"
+ADD_UPDATER = f"{APP_LABEL}.add_updater"
+CHANGE_UPDATER = f"{APP_LABEL}.change_updater"
+
+VIEW_STOCK_MOVEMENT =f"{APP_LABEL}.view_stockmovement"
 
 VIEW_PRODUCT_GROUP = f"{APP_LABEL}.view_productgroup"
 ADD_PRODUCT_GROUP = f"{APP_LABEL}.add_productgroup"

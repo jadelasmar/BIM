@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -42,8 +43,11 @@ from .selectors import (
     returnable_units,
     unit_ids_matching_party,
     unit_journey,
+    updaters_with_counts,
 )
 from .serializers import (
+    UpdaterSerializer,
+    user_display_name,
     BrandSerializer,
     CategorySerializer,
     ClientSerializer,
@@ -1395,6 +1399,39 @@ class RecentActivityAPIView(APIView):
         return Response({"results": results, "hasMore": has_more})
 
 
+class UpdaterListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView):
+    serializer_class = UpdaterSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {"POST": (stock_constants.ADD_UPDATER,)}
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_UPDATER)
+        queryset = updaters_with_counts()
+        query = self.request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(Q(number__icontains=query) | Q(notes__icontains=query))
+        return queryset.order_by("-number")
+
+
+class UpdaterDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUpdateAPIView):
+    serializer_class = UpdaterSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {
+        "PUT": (stock_constants.CHANGE_UPDATER,),
+        "PATCH": (stock_constants.CHANGE_UPDATER,),
+    }
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_UPDATER)
+        return updaters_with_counts()
+
+
+def _upgrade_records():
+    return ClientUpgradeRecord.objects.all().select_related(
+        "created_by", "cancelled_by", "updater", "assigned_to"
+    )
+
+
 class ClientUpgradeRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = ClientUpgradeRecordSerializer
     permission_classes = (permissions.IsAuthenticated,)
@@ -1402,18 +1439,23 @@ class ClientUpgradeRecordListCreateAPIView(WritePermissionRequiredMixin, generic
 
     def get_queryset(self):
         _require_perm(self.request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
-        queryset = ClientUpgradeRecord.objects.all().select_related(
-            "created_by", "cancelled_by"
-        )
+        queryset = _upgrade_records()
         query = self.request.query_params.get("q", "").strip()
 
         if query:
             queryset = queryset.filter(
                 Q(upgrade_number__icontains=query)
                 | Q(client_name__icontains=query)
-                | Q(updater__icontains=query)
+                | Q(updater__number__icontains=query)
                 | Q(notes__icontains=query)
             )
+
+        for param in ("updater", "client"):
+            value = self.request.query_params.get(param, "").strip()
+            if value:
+                if not value.isdecimal():
+                    return queryset.none()
+                queryset = queryset.filter(**{f"{param}_id": int(value)})
 
         return queryset
 
@@ -1437,11 +1479,24 @@ class ClientUpgradeRecordDetailAPIView(WritePermissionRequiredMixin, generics.Re
 
     def get_queryset(self):
         _require_perm(self.request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
-        return ClientUpgradeRecord.objects.all().select_related("created_by", "cancelled_by")
+        return _upgrade_records()
 
     def perform_update(self, serializer):
         _require_perm(self.request.user, stock_constants.CHANGE_CLIENT_UPGRADE_RECORD)
         serializer.save()
+
+
+class ClientUpgradeAssigneeListAPIView(APIView):
+    """Active users an upgrade can be assigned to: ids and display names only."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        if not request.user.has_perm(stock_constants.ADD_CLIENT_UPGRADE_RECORD):
+            _require_perm(request.user, stock_constants.CHANGE_CLIENT_UPGRADE_RECORD)
+        users = get_user_model().objects.filter(is_active=True)
+        rows = [{"id": user.pk, "name": user_display_name(user)} for user in users]
+        return Response(sorted(rows, key=lambda row: row["name"].casefold()))
 
 
 class ClientUpgradeRecordCancelAPIView(APIView):
@@ -1472,6 +1527,7 @@ class RecordHistoryAPIView(APIView):
         "repair": stock_constants.VIEW_REPAIR_RECORD,
         "client_return": stock_constants.VIEW_CLIENT_RETURN_RECORD,
         "client_upgrade": stock_constants.VIEW_CLIENT_UPGRADE_RECORD,
+        "updater": stock_constants.VIEW_UPDATER,
         "product_unit": stock_constants.VIEW_PRODUCT_UNIT,
         "product_group": stock_constants.VIEW_PRODUCT_GROUP,
     }

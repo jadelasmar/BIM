@@ -26,6 +26,7 @@ from .models import (
     ReservationRecord,
     StockMovement,
     Supplier,
+    Updater,
 )
 
 
@@ -187,10 +188,18 @@ CLIENT_RETURN_HISTORY_FIELDS = (
     ("notes", "Notes"),
 )
 CLIENT_UPGRADE_HISTORY_FIELDS = (
+    ("upgrade_date", "Date"),
+    ("upgrade_time", "Planned time"),
     ("client_name", "Client"),
     ("status", "Status"),
-    ("upgrade_date", "Date"),
     ("updater", "Updater"),
+    ("assigned_to", "Assigned to"),
+    ("notes", "Notes"),
+)
+UPDATER_HISTORY_FIELDS = (
+    ("release_date", "Release date"),
+    ("number", "Updater number"),
+    ("isactive", "Active"),
     ("notes", "Notes"),
 )
 PRODUCT_UNIT_HISTORY_FIELDS = (
@@ -2240,6 +2249,53 @@ def cancel_delivery_record(delivery, *, cancelled_by=None, cancel_reason=""):
     return delivery
 
 
+@transaction.atomic
+def create_updater(*, number, release_date=None, notes="", created_by=None):
+    updater = Updater(
+        number=number,
+        release_date=release_date,
+        notes=notes or "",
+        created_by=created_by,
+    )
+    updater.clean()
+    updater.save()
+    return updater
+
+
+@transaction.atomic
+def update_updater(
+    updater,
+    *,
+    number=None,
+    release_date=_UNSET,
+    notes=None,
+    isactive=None,
+    changed_by=None,
+):
+    before = _snapshot(updater, UPDATER_HISTORY_FIELDS)
+
+    if number is not None:
+        updater.number = number
+    if release_date is not _UNSET:
+        updater.release_date = release_date
+    if notes is not None:
+        updater.notes = notes
+    if isactive is not None:
+        updater.isactive = isactive
+
+    updater.clean()
+    updater.save(update_fields=("number", "release_date", "notes", "isactive"))
+    log_record_changes(
+        "updater",
+        updater,
+        updater.number[:32],
+        before,
+        _snapshot(updater, UPDATER_HISTORY_FIELDS),
+        changed_by,
+    )
+    return updater
+
+
 def _resolve_upgrade_client(client, client_name_input):
     """An existing client, or one created from a typed name (the picker's inline
     "create" option), the same way a Delivery creates a new client."""
@@ -2250,7 +2306,7 @@ def _resolve_upgrade_client(client, client_name_input):
     return client
 
 
-def _validate_upgrade_state(status, upgrade_date, updater):
+def _validate_upgrade_state(status, upgrade_date, upgrade_time, updater):
     if status not in (
         ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
         ClientUpgradeRecord.STATUS_UPGRADED,
@@ -2259,8 +2315,22 @@ def _validate_upgrade_state(status, upgrade_date, updater):
     if status == ClientUpgradeRecord.STATUS_UPGRADED:
         if upgrade_date is None:
             raise ValidationError("Choose the date the upgrade was done.")
-        if not updater:
-            raise ValidationError("Enter the updater number that was used.")
+        if updater is None:
+            raise ValidationError("Choose the updater that was used.")
+    if upgrade_time is not None and upgrade_date is None:
+        raise ValidationError("Choose a planned date for the planned time.")
+
+
+def _check_updater_choice(updater, current_id=None):
+    """Only active updaters can be newly chosen; a record keeps the one it has."""
+    if updater is not None and updater.pk != current_id and not updater.isactive:
+        raise ValidationError(f"Updater {updater.number} is inactive.")
+
+
+def _check_assignee_choice(user, current_id=None):
+    """Only active users can be newly assigned; an unchanged assignee stays."""
+    if user is not None and user.pk != current_id and not user.is_active:
+        raise ValidationError("Choose an active user to assign.")
 
 
 @transaction.atomic
@@ -2269,21 +2339,29 @@ def create_client_upgrade_record(
     client=None,
     client_name_input="",
     status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
-    updater="",
+    updater=None,
     upgrade_date=None,
+    upgrade_time=None,
+    assigned_to=None,
     notes="",
     created_by=None,
 ):
     client = _resolve_upgrade_client(client, client_name_input)
-    updater = (updater or "").strip()
-    _validate_upgrade_state(status, upgrade_date, updater)
+    _check_updater_choice(updater)
+    _check_assignee_choice(assigned_to)
+    # The time is a plan: an upgrade that is already done has none.
+    if status == ClientUpgradeRecord.STATUS_UPGRADED:
+        upgrade_time = None
+    _validate_upgrade_state(status, upgrade_date, upgrade_time, updater)
 
     return ClientUpgradeRecord.objects.create(
         client=client,
         client_name=client.name,
         status=status,
         upgrade_date=upgrade_date,
+        upgrade_time=upgrade_time,
         updater=updater,
+        assigned_to=assigned_to,
         notes=notes or "",
         created_by=created_by,
     )
@@ -2296,9 +2374,11 @@ def update_client_upgrade_record(
     client=None,
     client_name_input="",
     status=None,
-    updater=None,
+    updater=_UNSET,
     upgrade_date=None,
     clear_upgrade_date=False,
+    upgrade_time=_UNSET,
+    assigned_to=_UNSET,
     notes=None,
     changed_by=None,
 ):
@@ -2313,23 +2393,37 @@ def update_client_upgrade_record(
         upgrade.client_name = client.name
     if status is not None:
         upgrade.status = status
-    if updater is not None:
-        upgrade.updater = updater.strip()
+    if updater is not _UNSET:
+        _check_updater_choice(updater, upgrade.updater_id)
+        upgrade.updater = updater
     if upgrade_date is not None:
         upgrade.upgrade_date = upgrade_date
     elif clear_upgrade_date:
         upgrade.upgrade_date = None
+        if upgrade_time is _UNSET:
+            upgrade.upgrade_time = None
+    if upgrade_time is not _UNSET:
+        upgrade.upgrade_time = upgrade_time
+    if assigned_to is not _UNSET:
+        _check_assignee_choice(assigned_to, upgrade.assigned_to_id)
+        upgrade.assigned_to = assigned_to
     if notes is not None:
         upgrade.notes = notes
+    if upgrade.status == ClientUpgradeRecord.STATUS_UPGRADED:
+        upgrade.upgrade_time = None
 
-    _validate_upgrade_state(upgrade.status, upgrade.upgrade_date, upgrade.updater)
+    _validate_upgrade_state(
+        upgrade.status, upgrade.upgrade_date, upgrade.upgrade_time, upgrade.updater
+    )
     upgrade.save(
         update_fields=(
             "client",
             "client_name",
             "status",
             "upgrade_date",
+            "upgrade_time",
             "updater",
+            "assigned_to",
             "notes",
         )
     )

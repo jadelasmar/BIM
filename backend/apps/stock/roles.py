@@ -4,12 +4,14 @@ from .constants import APP_LABEL
 
 BIMPOS_GROUPS = ("Administrator", "IT Support", "Viewer")
 LEGACY_GROUPS = ("Operations Manager",)
+# Updaters and upgrade history are kept for good: no group may delete them.
+NEVER_GRANTED = ("delete_updater", "delete_clientupgraderecord")
 
 
 def prepare_bimpos_groups():
     stock_permissions = Permission.objects.filter(
         content_type__app_label=APP_LABEL,
-    )
+    ).exclude(codename__in=NEVER_GRANTED)
     stock_view_permissions = stock_permissions.filter(codename__startswith="view_")
     stock_support_permissions = stock_permissions.exclude(codename__startswith="delete_")
 

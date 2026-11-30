@@ -32,6 +32,7 @@ from .models import (
     ReservationRecord,
     StockMovement,
     Supplier,
+    Updater,
     is_low_stock_level,
 )
 
@@ -133,6 +134,46 @@ def overdue_client_upgrade_count():
         status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
         upgrade_date__lt=timezone.localdate(),
     ).count()
+
+
+def upgrade_week_end(today):
+    """Sunday of today's Monday-to-Sunday week."""
+    return today + timedelta(days=6 - today.weekday())
+
+
+def upgrade_due_group(status, upgrade_date, today=None):
+    """Where an upgrade record belongs, by the server's date: "overdue",
+    "today", "week" (after today, up to Sunday), "later" (also undated),
+    "upgraded" or "cancelled". The one rule behind the list, the updater page
+    and the Command Center."""
+    if status != ClientUpgradeRecord.STATUS_NEEDS_UPGRADE:
+        return status
+    today = today or timezone.localdate()
+    if upgrade_date is None or upgrade_date > upgrade_week_end(today):
+        return "later"
+    if upgrade_date < today:
+        return "overdue"
+    return "today" if upgrade_date == today else "week"
+
+
+def updaters_with_counts(today=None):
+    """Updaters with their open (overdue / planned) and upgraded record counts."""
+    today = today or timezone.localdate()
+    open_records = Q(upgrade_records__status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE)
+    not_yet_due = Q(upgrade_records__upgrade_date__gte=today) | Q(
+        upgrade_records__upgrade_date__isnull=True
+    )
+    return Updater.objects.annotate(
+        overdue_count=Count(
+            "upgrade_records",
+            filter=open_records & Q(upgrade_records__upgrade_date__lt=today),
+        ),
+        planned_count=Count("upgrade_records", filter=open_records & not_yet_due),
+        upgraded_count=Count(
+            "upgrade_records",
+            filter=Q(upgrade_records__status=ClientUpgradeRecord.STATUS_UPGRADED),
+        ),
+    ).select_related("created_by")
 
 
 def recent_receiving_count():
@@ -931,6 +972,13 @@ def _unit_search_subtitle(unit):
     return " - ".join(part for part in parts if part)
 
 
+def _updater_search_subtitle(updater):
+    released = (
+        f"Released {updater.release_date:%d %b %Y}" if updater.release_date else "No release date"
+    )
+    return released if updater.isactive else f"{released} - Inactive"
+
+
 def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
     """Search across every record type the given user can view.
 
@@ -1111,11 +1159,31 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         if group:
             groups.append(group)
 
+    if user.has_perm(stock_constants.VIEW_UPDATER):
+        # Inactive updaters are included: old versions still need finding.
+        matches = Updater.objects.filter(
+            Q(number__icontains=query) | Q(notes__icontains=query)
+        ).order_by("-number")
+        group = _search_group(
+            "updaters",
+            "Updaters",
+            matches,
+            lambda updater: {
+                "id": updater.pk,
+                "title": updater.number,
+                "subtitle": _updater_search_subtitle(updater),
+                "href": reverse("operations_updater_detail", kwargs={"pk": updater.pk}),
+            },
+            limit,
+        )
+        if group:
+            groups.append(group)
+
     if user.has_perm(stock_constants.VIEW_CLIENT_UPGRADE_RECORD):
         matches = ClientUpgradeRecord.objects.filter(
             Q(upgrade_number__icontains=query)
             | Q(client_name__icontains=query)
-            | Q(updater__icontains=query)
+            | Q(updater__number__icontains=query)
         ).order_by("-upgrade_date", "-upgrade_number")
         group = _search_group(
             "client_upgrades",

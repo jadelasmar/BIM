@@ -30,6 +30,7 @@ from .models import (
     ReservationRecord,
     StockMovement,
     Supplier,
+    Updater,
 )
 
 
@@ -972,6 +973,21 @@ class ReceivingRecordAdmin(admin.ModelAdmin):
     )
 
 
+@admin.register(Updater)
+class UpdaterAdmin(admin.ModelAdmin):
+    """Updaters are never deleted; retire one by clearing Is active."""
+
+    list_display = ("number", "release_date", "isactive", "created_by", "crdate")
+    search_fields = ("number", "notes")
+    list_filter = ("isactive", "release_date")
+    readonly_fields = ("crdate",)
+    autocomplete_fields = ("created_by",)
+    ordering = ("-number",)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(ClientUpgradeRecord)
 class ClientUpgradeRecordAdmin(admin.ModelAdmin):
     list_display = (
@@ -980,18 +996,24 @@ class ClientUpgradeRecordAdmin(admin.ModelAdmin):
         "status",
         "updater",
         "upgrade_date",
+        "upgrade_time",
+        "assigned_to",
         "created_by",
     )
+    list_select_related = ("updater", "assigned_to", "created_by")
     search_fields = (
         "upgrade_number",
         "client_name",
-        "updater",
+        "updater__number",
         "notes",
     )
     list_filter = ("status", "upgrade_date")
     readonly_fields = ("upgrade_number", "crdate")
-    autocomplete_fields = ("created_by", "cancelled_by")
+    autocomplete_fields = ("updater", "assigned_to", "created_by", "cancelled_by")
     ordering = ("-upgrade_date", "-upgrade_number")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(RecordChange)
