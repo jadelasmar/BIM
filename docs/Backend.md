@@ -57,6 +57,7 @@ Owns Inventory:
 - issue records and issue items
 - repair records and repair items
 - updaters and client upgrade records
+- client requests
 - stock movements
 - stock selectors
 - stock API views and serializers
@@ -76,7 +77,8 @@ The package path is `apps.stock`, but the Django app label remains `bim_stock` f
 - New users are assigned to the Viewer group by account signals.
 - Admin / IT lead users should remain superuser or staff-level accounts when they need Django Admin, user, group, permission, or system settings access.
 - IT Support is the daily stock operations role. It receives Inventory view/add/change permissions except delete permissions, so it can create and correct stock records, products, units, suppliers, and clients without managing Django users/groups/settings.
-- No group, Administrator included, is given `delete_updater` or `delete_clientupgraderecord` (`roles.NEVER_GRANTED`); there are no DELETE routes and the admin refuses to delete either.
+- No group, Administrator included, is given `delete_updater`, `delete_clientupgraderecord`, `delete_clientrequest` or `delete_clientrequestline` (`roles.NEVER_GRANTED`); there are no DELETE routes and the admin refuses to delete them. The client request admin is read-only.
+- `step_back_clientrequest` is granted to Administrator only (`roles.ADMIN_ONLY`).
 - Viewer is read-only. It receives Inventory view permissions only and cannot create, edit, cancel, return, resolve, or insert records through the APIs.
 - Initial app data exposes stock action permission flags so the frontend can hide write actions for Viewer while backend API checks remain authoritative.
 
@@ -182,6 +184,40 @@ Version and date tracking only (no tasks, comments or priorities). No stock unit
 | `clients/<id>/upgrades/` `{current_version, upgrades}` | GET | view client and view upgrade |
 
 Rollout answers `{created, skipped}` with 201 when anything was created, else 200. The upgrade payload's `updater` is an updater id (with `updater_number`), plus `upgrade_time`, `assigned_to`, `assigned_to_name`, `assigned_to_me`. Global search has an Updaters group (number, notes; inactive ones included and marked).
+
+## Client requests
+
+Tracks a client request from email to delivery (`ClientRequest`, `ClientRequestLine`). No prices, costs, approvals or payments; only the PO number. The request never changes a unit: stock moves through the existing reservation, receiving and delivery services, which write the same `StockMovement` rows as doing it by hand.
+
+Services (all atomic, locking the request):
+
+- `create_client_request`, `update_client_request` (header, lines and the fields of stages already reached).
+- `advance_client_request(to_stage=...)`: one stage forward, only that stage's fields. The named stage must be the next one, so a repeated submit is refused.
+- `step_back_client_request(reason)`: Ordered, PO approved or Waiting for PO, clearing that stage's fields. Received, Delivered and Cancelled cannot be stepped back.
+- `cancel_client_request(cancel_reason)`: not for delivered requests. Releases every active reservation linked to the request and still for its client (`client_request_active_reservations`) through `release_reservation_record`; if one release is refused nothing changes.
+- `reserve_client_request_stock(selections)`: one ordinary reservation for the client, its items linked to the request lines; cannot exceed what a line still needs.
+- Receive Stock: an item input may carry `request_line`. `create_receiving_record` checks them first (request PO approved or ordered, same product, units created, not more than outstanding), reserves each request's units with its own `create_reservation_record` call (movements `received`, `reserved`) and returns `request_reservations`. Those lines are outside the receipt's own destination.
+- `sync_client_request` sets Received / Delivered or returns the request to its manual stage. The stock services call it after: reservation release, reservation party change, delivery create, delivery cancel, delivery date change, receiving create and receiving cancel.
+
+Line progress (`client_request_line_progress`): *held* = linked reservation item on an active reservation for the request's client; *delivered* = sent to that client by a completed delivery made from that reservation (a later client return does not undo it). A delivery of loose available stock, or to another client, does not count. Editing reservations or deliveries directly in Django admin does not resync a request.
+
+Edits: cancelled requests are read-only; delivered ones keep client and lines; the client cannot change while units are reserved or delivered; a line cannot go below, or be removed while it has, reserved or delivered units.
+
+| Endpoint (under `/api/stock/`) | Methods | Permission |
+|---|---|---|
+| `client-requests/` (`q`, `client`, `open=1`, `receivable=1`), `client-requests/<id>/` | GET | view client request |
+| `client-requests/` | POST | add client request |
+| `client-requests/<id>/` | PATCH | change client request |
+| `client-requests/<id>/advance/` | POST | change client request |
+| `client-requests/<id>/step-back/` | POST | change + step back |
+| `client-requests/<id>/cancel/` | POST | change; plus change reservation and change product unit when it releases any |
+| `client-requests/<id>/reserve/` | POST | change client request, add reservation, change product unit |
+| `client-requests/handlers/` (id and name only) | GET | add or change client request |
+| `receiving-records/` with `request_line` | POST | the receiving pair, plus change client request, add reservation, change product unit |
+
+The payload carries each line's `available_units`, counts and `progress` label, `attention` names, and linked `reservations`, `receivings` and `deliveries` (each null without that record's view permission). Search (list `q` and the global search group) matches number, client, reference, supplier and PO number.
+
+Command Center (`client_requests_dashboard`): a card with counts per open stage, and Needs Attention rows (shown on Operations too) for `selectors.CLIENT_REQUEST_ATTENTION`: waiting for a PO more than `CLIENT_REQUEST_PO_WAIT_DAYS` (3) days, ordered and past the expected date, received more than `CLIENT_REQUEST_UNDELIVERED_DAYS` (7) days ago and not delivered. The same rule marks the list rows each link filters to.
 
 ## Generic (no-serial) units
 

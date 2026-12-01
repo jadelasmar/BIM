@@ -64,6 +64,9 @@ Important rendered routes:
 - `/operations/updaters/new/` Add Updater
 - `/operations/updaters/<id>/` Updater detail
 - `/operations/updaters/<id>/rollout/` Plan Rollout
+- `/operations/client-requests/` Client Requests list
+- `/operations/client-requests/new/` New Client Request
+- `/operations/client-requests/<id>/` Client Request detail
 - `/suppliers/` Supplier list
 - `/suppliers/new/` Create Supplier
 - `/suppliers/<id>/` Supplier detail/edit
@@ -283,9 +286,19 @@ All in `AppRouter.jsx`; the grouping comes from the server's `due_group`, never 
 - Client page: **Current version** and the upgrade history (`ClientUpgradeSection`, needs the upgrade view permission).
 - Operations page, Clients group: Add Client Upgrade and Add Updater.
 
+## Client requests
+
+All in `AppRouter.jsx`, above `ReceivingRecordsPage`. Stage, progress and attention come from the server.
+
+- List: `ClientRequestTable` grouped by stage with counts. Chips Open (default, five stages shown even when empty), each stage, All; Mine; Handled by and Client pick lists. `q`, `stage`, `handled_by`, `client`, `mine` and `attention` live in the URL, so the Command Center links land on their rows.
+- New request: Request Date, Client, Reference, Handled By, Notes (summary in the same order). Product lines show `AvailableCount`.
+- Detail: `ClientRequestStageTrack` (what each stage recorded, "Skipped" for stages stock jumped over), next-step panel with only that stage's fields, products with availability, progress and **Reserve from stock** (the shared unit picker, capped at what the line needs), request details, linked reservations (with Create Delivery on active ones), receivings and deliveries, and `ClientRequestTimeline` (record history, oldest first, one entry per action). Edit Details sends only what changed. Step Back shows only to Administrators. On narrow screens the next step comes first.
+- Receive Stock: **From Request** (`ReceiveFromRequests`, shown when requests are waiting for stock and the user may receive them) adds one line per outstanding request product, prefills the supplier when they agree and the PO number(s) without replacing typed values, and sends `request_line`. `?request=<id>` preselects one. A receipt made only of request lines hides Destination.
+- Client page: **Open Requests** (`ClientRequestSection`). Operations page: New Client Request card with the open count.
+
 ## Clickable rows and references
 
-Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, the Updaters list and rollout results, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
+Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, client request lists and the records linked on a request, the Updaters list and rollout results, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
 
 References that link: product name and serial in every record item table (serial opens the product page filtered to that unit, generic serials excluded), supplier/client names in lists and details, Original Delivery on Client Return, movement history serial and record references (`MovementReference`), Stock Units and unit register product/supplier, global search results (real anchors), Unit Journey steps and Stock Units "Where" (backend href). Not linked, no page exists: users, employees, Edit History values.
 

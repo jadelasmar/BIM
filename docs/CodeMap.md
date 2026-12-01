@@ -68,6 +68,7 @@ Important routes:
 - `/operations/repairs/<id>/`
 - `/operations/upgrades/`, `new/`, `<id>/`
 - `/operations/updaters/`, `new/`, `<id>/`, `<id>/rollout/`
+- `/operations/client-requests/`, `new/`, `<id>/`
 - `/suppliers/`
 - `/suppliers/new/`
 - `/suppliers/<id>/`
@@ -146,6 +147,7 @@ Important API routes:
 - `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`)
 - `/api/stock/updaters/` (`<id>/`, `<id>/rollout/`)
 - `/api/stock/clients/<id>/upgrades/`
+- `/api/stock/client-requests/` (`<id>/`, `<id>/advance/`, `<id>/step-back/`, `<id>/cancel/`, `<id>/reserve/`, `handlers/`)
 
 ## Templates And Static
 
@@ -212,6 +214,7 @@ Current main operational UI implementation:
 - Client Return Record detail
 - Create Client Return
 - Client Upgrades list/detail/create, Updaters list/detail/create, Plan Rollout, client version section (`UpgradeTable`)
+- Client Requests list/detail/create (`ClientRequestTable`, `ClientRequestStageTrack`, `ClientRequestTimeline`), Receive Stock's From Request, client page open requests
 - Supplier list/detail/create/edit
 - Client list/detail/create/edit
 - placeholder pages
@@ -622,6 +625,23 @@ React Add Unit page
   -> ProductUnitSerializer
   -> creates ProductUnit rows directly
   -> writes StockMovement manual_add rows
+```
+
+### Client Request
+
+```text
+React Client Request detail
+  -> POST /api/stock/client-requests/<id>/advance/ -> services.advance_client_request()
+  -> POST /api/stock/client-requests/<id>/reserve/ -> services.reserve_client_request_stock()
+  -> services.create_reservation_record(), items linked with request_line
+
+React Receive Stock (From Request)
+  -> POST /api/stock/receiving-records/ with item_inputs[].request_line
+  -> services.create_receiving_record() -> one create_reservation_record() per request
+
+Reservation release / delivery create or cancel / receiving cancel
+  -> services.sync_client_request() sets Received, Delivered or the manual stage
+  -> RecordChange rows (the request's timeline)
 ```
 
 ### Client Upgrade Rollout

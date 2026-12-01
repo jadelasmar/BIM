@@ -22,6 +22,8 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-12-01 An assignment with no expected return date is not pending work. Pending Actions and the open and overdue assignment counts include only assignments with an expected return date; permanent ones still show as Assigned in Stock Units and on the product page.
 - 2026-12-01 A client has at most one open or upgraded record per updater, from the single form, an edit of the client or updater, or the rollout; a cancelled record does not block.
 - 2026-12-01 User pickers hide inactive users and accounts still waiting for password setup (pending- usernames); a record keeps an assignee it already has.
+- 2026-12-01 Client requests store PO numbers only, never prices or approvals; units still change only through existing services.
+- 2026-12-01 A client request's Received and Delivered follow its reservation, receiving and delivery records (and fall back when those are released or cancelled); only a delivery made from the request's reservation to its client counts; Step Back covers the hand-moved stages only.
 
 ## Items
 
@@ -61,5 +63,7 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - Operations | The single Add Client Upgrade form allows a second record for the same client and updater (only the rollout skips them) | small fix | done
 - Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | done
 - Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | done
+- Operations | Client Requests: track a client request from email to PO, order, receiving and delivery | feature | done
+- Development | `seed_demo_data` stops while seeding: "The client must match the unit's latest delivery" (`--clear` works; found 2026-12-01) | bug | open
 - UI | Inventory > Products: the search bar is squashed to about 98px between 1280px and 1440px wide, and the product count spills out of the toolbar (found 2026-12-01) | small fix | open
 - Inventory | Product page Movements tab and history stop at the newest 50 movements, so the count reads 50 for busy products (found 2026-12-01) | small fix | open

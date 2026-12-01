@@ -187,6 +187,12 @@ Current ProductUnit status badges:
 
 Do not expose `returned` or `damaged` as active stock-unit badge statuses.
 
+Client request stage badges (`statusStyles.js`): `requested`, `waiting_po`, `po_approved`, `ordered`, plus the existing `received`, `delivered` and `cancelled`. Late requests add an `overdue` badge ("PO overdue", "Order overdue", "Delivery overdue").
+
+## Stage Track
+
+A record that moves through fixed stages shows them as one horizontal bar of segments (`ClientRequestStageTrack`), stacked vertically on narrow screens: green with a check for done, orange for current (`aria-current="step"`), muted for not reached, each with what that stage recorded under it. It is the only progress display on the page; do not repeat its facts in a detail card.
+
 ## Stock Counts, Filter Chips And Copy Buttons
 
 - A product's stock beside its name in a pick list uses `AvailableCount`: green "N available" (plus "· M in stock" when different), muted `text-zinc-400` at zero, never hidden. Where it would squeeze the name (narrow dropdowns, phone width) it goes on the line below.
@@ -229,7 +235,7 @@ Never hardcode theme colours on a surface or on text that sits on it: no `bg-bla
 ## Clickable Rows And References
 
 - A list row that opens a detail page uses `ClickableRow` (in `AppRouter.jsx`), never a hand-written `<tr onClick>`. The record number inside is a real link (`RecordNumberLink`) so middle-click and open-in-new-tab work; the row also opens on click, Enter (when the row itself is focused) and middle-click, shows `cursor-pointer` and a focus outline, and ignores clicks on a link, button or field inside the row and clicks that end a text selection.
-- Applies to every record list (receiving, deliveries, reservations, assignments, repairs, removals, client upgrades, client returns), the Updaters list, the upgrade tables on updater and client pages, rollout results, the Supplier and Client lists, Stock Units (including the narrow-screen unit cards, which use `ClickableRow as="li"`) and Recent Activity. A new list must use it.
+- Applies to every record list (receiving, deliveries, reservations, assignments, repairs, removals, client upgrades, client returns, client requests), the records linked on a client request, the Updaters list, the upgrade tables on updater and client pages, rollout results, the Supplier and Client lists, Stock Units (including the narrow-screen unit cards, which use `ClickableRow as="li"`) and Recent Activity. A new list must use it.
 - Anything that names a product, serial, supplier, client or record links to its page when one exists (`EntityLink` / `RecordNumberLink` / `PartyLink`), with the existing orange link and hover tokens. With no id it stays plain text.
 - No page exists for users, employees (internal parties) or Edit History values, so those are plain text.
 - Use text and icons, not color alone, for status.

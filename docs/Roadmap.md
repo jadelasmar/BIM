@@ -43,6 +43,7 @@ This roadmap documents product direction, not implementation history.
 - Inventory Stock Units view (every serial with where it is now, editable) and CSV export of products or units
 - Operations page grouped by purpose with live counts and its open work
 - Stock for office employees: assign on receipt or from an employee reservation; undated assignments read "Assigned"
+- Client Requests (`ClientRequest`, `REQ-YYYY-####`, `/operations/client-requests/`): one request tracked from the client's email through PO, order, receiving and delivery. It reserves stock and receives through the existing workflows, stores only the PO number (no prices, approvals or payments) and has no email integration
 
 ## Current Product Focus
 

@@ -477,6 +477,39 @@ Rules:
 - A client's current version is the updater of its latest Upgraded record.
 - Migrations `0047`-`0049` replaced the free-text `updater` column. `0048` created one `Updater` per distinct trimmed value (matched exactly, in Python), linked the records, left blank ones unlinked, and printed the mapping and any look-alike values (for example "741" and "v741"), which it never merges. To merge by hand, move each record to the right updater and deactivate the other. Reversing copies the number back into the text column.
 
+### ClientRequest
+
+One client request, from the email to delivery. Migration `0051`. It holds no prices, costs, approvals or payments, and never changes a stock unit.
+
+Fields:
+
+- `request_number`
+- `client` (required, protected)
+- `request_date`, `reference` (free text, e.g. the email subject), `handled_by` (optional user), `notes`
+- `status`
+- `po_sent_date`, `po_approved_date`, `po_number` (accounting's purchase order, stored as a reference)
+- `order_date`, `supplier` (protected), `expected_date`
+- `received_date`, `filled_from_stock`, `delivered_date` (set by `services.sync_client_request()`, never by hand)
+- `cancel_reason`, `cancelled_at`, `cancelled_by`
+- `created_by`, `crdate`
+
+Rules:
+
+- Numbers are generated as `REQ-YYYY-0001`, by the year of the request date.
+- Status is `requested`, `waiting_po`, `po_approved`, `ordered`, `received`, `delivered` or `cancelled`. The first four are moved by hand one at a time; each stage's fields are required and dates cannot go backwards.
+- `received`: every line is reserved for the client or delivered. `delivered`: every line is delivered. Otherwise the request is at the furthest stage whose date is filled.
+- Never deleted. History is in `RecordChange` with record type `client_request`.
+- Custom permission `step_back_clientrequest` (Administrator only).
+
+### ClientRequestLine
+
+Fields: `request`, `product` (protected), `quantity`, `isactive`, `crdate`.
+
+Rules:
+
+- One active line per product per request. Removing a line deactivates it.
+- `ReservationItem.request_line` and `ReceivingItem.request_line` (nullable, protected) are the only links between a request and stock records. Reservations, receivings, deliveries and per-line progress are derived from them.
+
 ### StockMovement
 
 Durable operational movement ledger for physical product units.

@@ -45,6 +45,8 @@ A unit received or added without a typed serial is a *generic* unit: the backend
 
 `StockMovement` is an append-only audit log. Every status transition on a `ProductUnit`, anywhere in the app, must create a corresponding `StockMovement` row via `services.create_stock_movement()`. This is not optional bookkeeping — it's how the product detail page's movement history and the audit trail work. If you add a new way to change a unit's status, add the matching movement entry.
 
+`ClientRequest` (`REQ`, `/operations/client-requests/...`) tracks a client request from email to delivery. It is not a stock workflow and never touches a `ProductUnit`: `ReservationItem.request_line` and `ReceivingItem.request_line` link it to stock records, and `services.sync_client_request()` derives its Received / Delivered status. A service that releases, cancels, delivers or receives those records must call it (see `docs/Backend.md`). It stores a PO number only, never prices or approvals.
+
 ## Critical conventions — do not deviate
 
 1. **Never mutate `ProductUnit.status` outside `services.py`.** Every workflow transition (reserve, issue, repair, return, cancel, resolve) is a function in `services.py` wrapped in `@transaction.atomic`, using `select_for_update()` to lock the units involved, validating current state before transitioning, and writing a `StockMovement`. `api_views.py` and `serializers.py` should only ever call into these functions, never set `.status` and `.save()` directly. The one exception is direct manual add/edit of a `ProductUnit` via `ProductUnitListCreateAPIView`/`ProductUnitDetailAPIView`, which still logs `TYPE_MANUAL_ADD`/`TYPE_MANUAL_UPDATE` movements itself.
