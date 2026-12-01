@@ -253,7 +253,7 @@ Edits: cancelled requests are read-only; delivered ones keep client and lines; t
 
 The payload carries each line's `available_units`, counts and `progress` label, `attention` names, and linked `reservations`, `receivings` and `deliveries` (each null without that record's view permission). Search (list `q` and the global search group) matches number, client, reference, supplier and PO number.
 
-Command Center (`client_requests_dashboard`): a card with counts per open stage, and Needs Attention rows (shown on Operations too) for `selectors.CLIENT_REQUEST_ATTENTION`: waiting for a PO more than `CLIENT_REQUEST_PO_WAIT_DAYS` (3) days, ordered and past the expected date, received more than `CLIENT_REQUEST_UNDELIVERED_DAYS` (7) days ago and not delivered. The same rule marks the list rows each link filters to.
+Command Center (`client_requests_dashboard`): a card with counts per open stage, and Needs Attention rows (shown on Operations too) for `selectors.CLIENT_REQUEST_ATTENTION`: waiting for a PO more than `CLIENT_REQUEST_PO_WAIT_DAYS` (3) days, ordered and past the expected date (which is optional; a request with none is never overdue), received more than `CLIENT_REQUEST_UNDELIVERED_DAYS` (7) days ago and not delivered. The same rule marks the list rows each link filters to.
 
 ## Generic (no-serial) units
 

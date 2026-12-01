@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.core.dashboard import build_dashboard
 
 from ..management.commands.seed_demo_data import SEED_CATEGORY_NAMES
+from ..selectors import client_request_attention, client_request_attention_count
 from ..services import (
     cancel_client_request,
     cancel_delivery_record,
@@ -150,13 +151,23 @@ class ClientRequestStageTests(ClientRequestTestCase):
         for fields, message in (
             ({**full, "order_date": None}, "Order date is required."),
             ({**full, "supplier": None}, "Supplier is required."),
-            ({**full, "expected_date": None}, "Expected date is required."),
             ({**full, "order_date": yesterday}, "Order date cannot be before the PO approved date."),
             ({**full, "expected_date": yesterday}, "Expected date cannot be before the order date."),
         ):
             with self.assertRaisesMessage(ValidationError, message):
                 self._advance(request, "ordered", **fields)
         self.assertEqual(self._status(request), "po_approved")
+
+    def test_expected_date_is_optional_and_never_overdue_when_empty(self):
+        request = self._request()
+        request = self._advance(request, "waiting_po", po_sent_date=self.today)
+        request = self._advance(request, "po_approved", po_approved_date=self.today, po_number="PO-1")
+        request = self._advance(request, "ordered", order_date=self.today, supplier=self.supplier)
+
+        self.assertEqual((request.status, request.expected_date), ("ordered", None))
+        ClientRequest.objects.filter(pk=request.pk).update(order_date=self.today - timedelta(days=30))
+        self.assertEqual(client_request_attention(ClientRequest.objects.get(pk=request.pk)), [])
+        self.assertEqual(client_request_attention_count("overdue_order"), 0)
 
     def test_step_back_clears_the_stage_it_leaves(self):
         request = self._order(self._request())

@@ -2801,7 +2801,8 @@ CLIENT_REQUEST_NEXT_STAGE = {
     ClientRequest.STATUS_PO_APPROVED: ClientRequest.STATUS_ORDERED,
 }
 
-# The fields each manual stage asks for, all required once the stage is reached.
+# The fields each manual stage asks for, all required once the stage is reached
+# except CLIENT_REQUEST_OPTIONAL_FIELDS.
 CLIENT_REQUEST_STAGE_FIELDS = {
     ClientRequest.STATUS_WAITING_PO: (("po_sent_date", "PO sent date"),),
     ClientRequest.STATUS_PO_APPROVED: (
@@ -2814,6 +2815,10 @@ CLIENT_REQUEST_STAGE_FIELDS = {
         ("expected_date", "Expected date"),
     ),
 }
+
+# Stage fields that may stay empty. With no expected date an ordered request is
+# never overdue.
+CLIENT_REQUEST_OPTIONAL_FIELDS = {"expected_date"}
 
 # Stage dates in the order they must happen: (field, label, name when "before the ...").
 CLIENT_REQUEST_DATE_ORDER = (
@@ -3021,16 +3026,18 @@ def _validate_request_stages(client_request, stage):
     """Every stage up to `stage` has its fields, and the dates are in order."""
     manual = ClientRequest.MANUAL_STATUSES
     reached = manual[1 : manual.index(stage) + 1]
-    required = [pair for name in reached for pair in CLIENT_REQUEST_STAGE_FIELDS[name]]
-    for field, label in required:
-        if not getattr(client_request, field):
+    recorded = [pair for name in reached for pair in CLIENT_REQUEST_STAGE_FIELDS[name]]
+    for field, label in recorded:
+        if field not in CLIENT_REQUEST_OPTIONAL_FIELDS and not getattr(client_request, field):
             raise ValidationError(f"{label} is required.")
-    required_fields = {"request_date", *(field for field, _label in required)}
+    required_fields = {"request_date", *(field for field, _label in recorded)}
     previous = None
     for field, label, name in CLIENT_REQUEST_DATE_ORDER:
         if field not in required_fields:
             continue
         value = getattr(client_request, field)
+        if value is None:  # an optional date left empty
+            continue
         if previous and value < previous[0]:
             raise ValidationError(f"{label} cannot be before the {previous[1]}.")
         previous = (value, name)

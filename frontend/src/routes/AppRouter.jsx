@@ -1859,7 +1859,7 @@ function ClientRequestNextStep({ data, record, busy, onAdvance }) {
               onCreate={pendingNamedPartyCreator(partyLookups.suppliers, partyLookups.setSuppliers)}
               placeholder="Search or create supplier..."
             />
-            <Field label="Expected Date" required>
+            <Field label="Expected Date">
               <DateInput value={form.expectedDate} onChange={(value) => updateField("expectedDate", value)} />
             </Field>
           </>
@@ -2166,7 +2166,10 @@ function ClientRequestEditPanel({ data, record, busy, onSave, onCancel }) {
         if (!form.supplier) throw new Error("Supplier is required.");
         Object.assign(payload, supplierPayload(form.supplier, suppliers, "supplier", "supplier_name_input"));
       }
-      send("expectedDate", "expected_date", "Expected Date");
+      if (changed("expectedDate")) {
+        if (!form.expectedDate) throw new Error("A saved Expected Date cannot be cleared here. Step back to remove it.");
+        payload.expected_date = form.expectedDate;
+      }
       send("notes", "notes");
       const signature = (rows) => JSON.stringify(rows.map((line) => [line.product, Number(line.quantity)]));
       if (!isDelivered && signature(lines) !== signature(originalLines)) {
@@ -2243,7 +2246,7 @@ function ClientRequestEditPanel({ data, record, busy, onSave, onCancel }) {
               onCreate={pendingNamedPartyCreator(partyLookups.suppliers, partyLookups.setSuppliers)}
               placeholder="Search or create supplier..."
             />
-            <Field label="Expected Date" required>
+            <Field label="Expected Date">
               <DateInput value={form.expectedDate} onChange={(value) => updateField("expectedDate", value)} />
             </Field>
           </>
