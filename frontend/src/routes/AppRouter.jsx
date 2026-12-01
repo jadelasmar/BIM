@@ -3847,7 +3847,7 @@ function RepairRecordsPage({ data }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onScan={setQuery}
-            placeholder="Search repair number, reason, supplier, product, or serial..."
+            placeholder="Search repair number, reason, supplier, client, employee, product, or serial..."
           />
           <span className="text-xs text-zinc-500">{records.length} records</span>
         </div>
@@ -7923,7 +7923,7 @@ function DeliveryRecordsPage({ data }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onScan={setQuery}
-            placeholder="Search delivery number, client, invoice, product, or serial..."
+            placeholder="Search delivery number, client, receiver, invoice, product, or serial..."
           />
           <span className="text-xs text-zinc-500">{records.length} records</span>
         </div>

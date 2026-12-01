@@ -1179,6 +1179,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             Q(receiving_number__icontains=query)
             | Q(po_number__icontains=query)
             | Q(supplier_invoice_number__icontains=query)
+            | Q(supplier__name__icontains=query)
         ).order_by("-received_date", "-receiving_number")
         group = _search_group(
             "receiving_records",
@@ -1197,7 +1198,11 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
 
     if user.has_perm(stock_constants.VIEW_DELIVERY_RECORD):
         matches = DeliveryRecord.objects.select_related("client").filter(
-            Q(delivery_number__icontains=query) | Q(invoice_number__icontains=query)
+            Q(delivery_number__icontains=query)
+            | Q(invoice_number__icontains=query)
+            | Q(client__name__icontains=query)
+            | Q(customer_name__icontains=query)
+            | Q(receiver_name__icontains=query)
         ).order_by("-delivery_date", "-delivery_number")
         group = _search_group(
             "delivery_records",
@@ -1218,6 +1223,9 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         matches = ReservationRecord.objects.filter(
             Q(reservation_number__icontains=query)
             | Q(reserved_for__icontains=query)
+            | Q(reserved_for_client__name__icontains=query)
+            | Q(reserved_for_supplier__name__icontains=query)
+            | Q(reserved_for_internal__name__icontains=query)
             | Q(reason__icontains=query)
         ).order_by("-reserved_at", "-reservation_number")
         group = _search_group(
@@ -1280,6 +1288,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         matches = IssueRecord.objects.filter(
             Q(issue_number__icontains=query)
             | Q(issued_to__icontains=query)
+            | Q(assigned_to__name__icontains=query)
             | Q(reason__icontains=query)
         ).order_by("-issue_date", "-issue_number")
         group = _search_group(
@@ -1302,6 +1311,8 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             Q(repair_number__icontains=query)
             | Q(repair_reason__icontains=query)
             | Q(vendor__name__icontains=query)
+            | Q(source_client__name__icontains=query)
+            | Q(source_internal__name__icontains=query)
         ).order_by("-repair_date", "-repair_number")
         group = _search_group(
             "repairs",

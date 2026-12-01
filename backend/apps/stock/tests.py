@@ -9793,3 +9793,78 @@ class UpdaterPageTests(UpgradeTrackingTestCase):
         for page in ("UpdaterRecordsPage", "CreateUpdaterPage", "UpdaterDetailPage", "UpdaterRolloutPage"):
             with self.subTest(page=page):
                 self.assertIn(f"<{page} data={{data}} />", routes)
+
+
+class PartyNameSearchTests(StaffStockTestMixin, TestCase):
+    """Record list search and global search match the names of the people and
+    companies on a record, including a party renamed after the record was made."""
+
+    def setUp(self):
+        super().setUp()
+        self.supplier = Supplier.objects.create(name="Northwind Supply")
+        receiving = create_receiving_record(
+            supplier=self.supplier,
+            items=[{"product": self.product, "quantity": 4, "serial_numbers": ["PNS-1", "PNS-2", "PNS-3", "PNS-4"]}],
+        )
+        units = [ProductUnit.objects.get(serial_number=f"PNS-{number}") for number in range(1, 5)]
+        self.delivery = create_delivery_record(
+            unit_ids=[units[0].pk], client_name_input="Cedar Cafe", receiver_name="Walid Receiver"
+        )
+        self.reservation = create_reservation_record(
+            unit_ids=[units[1].pk],
+            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            client_name_input="Harbor Hotel",
+        )
+        self.issue = create_issue_record(unit_ids=[units[2].pk], assigned_to=self.employee)
+        self.repair = create_repair_record(
+            unit_ids=[units[3].pk],
+            repair_reason="Broken",
+            vendor_name_input="Fix Co",
+            source=RepairRecord.SOURCE_INTERNAL_PARTY,
+            source_internal_name_input="Maya",
+        )
+        self.client_repair = create_repair_record(
+            client_items=[{"product": self.product, "serial_number": "PNS-OWNED"}],
+            source=RepairRecord.SOURCE_CLIENT_ITEM,
+            source_client_name_input="Olive Bakery",
+            repair_reason="Screen",
+            vendor_name_input="Fix Co",
+        )
+        self.receiving = receiving
+        self.client.force_login(
+            User.objects.create_superuser(username="pns-admin", email="pns@example.com", password="test-pass")
+        )
+
+    def _cases(self):
+        """(query, list url, global search group, record) for every party name."""
+        return (
+            ("northwind", "receiving-records", "receiving_records", self.receiving),
+            ("cedar", "deliveries", "delivery_records", self.delivery),
+            ("walid", "deliveries", "delivery_records", self.delivery),
+            ("harbor", "reservations", "reservations", self.reservation),
+            ("rami", "issues", "temporary_assignments", self.issue),
+            ("fix co", "repairs", "repairs", self.repair),
+            ("maya", "repairs", "repairs", self.repair),
+            ("olive", "repairs", "repairs", self.client_repair),
+        )
+
+    def _assert_found(self, query, url, group_key, record):
+        listed = self.client.get(f"/api/stock/{url}/", {"q": query}).json()
+        self.assertIn(record.pk, [row["id"] for row in listed], f"{url} list search: {query}")
+        self.assertEqual(len(listed), len({row["id"] for row in listed}), "no duplicate rows")
+        groups = {g["key"]: g for g in self.client.get("/api/stock/search/", {"q": query}).json()["groups"]}
+        self.assertIn(group_key, groups, f"global search: {query}")
+        self.assertIn(record.pk, [row["id"] for row in groups[group_key]["results"]], f"global search: {query}")
+
+    def test_list_and_global_search_match_party_names(self):
+        for case in self._cases():
+            with self.subTest(query=case[0]):
+                self._assert_found(*case)
+
+    def test_a_renamed_party_is_found_by_its_new_name(self):
+        Client.objects.filter(name="Harbor Hotel").update(name="Lagoon Resort")
+        self.employee.name = "Ramona"
+        self.employee.save(update_fields=("name",))
+
+        self._assert_found("lagoon", "reservations", "reservations", self.reservation)
+        self._assert_found("ramona", "issues", "temporary_assignments", self.issue)
