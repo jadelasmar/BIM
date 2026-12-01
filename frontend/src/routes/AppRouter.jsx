@@ -2061,7 +2061,7 @@ function ClientRequestTimeline({ data, id, refreshKey }) {
   for (const change of [...(value || [])].reverse()) {
     const at = new Date(change.changed_at).getTime();
     const last = events[events.length - 1];
-    if (last && last.by === change.changed_by_name && at - last.at < 1000) {
+    if (last && last.by === change.changed_by_name && at - last.at < 500) {
       last.changes.push(change);
     } else {
       events.push({ key: change.id, at, by: change.changed_by_name, changes: [change] });
@@ -2084,13 +2084,17 @@ function ClientRequestTimeline({ data, id, refreshKey }) {
               {event.changes.map((change) => (
                 <p key={change.id} className="mt-1 break-words text-sm text-zinc-300">
                   <span className="font-semibold text-white">{change.field_label}:</span>{" "}
-                  {change.old_value ? (
+                  {!change.new_value ? (
+                    <span className="text-zinc-400">removed (was {text(change.old_value)})</span>
+                  ) : change.old_value ? (
                     <>
                       <span className="text-zinc-400">{text(change.old_value)}</span>
                       {" to "}
+                      {text(change.new_value)}
                     </>
-                  ) : null}
-                  {change.new_value ? text(change.new_value) : "removed"}
+                  ) : (
+                    text(change.new_value)
+                  )}
                 </p>
               ))}
             </li>
