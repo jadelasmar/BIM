@@ -6,6 +6,7 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Tooling | Token housekeeping: tests split by area, slimmer CLAUDE.md, docs routing table, backlog archive, deny reads of generated files | small fix | done
 - Operations | Client Requests: track a client request from email to PO, order, receiving and delivery | feature | done
 - Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | done
 - Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | done
