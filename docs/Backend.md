@@ -141,6 +141,8 @@ Delivery correction is intentionally limited:
 
 Receiving record list search currently supports receiving number, supplier name, purchase order and supplier invoice numbers, product description/SKU, receiving item serial number, and linked product-unit serial number. Future reporting should reuse the `ReceivingRecord` header fields and `ReceivingItem` product/unit relationships instead of querying generated frontend data.
 
+The receiving and delivery record lists also take `?product=<id>`: only records with a line for that product, each once (cancelled ones included). A value that is not an id matches nothing.
+
 Receiving correction is intentionally limited:
 
 - Safe header updates may change supplier, reference number, received date, and notes.

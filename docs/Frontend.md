@@ -186,6 +186,11 @@ Current Product Details movement integration:
 - Recent Activity on product detail is based on movement rows instead of inferring activity from current `ProductUnit.status`.
 - If the user lacks stock movement view access, the page shows a permission-aware movement message and preserves product/unit detail behavior.
 
+Product Details record tabs:
+
+- **Receiving** and **Deliveries** list the records that include the product (number, date, supplier or client, this product's quantity, status), newest first, as clickable rows. Cancelled records are listed with their quantity and Cancelled status. The tab badge counts records and reads "-" while loading or without the record's view permission.
+- **Documents** is still "Coming later": there is no document model.
+
 Current Reservation Records integration:
 
 - `/operations/reservations/new/` submits Create Reservation through `initial_data.api.reservations`.

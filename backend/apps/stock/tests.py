@@ -50,6 +50,7 @@ from .admin import ProductAdmin, ProductUnitAdmin, ProductUnitPurchaseForm
 from apps.core.dashboard import build_dashboard
 from .selectors import delivery_record_count
 from .services import (
+    cancel_delivery_record,
     create_delivery_record,
     create_issue_record,
     create_receiving_record,
@@ -9909,3 +9910,84 @@ class GenericUnitHistoryDisplayTests(StaffStockTestMixin, TestCase):
         self.assertIn("movement.serial_is_generated", history)
         self.assertIn("movement.serial_is_generated", page)
         self.assertNotIn("movement.reference || movement.serial_number", page)
+
+
+class ProductPageRecordTabsTests(StaffStockTestMixin, TestCase):
+    """The product page's Receiving and Deliveries tabs list that product's records."""
+
+    def setUp(self):
+        super().setUp()
+        brand = Brand.objects.create(brandname="Other brand")
+        model = ProductModel.objects.create(brand=brand, modelname="O-1")
+        self.other = Product.objects.create(
+            descript="Other product", category=self.product.category, model=model
+        )
+        self.mixed = create_receiving_record(
+            items=[
+                {"product": self.product, "quantity": 2, "serial_numbers": ["PRT-1", "PRT-2"]},
+                {"product": self.other, "quantity": 1, "serial_numbers": ["PRT-O1"]},
+            ]
+        )
+        self.other_only = create_receiving_record(
+            items=[{"product": self.other, "quantity": 1, "serial_numbers": ["PRT-O2"]}]
+        )
+        self.delivery = create_delivery_record(
+            unit_ids=list(
+                ProductUnit.objects.filter(serial_number__in=["PRT-1", "PRT-2"]).values_list("pk", flat=True)
+            ),
+            client_name_input="Tab Client",
+        )
+        self.other_delivery = create_delivery_record(
+            unit_ids=[ProductUnit.objects.get(serial_number="PRT-O1").pk], client_name_input="Tab Client"
+        )
+        self.client.force_login(
+            User.objects.create_superuser(username="prt-admin", email="prt@example.com", password="test-pass")
+        )
+
+    def _ids(self, url, **params):
+        response = self.client.get(f"/api/stock/{url}/", params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row["id"] for row in response.json()]
+
+    def test_lists_filter_by_product_without_repeating_records(self):
+        self.assertEqual(self._ids("receiving-records", product=self.product.pk), [self.mixed.pk])
+        self.assertEqual(self._ids("deliveries", product=self.product.pk), [self.delivery.pk])
+        self.assertCountEqual(
+            self._ids("receiving-records", product=self.other.pk), [self.mixed.pk, self.other_only.pk]
+        )
+        self.assertEqual(len(self._ids("receiving-records")), 2)
+
+    def test_product_filter_combines_with_search_and_refuses_bad_ids(self):
+        self.assertEqual(self._ids("deliveries", product=self.product.pk, q="tab client"), [self.delivery.pk])
+        for url in ("receiving-records", "deliveries"):
+            with self.subTest(url=url):
+                self.assertEqual(self._ids(url, product="abc"), [])
+                self.assertEqual(self._ids(url, product="9" * 30), [])
+
+    def test_a_cancelled_record_is_still_listed_with_its_lines(self):
+        cancel_delivery_record(self.delivery, cancel_reason="Wrong client")
+
+        row = self.client.get("/api/stock/deliveries/", {"product": self.product.pk}).json()[0]
+
+        self.assertEqual(row["status"], "cancelled")
+        self.assertEqual(len([i for i in row["items"] if i["product"] == self.product.pk]), 2)
+
+    def test_the_record_view_permission_is_still_required(self):
+        user = User.objects.create_user(username="prt-none", password="test-pass")
+        user.groups.clear()
+        self.client.force_login(user)
+
+        for url in ("receiving-records", "deliveries"):
+            with self.subTest(url=url):
+                response = self.client.get(f"/api/stock/{url}/", {"product": self.product.pk})
+                self.assertEqual(response.status_code, 403)
+
+    def test_product_page_tabs_are_real(self):
+        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        page = source[source.index("function ProductDetailsPage"):source.index("function ProductDetailMetric")]
+
+        self.assertIn('["Receiving", receivingRecords.count]', page)
+        self.assertIn('["Deliveries", deliveryRecords.count]', page)
+        self.assertNotIn('["Receiving", 0]', page)
+        self.assertNotIn('["Deliveries", 0]', page)
+        self.assertIn("<ProductRecordsPanel", page)

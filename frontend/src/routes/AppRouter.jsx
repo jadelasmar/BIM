@@ -1165,6 +1165,12 @@ function ReceivingRecordsPage({ data }) {
   );
 }
 
+// A receiving record's status badge: the list and the product page share it.
+function receivingStatus(record) {
+  const cancelled = record.status === "cancelled" || !record.isactive;
+  return { status: cancelled ? "Cancelled" : "Recorded", statusClass: cancelled ? "inactive" : "received" };
+}
+
 function ReceivingRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
@@ -1211,7 +1217,7 @@ function ReceivingRecordsTable({ records, loading, error }) {
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
                   <td className="px-4 py-4">
-                    <Status status={record.status === "cancelled" || !record.isactive ? "Cancelled" : "Recorded"} statusClass={record.status === "cancelled" || !record.isactive ? "inactive" : "received"} />
+                    <Status {...receivingStatus(record)} />
                   </td>
                 </ClickableRow>
               ))
@@ -10197,6 +10203,8 @@ function ProductDetailsPage({ data }) {
   // ?unit=<serial> (from global search) opens the Stock Units tab on that unit.
   const [unitQuery] = useState(() => new URLSearchParams(window.location.search).get("unit") || "");
   const [activeTab, setActiveTab] = useState(unitQuery ? "Stock Units" : "Overview");
+  const receivingRecords = useProductRecords(data.api.receivingRecords, productId);
+  const deliveryRecords = useProductRecords(data.api.deliveries, productId);
 
   function handleUnitSaved(updated) {
     // The edit response has no "where"; the unit has not moved, so keep it.
@@ -10368,8 +10376,8 @@ function ProductDetailsPage({ data }) {
           ["Overview", ""],
           ["Stock Units", units.length],
           ["Movements", movements.length],
-          ["Receiving", 0],
-          ["Deliveries", 0],
+          ["Receiving", receivingRecords.count],
+          ["Deliveries", deliveryRecords.count],
           ["Documents", 0]
         ].map(([label, count]) => (
           <button
@@ -10495,16 +10503,131 @@ function ProductDetailsPage({ data }) {
         </div>
       ) : null}
 
-      {["Receiving", "Deliveries", "Documents"].includes(activeTab) ? (
+      {activeTab === "Receiving" ? (
+        <ProductRecordsPanel kind="receiving" productId={product.id} state={receivingRecords} />
+      ) : null}
+
+      {activeTab === "Deliveries" ? (
+        <ProductRecordsPanel kind="deliveries" productId={product.id} state={deliveryRecords} />
+      ) : null}
+
+      {activeTab === "Documents" ? (
         <div className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel">
           <EmptyState
             icon="clock-3"
-            title={`${activeTab} - Coming later`}
-            description={`Per-product ${activeTab.toLowerCase()} history isn't available yet.`}
+            title="Documents - Coming later"
+            description="Per-product documents history isn't available yet."
           />
         </div>
       ) : null}
     </Shell>
+  );
+}
+
+// One kind of record for one product, for the product page's tab and its count.
+// `count` is "-" until the records are known (loading, no access or an error).
+function useProductRecords(endpoint, productId) {
+  const [state, setState] = useState({ records: [], loading: true, denied: false, error: "" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const done = (next) => setState({ records: [], loading: false, denied: false, error: "", ...next });
+
+    async function load() {
+      try {
+        const response = await fetch(`${endpoint}?${new URLSearchParams({ product: productId })}`, {
+          signal: controller.signal
+        });
+        if (response.status === 401 || response.status === 403) return done({ denied: true });
+        if (!response.ok) throw new Error("Could not load these records.");
+        done({ records: await response.json() });
+      } catch (loadError) {
+        if (loadError.name !== "AbortError") done({ error: loadError.message });
+      }
+    }
+
+    load();
+    return () => controller.abort();
+  }, [endpoint, productId]);
+
+  return { ...state, count: state.loading || state.denied || state.error ? "-" : state.records.length };
+}
+
+const PRODUCT_RECORD_TABS = {
+  receiving: {
+    label: "Receiving records for this product",
+    path: "/operations/receiving/",
+    numberKey: "receiving_number",
+    dateKey: "received_date",
+    headings: ["Receiving", "Received", "Supplier"],
+    party: (record) =>
+      record.supplier_name ? (
+        <EntityLink href={record.supplier ? `/suppliers/${record.supplier}/` : null}>{record.supplier_name}</EntityLink>
+      ) : "Manual source",
+    quantity: (items) => items.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+    status: receivingStatus,
+    denied: "Receiving records require receiving record access.",
+    empty: "No receiving record includes this product yet."
+  },
+  deliveries: {
+    label: "Delivery records for this product",
+    path: "/operations/deliveries/",
+    numberKey: "delivery_number",
+    dateKey: "delivery_date",
+    headings: ["Delivery", "Delivery Date", "Client"],
+    party: (record) => (
+      <EntityLink href={record.client ? `/clients/${record.client}/` : null}>{record.client_name || record.customer_name || "-"}</EntityLink>
+    ),
+    quantity: (items) => items.length,
+    status: (record) => ({ status: deliveryStatusLabel(record), statusClass: deliveryStatusClass(record) }),
+    denied: "Delivery records require delivery record access.",
+    empty: "No delivery record includes this product yet."
+  }
+};
+
+// The records that carry this product, with this product's quantity on each. A
+// cancelled record's lines are inactive but still counted: its status says so.
+function ProductRecordsPanel({ kind, productId, state }) {
+  const tab = PRODUCT_RECORD_TABS[kind];
+  const message = state.loading ? "Loading records..." : state.denied ? tab.denied : state.error || (state.records.length ? "" : tab.empty);
+
+  return (
+    <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label={tab.label}>
+      {message ? (
+        <p className="px-4 py-5 text-sm text-zinc-400">{message}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-zinc-800/80 text-zinc-400">
+              <tr>
+                {tab.headings.map((heading) => (
+                  <th key={heading} className="px-4 py-3 font-medium">{heading}</th>
+                ))}
+                <th className="px-4 py-3 font-medium">Quantity</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.records.map((record) => (
+                <ClickableRow key={record.id} href={`${tab.path}${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                  <td className="whitespace-nowrap px-4 py-4">
+                    <RecordNumberLink href={`${tab.path}${record.id}/`}>{record[tab.numberKey]}</RecordNumberLink>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-4 text-zinc-300">{formatDate(record[tab.dateKey])}</td>
+                  <td className="px-4 py-4 font-semibold text-white">{tab.party(record)}</td>
+                  <td className="px-4 py-4 font-bold text-white">
+                    {formatCount(tab.quantity((record.items || []).filter((item) => item.product === productId)))}
+                  </td>
+                  <td className="px-4 py-4">
+                    <Status {...tab.status(record)} />
+                  </td>
+                </ClickableRow>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

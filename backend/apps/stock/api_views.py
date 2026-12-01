@@ -405,6 +405,20 @@ class ProductStockMovementListAPIView(generics.ListAPIView):
         )
 
 
+def _filter_records_by_product(queryset, request):
+    """?product=<id> keeps the records with a line for that product (the product
+    page's Receiving and Deliveries tabs). A value that is no id matches nothing."""
+    value = request.query_params.get("product", "").strip()
+    if not value:
+        return queryset
+    if not value.isdecimal() or len(value) > 18:
+        return queryset.none()
+    # A subquery, so a record with several such lines is listed once.
+    return queryset.filter(
+        pk__in=queryset.model.objects.filter(items__product_id=int(value)).values("pk")
+    )
+
+
 class ClientReturnRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = ClientReturnRecordSerializer
     permission_classes = (permissions.IsAuthenticated,)
@@ -547,7 +561,7 @@ class DeliveryRecordListCreateAPIView(WritePermissionRequiredMixin, generics.Lis
                 | Q(items__product__sku__icontains=query)
             ).distinct()
 
-        return queryset
+        return _filter_records_by_product(queryset, self.request)
 
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_DELIVERY_RECORD)
@@ -1048,7 +1062,7 @@ class ReceivingRecordListCreateAPIView(WritePermissionRequiredMixin, generics.Li
                 | Q(items__product_unit__serial_number__icontains=query)
             ).distinct()
 
-        return queryset
+        return _filter_records_by_product(queryset, self.request)
 
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_RECEIVING_RECORD)
