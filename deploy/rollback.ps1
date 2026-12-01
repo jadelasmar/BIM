@@ -1,6 +1,7 @@
 # BIM Nexus production rollback script (lives in the repo at deploy\rollback.ps1).
 # Stops the service, shows recent commits and DB backups side by side, lets
-# you pick a commit to check out and/or a backup to restore, then restarts.
+# you pick a commit to check out and/or a backup to restore, offers to restore
+# backend\media from the share, then restarts.
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -8,6 +9,8 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 $DbFile    = Join-Path $RepoRoot "db_prod.sqlite3"
 $BackupDir = Join-Path $RepoRoot "backend\backups"
+$MediaDir  = Join-Path $RepoRoot "backend\media"
+$MediaShareDir = "\\hostserver\Technical Dep\Jad\BIM Nexus\media"
 
 Set-Location $RepoRoot
 
@@ -72,6 +75,21 @@ if ($backupChoice) {
     Write-Host "Restored: $DbFile"
 }
 
+# Optional: uploaded files (backend\media) are not in git or the database. A failed
+# media copy does not keep the service down; it is reported at the end.
+$mediaFailed = $false
+Write-Host ""
+Write-Host "Media restore copies $MediaShareDir over backend\media (files with the same name are overwritten, nothing is deleted)."
+$mediaAnswer = Read-Host "Restore backend\media from the share? (yes/no, blank = no)"
+if ($mediaAnswer -match "^\s*(y|yes)\s*$") {
+    Write-Host "`n--- restoring media ---"
+    if (Restore-BimMedia -ShareMediaDir $MediaShareDir -MediaDir $MediaDir) {
+        Write-Host "Restored: $MediaDir"
+    } else {
+        $mediaFailed = $true
+    }
+}
+
 Write-Host "`n--- starting $ServiceName service ---"
 if (-not (Invoke-BimService -Action Start)) {
     Write-Host "Could not start the service - start it from an Administrator window." -ForegroundColor Red
@@ -85,4 +103,8 @@ if ($null -eq $svc -or $svc.Status -ne "Running") {
 }
 
 Write-Host ""
+if ($mediaFailed) {
+    Write-Host "ROLLBACK COMPLETE, BUT THE MEDIA RESTORE FAILED (see above). The service is running; copy media by hand (docs\Development.md)." -ForegroundColor Red
+    exit 1
+}
 Write-Host "ROLLBACK COMPLETE" -ForegroundColor Green

@@ -37,6 +37,48 @@ function Get-EnvValue {
     return (($line -split "=", 2)[1]).Trim().Trim('"').Trim("'")
 }
 
+# Run the production launcher's own config checks (secret key, DEBUG) without
+# starting the server. The rules live in backend\run_production.py only; it prints
+# the reasons and never the configured values. Returns $true/$false.
+function Test-ProductionConfig {
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$PythonExe)
+
+    if (-not (Test-Path -LiteralPath $PythonExe)) {
+        Write-Host "python not found at $PythonExe" -ForegroundColor Red
+        return $false
+    }
+    $launcher = Join-Path $RepoRoot "backend\run_production.py"
+    # Out-Host keeps the script's output out of this function's return value.
+    & $PythonExe $launcher --check-config | Out-Host
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Copy the share's media folder back over backend\media. /E adds and overwrites
+# files but never deletes local ones (not /MIR). Robocopy exit codes 0-7 are
+# success, 8 or more is a failure. Never throws, so the caller can still start
+# the service. Returns $true/$false.
+function Restore-BimMedia {
+    param([Parameter(Mandatory)][string]$ShareMediaDir, [Parameter(Mandatory)][string]$MediaDir)
+
+    try {
+        if (-not (Test-Path -LiteralPath $ShareMediaDir)) {
+            Write-Host "Media folder not found or not reachable: $ShareMediaDir" -ForegroundColor Red
+            return $false
+        }
+        robocopy $ShareMediaDir $MediaDir /E /R:2 /W:2 /NFL /NDL /NP /NJH | Out-Host
+        $rc = $LASTEXITCODE
+        if ($rc -ge 8) {
+            Write-Host "Copying media failed (robocopy exit code $rc)" -ForegroundColor Red
+            return $false
+        }
+        $global:LASTEXITCODE = 0   # robocopy 1-7 is success; do not leak it into later checks
+        return $true
+    } catch {
+        Write-Host "Copying media failed: $($_.Exception.Message)" -ForegroundColor Red
+        return $false
+    }
+}
+
 # After a restart: wait for the site to answer and confirm it serves the frontend
 # build that was just made (not a stale one). Returns $true/$false.
 function Test-BimSite {

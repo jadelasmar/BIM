@@ -1,7 +1,7 @@
 # BIM Nexus production deploy script (lives in the repo at deploy\deploy.ps1).
-# Backs up db_prod.sqlite3, pulls latest code, rebuilds the frontend, applies
-# migrations/static, restarts the BIMNexus service and checks the site is serving
-# the new build. Stops on first failure.
+# Checks the production config, backs up db_prod.sqlite3, pulls latest code, checks
+# the config again, rebuilds the frontend, applies migrations/static, restarts the
+# BIMNexus service and checks the site is serving the new build. Stops on first failure.
 #
 # Restarting the service needs permission to control it: run
 # deploy\grant-restart-permission.ps1 once as Administrator so this works without
@@ -24,6 +24,13 @@ function Fail($msg) {
 }
 
 Set-Location $RepoRoot
+
+# 0. Preflight: a bad .env.production must stop the deploy before anything changes,
+# not take the site down at the restart.
+Write-Host "--- config check ---"
+if (-not (Test-ProductionConfig -RepoRoot $RepoRoot -PythonExe $PythonExe)) {
+    Fail "production config check failed (see above) - nothing was changed. Fix backend\.env.production and run the deploy again."
+}
 
 # 1. Backup DB
 if (-not (Test-Path $DbFile)) { Fail "db_prod.sqlite3 not found at $DbFile" }
@@ -89,6 +96,15 @@ foreach ($dir in @($BackupDir, $ShareDir)) {
 Write-Host "`n--- git pull ---"
 git pull --ff-only
 if ($LASTEXITCODE -ne 0) { Fail "git pull failed" }
+
+# The pull can change the rules, so check again with the new launcher before
+# building, migrating or restarting.
+Write-Host "`n--- config check (after pull) ---"
+if (-not (Test-ProductionConfig -RepoRoot $RepoRoot -PythonExe $PythonExe)) {
+    Fail ("production config check failed after the pull (see above) - the new code is on disk, " +
+          "but nothing was built or migrated and the service was not restarted. " +
+          "Fix backend\.env.production and run the deploy again.")
+}
 
 # 3. npm install
 Write-Host "`n--- npm install ---"

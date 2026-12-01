@@ -10,6 +10,11 @@ currently contains.
 
 Usage (from backend/):
     python run_production.py
+    python run_production.py --check-config
+
+--check-config is the preflight deploy.ps1 runs: it loads .env.production the
+same way, applies the same checks and exits 0 (safe to serve) or 1 (with the
+reasons), without starting the server or printing any configured value.
 
 One-time setup before first deploy - create/migrate the production database
 (db_prod.sqlite3) without starting the server. Run from backend/:
@@ -18,6 +23,7 @@ One-time setup before first deploy - create/migrate the production database
     Windows (cmd.exe):
         set DJANGO_DB_NAME=db_prod.sqlite3 && python manage.py migrate
 """
+import logging
 import os
 import sys
 from pathlib import Path
@@ -26,11 +32,16 @@ import environ
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_FILE = BASE_DIR / ".env.production"
+CHECK_ONLY = __name__ == "__main__" and "--check-config" in sys.argv[1:]
 
 if not ENV_FILE.exists():
     raise SystemExit(
         f"{ENV_FILE} not found - refusing to start without a production config."
     )
+
+if CHECK_ONLY:
+    # django-environ logs a line it cannot parse in full, secret included.
+    logging.getLogger("environ.environ").disabled = True
 
 environ.Env.read_env(ENV_FILE, overwrite=True)
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "bim.settings")
@@ -57,6 +68,11 @@ if _problems:
     raise SystemExit(
         "Refusing to start BIM Nexus in production:\n  - " + "\n  - ".join(_problems)
     )
+
+if CHECK_ONLY:
+    # Before the email warning below, which prints a configured value.
+    print("Production config check passed.")
+    sys.exit(0)
 
 _email_backend = os.environ.get("BIM_EMAIL_BACKEND", "")
 if not _email_backend or _email_backend.endswith((".console.EmailBackend", ".dummy.EmailBackend", ".locmem.EmailBackend")):
