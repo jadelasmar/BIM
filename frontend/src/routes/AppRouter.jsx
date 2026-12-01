@@ -10443,7 +10443,11 @@ function ProductDetailsPage({ data }) {
                   {movement.party ? (
                     <p className="mt-1 text-xs text-zinc-300"><PartyLink party={movement.party} /></p>
                   ) : null}
-                  <p className="mt-1 text-xs text-zinc-500">{movement.reference || movement.serial_number || "-"}</p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {movement.reference ||
+                      (movement.serial_is_generated ? `No serial · ${movement.product_name}` : movement.serial_number) ||
+                      "-"}
+                  </p>
                   <p className="mt-1 text-xs text-zinc-600">{formatDate(movement.movement_date || movement.crdate)}</p>
                 </div>
               ))
@@ -10504,6 +10508,14 @@ function ProductDetailsPage({ data }) {
   );
 }
 
+// A unit in the journey pick list. Generic units share the words "No serial", so
+// the product, where the unit is and its id tell them apart.
+function journeyUnitLabel(unit) {
+  if (!unit.serial_is_generated) return unit.serial_number;
+  const where = unit.location?.text || unit.status_label || unit.status;
+  return ["No serial", unit.product_name, where, `#${unit.id}`].filter(Boolean).join(" · ");
+}
+
 // One unit's life as a chain: Sold to <client> -> Returned (RET-..) ->
 // Repair (RPR-.., vendor) -> Returned to <client> (DLV-..). Built server-side
 // from the unit's stock movements and the records they link to.
@@ -10541,11 +10553,11 @@ function UnitJourneyPanel({ data, units, accessDenied }) {
     <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-4" aria-label="Unit Journey">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h2 className="bim-section-title">Unit Journey</h2>
-        <div className="w-full md:w-72">
+        <div className="w-full md:w-96">
           <SelectInput
             value={unitId}
             onChange={setUnitId}
-            options={units.map((unit) => [String(unit.id), unit.serial_number])}
+            options={units.map((unit) => [String(unit.id), journeyUnitLabel(unit)])}
             placeholder="Select a unit"
           />
         </div>
@@ -10635,8 +10647,13 @@ function ProductMovementHistory({ movements, accessDenied, limit = 10 }) {
                     <td className="px-4 py-3 font-semibold text-white">{movement.movement_type_label || movement.movement_type}</td>
                     <td className="px-4 py-3 font-mono text-xs text-[var(--bim-orange-text)]">
                       {movement.serial_number ? (
-                        <a href={unitProductHref({ product: movement.product, serial_number: movement.serial_number })} className="hover:text-[var(--bim-orange-hover)]">{movement.serial_number}</a>
+                        <a href={unitProductHref({ product: movement.product, serial_number: movement.serial_number })} className="hover:text-[var(--bim-orange-hover)]">
+                          {movement.serial_is_generated ? "No serial" : movement.serial_number}
+                        </a>
                       ) : "-"}
+                      {movement.serial_is_generated ? (
+                        <span className="mt-1 block font-sans text-zinc-400">{movement.product_name}</span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-zinc-400">
                       {movement.from_status || "-"} {movement.to_status ? "->" : ""} {movement.to_status || ""}
@@ -10687,12 +10704,19 @@ function ProductDetailActionLink({ action }) {
 }
 
 function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onUnitSaved }) {
-  const [query, setQuery] = useState(initialQuery);
+  // A link to a generic unit shows just that unit, without putting its made-up
+  // serial in the search box.
+  const [pinnedId, setPinnedId] = useState(
+    () => units.find((unit) => unit.serial_is_generated && unit.serial_number === initialQuery)?.id ?? null
+  );
+  const [query, setQuery] = useState(() => (pinnedId === null ? initialQuery : ""));
   const [filter, setFilter] = useState("all");
   const [editingUnit, setEditingUnit] = useState(null);
   const canEdit = Boolean(data.permissions?.canEditStockUnit);
   const search = query.trim().toLowerCase();
-  const matchingUnits = search
+  const matchingUnits = pinnedId !== null
+    ? units.filter((unit) => unit.id === pinnedId)
+    : search
     ? units.filter((unit) =>
         [
           unit.serial_number,
@@ -10718,10 +10742,24 @@ function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onU
         <div className="space-y-3 border-t border-nexus-line p-4">
           <SearchBar
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onScan={setQuery}
+            onChange={(event) => {
+              setPinnedId(null);
+              setQuery(event.target.value);
+            }}
+            onScan={(code) => {
+              setPinnedId(null);
+              setQuery(code);
+            }}
             placeholder="Search serial number, client, employee, supplier, status, or notes..."
           />
+          {pinnedId !== null ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+              Showing one unit with no serial.
+              <button type="button" onClick={() => setPinnedId(null)} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+                Show all units
+              </button>
+            </p>
+          ) : null}
           <StockStatusChips units={matchingUnits} value={filter} onChange={setFilter} />
         </div>
       ) : null}

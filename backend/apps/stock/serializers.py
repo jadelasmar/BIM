@@ -725,6 +725,11 @@ class StockMovementSerializer(serializers.ModelSerializer):
         source="product_unit.serial_number",
         read_only=True,
     )
+    serial_is_generated = serializers.BooleanField(
+        source="product_unit.serial_is_generated",
+        read_only=True,
+        default=False,
+    )
     performed_by_name = serializers.SerializerMethodField()
     party = serializers.SerializerMethodField()
     receiving_number = serializers.SerializerMethodField()
@@ -749,6 +754,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "product_sku",
             "product_unit",
             "serial_number",
+            "serial_is_generated",
             "movement_type",
             "movement_type_label",
             "from_status",

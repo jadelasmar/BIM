@@ -1125,7 +1125,8 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             matches,
             lambda unit: {
                 "id": unit.pk,
-                "title": unit.serial_number,
+                # A made-up serial is not shown; the link still carries it.
+                "title": "No serial" if unit.serial_is_generated else unit.serial_number,
                 "subtitle": _unit_search_subtitle(unit),
                 "href": reverse("inventory_product_detail", kwargs={"pk": unit.product_id})
                 + "?"

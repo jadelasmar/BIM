@@ -9868,3 +9868,44 @@ class PartyNameSearchTests(StaffStockTestMixin, TestCase):
 
         self._assert_found("lagoon", "reservations", "reservations", self.reservation)
         self._assert_found("ramona", "issues", "temporary_assignments", self.issue)
+
+
+class GenericUnitHistoryDisplayTests(StaffStockTestMixin, TestCase):
+    """Movement History, the Unit Journey picker and unit search show "No serial"
+    for a generic unit while links keep its stored serial."""
+
+    def setUp(self):
+        super().setUp()
+        self.generic = self._unit("GEN-MADE-UP-001")
+        self.generic.serial_is_generated = True
+        self.generic.save(update_fields=("serial_is_generated",))
+        self.real = self._unit("REAL-001")
+        create_issue_record(unit_ids=[self.generic.pk, self.real.pk], assigned_to=self.employee)
+        self.client.force_login(
+            User.objects.create_superuser(username="guh-admin", email="guh@example.com", password="test-pass")
+        )
+
+    def test_movements_say_which_serials_were_made_up(self):
+        rows = self.client.get(f"/api/stock/products/{self.product.pk}/movements/").json()
+
+        flags = {row["serial_number"]: row["serial_is_generated"] for row in rows}
+        self.assertEqual(flags, {"GEN-MADE-UP-001": True, "REAL-001": False})
+
+    def test_global_search_titles_a_generic_unit_no_serial_and_links_to_it(self):
+        groups = self.client.get("/api/stock/search/", {"q": "GEN-MADE-UP-001"}).json()["groups"]
+
+        result = next(g for g in groups if g["key"] == "stock_units")["results"][0]
+        self.assertEqual(result["title"], "No serial")
+        self.assertEqual(result["subtitle"], "Zebra scanner - Assigned - Rami")
+        self.assertIn("unit=GEN-MADE-UP-001", result["href"])
+
+    def test_product_page_never_prints_a_made_up_serial(self):
+        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        journey = source[source.index("function UnitJourneyPanel"):source.index("const MOVEMENT_RECORD_LINKS")]
+        history = source[source.index("function ProductMovementHistory"):source.index("const PRODUCT_DETAIL_ACTION_LABELS")]
+        page = source[source.index("function ProductDetailsPage"):source.index("function UnitJourneyPanel")]
+
+        self.assertIn("units.map((unit) => [String(unit.id), journeyUnitLabel(unit)])", journey)
+        self.assertIn("movement.serial_is_generated", history)
+        self.assertIn("movement.serial_is_generated", page)
+        self.assertNotIn("movement.reference || movement.serial_number", page)
