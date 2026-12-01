@@ -19,7 +19,12 @@ const statusStyles = {
   sold: TONE_COLORS.purpleSoft15,
   transfer: TONE_COLORS.skySoft15,
   upgraded: TONE_COLORS.greenSoft15,
-  warranty: TONE_COLORS.cyanSoft15
+  warranty: TONE_COLORS.cyanSoft15,
+  // Client request stages (received, delivered and cancelled are above).
+  requested: TONE_COLORS.skySoft15,
+  waiting_po: TONE_COLORS.amberSoft15Amber,
+  po_approved: TONE_COLORS.cyanSoft15,
+  ordered: TONE_COLORS.indigoSoft15
 };
 
 export const statusMeta = {
@@ -42,5 +47,9 @@ export const statusMeta = {
   sold: { icon: "shopping-bag", className: statusStyles.sold },
   transfer: { icon: "arrow-right-left", className: statusStyles.transfer },
   upgraded: { icon: "check-circle-2", className: statusStyles.upgraded },
-  warranty: { icon: "reset", className: statusStyles.warranty }
+  warranty: { icon: "reset", className: statusStyles.warranty },
+  requested: { icon: "clipboard", className: statusStyles.requested },
+  waiting_po: { icon: "clock-3", className: statusStyles.waiting_po },
+  po_approved: { icon: "check-circle-2", className: statusStyles.po_approved },
+  ordered: { icon: "delivery", className: statusStyles.ordered }
 };
