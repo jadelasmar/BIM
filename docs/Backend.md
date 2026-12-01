@@ -233,11 +233,11 @@ Services (all atomic, locking the request):
 - `cancel_client_request(cancel_reason)`: not for delivered requests. Releases every active reservation linked to the request and still for its client (`client_request_active_reservations`) through `release_reservation_record`; if one release is refused nothing changes.
 - `reserve_client_request_stock(selections)`: one ordinary reservation for the client, its items linked to the request lines; cannot exceed what a line still needs.
 - Receive Stock: an item input may carry `request_line`. `create_receiving_record` checks them first (request PO approved or ordered, same product, units created, not more than outstanding), reserves each request's units with its own `create_reservation_record` call (movements `received`, `reserved`) and returns `request_reservations`. Those lines are outside the receipt's own destination.
-- `sync_client_request` sets Received / Delivered or returns the request to its manual stage. The stock services call it after: reservation release, reservation party change, delivery create, delivery cancel, delivery date change, receiving create and receiving cancel.
+- `sync_client_request` sets Received / Delivered or returns the request to its manual stage. The stock services call it after: reservation release, delivery create, delivery cancel, delivery date change, receiving create and receiving cancel.
 
 Line progress (`client_request_line_progress`): *held* = linked reservation item on an active reservation for the request's client; *delivered* = sent to that client by a completed delivery made from that reservation (a later client return does not undo it). A delivery of loose available stock, or to another client, does not count. Editing reservations or deliveries directly in Django admin does not resync a request.
 
-Edits: cancelled requests are read-only; delivered ones keep client and lines; the client cannot change while units are reserved or delivered; a line cannot go below, or be removed while it has, reserved or delivered units.
+Edits: a reservation linked to a request cannot change its client or party (refused, naming the request); cancelled requests are read-only; delivered ones keep client and lines; the client cannot change while units are reserved or delivered; a line cannot go below, or be removed while it has, reserved or delivered units.
 
 | Endpoint (under `/api/stock/`) | Methods | Permission |
 |---|---|---|

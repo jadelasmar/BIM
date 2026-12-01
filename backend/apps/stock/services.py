@@ -1132,7 +1132,6 @@ def update_reservation_record_header(
         raise ValidationError("Only active reservation records can be edited.")
 
     before = _snapshot(reservation, RESERVATION_HISTORY_FIELDS)
-    previous_client_id = reservation.reserved_for_client_id
 
     if reserved_for_type is not None:
         party_type, party_client, party_supplier, party_internal, party_name = (
@@ -1147,6 +1146,20 @@ def update_reservation_record_header(
                 supplier_name_input=supplier_name_input,
             )
         )
+        party_changed = (
+            party_type != reservation.reserved_for_type
+            or party_client != reservation.reserved_for_client
+            or party_supplier != reservation.reserved_for_supplier
+            or party_internal != reservation.reserved_for_internal
+        )
+        if party_changed:
+            linked = _client_requests_for_reservation(reservation)
+            if linked:
+                numbers = ", ".join(request.request_number for request in linked)
+                raise ValidationError(
+                    f"This reservation is linked to client request {numbers}, so its client "
+                    "cannot be changed. Release it, or cancel the request."
+                )
         reservation.reserved_for = party_name
         reservation.reserved_for_type = party_type
         reservation.reserved_for_client = party_client
@@ -1175,17 +1188,6 @@ def update_reservation_record_header(
         _snapshot(reservation, RESERVATION_HISTORY_FIELDS),
         changed_by,
     )
-    if reservation.reserved_for_client_id != previous_client_id:
-        # A client request counts only what is held for its own client.
-        for client_request in _client_requests_for_reservation(reservation):
-            _log_client_request_event(
-                client_request,
-                "Reservation party changed",
-                f"{reservation.reservation_number}: now for {reservation.reserved_for}",
-                changed_by,
-            )
-            sync_client_request(client_request, changed_by=changed_by)
-
     return reservation
 
 

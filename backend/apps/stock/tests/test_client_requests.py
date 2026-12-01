@@ -479,17 +479,24 @@ class ClientRequestStockTests(ClientRequestTestCase):
 
         self.assertEqual(self._status(request), "requested")
 
-    def test_a_reservation_moved_to_another_client_stops_counting(self):
+    def test_a_linked_reservation_cannot_change_its_client_or_party(self):
         request = self._request()
         reservation = self._reserve(request, [self._unit("MOV-1")])
 
-        update_reservation_record_header(
-            reservation, reserved_for_type="client", reserved_for_client=self.beta
-        )
+        for fields in (
+            {"reserved_for_type": "client", "reserved_for_client": self.beta},
+            {"reserved_for_type": "supplier", "reserved_for_supplier": self.supplier},
+        ):
+            with self.assertRaisesMessage(ValidationError, request.request_number):
+                update_reservation_record_header(reservation, **fields)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.reserved_for_client_id, request.client_id)
 
-        self.assertEqual(self._status(request), "requested")
-        self._deliver(reservation)
-        self.assertEqual(self._status(request), "requested")
+        # Resending the same client, or editing other fields, is fine.
+        update_reservation_record_header(
+            reservation, reserved_for_type="client", reserved_for_client=request.client, notes="ok"
+        )
+        self.assertEqual(self._status(request), "received")
 
     def test_cancel_releases_the_requests_reservations(self):
         unit = self._unit("CXL-1")
@@ -516,18 +523,6 @@ class ClientRequestStockTests(ClientRequestTestCase):
         self.assertIn(("Cancel reason", "", "Client cancelled"), self._history(request))
         with self.assertRaisesMessage(ValidationError, "already cancelled"):
             cancel_client_request(request, cancel_reason="Twice")
-
-    def test_cancel_leaves_a_reservation_that_now_belongs_to_another_client(self):
-        request = self._request()
-        reservation = self._reserve(request, [self._unit("CXL-3")])
-        update_reservation_record_header(
-            reservation, reserved_for_type="client", reserved_for_client=self.beta
-        )
-
-        cancel_client_request(request, cancel_reason="Not wanted")
-
-        reservation.refresh_from_db()
-        self.assertEqual(reservation.status, "active")
 
     def test_a_refused_release_cancels_nothing(self):
         units = [self._unit("REF-1"), self._unit("REF-2")]
