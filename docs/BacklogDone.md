@@ -6,6 +6,14 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Deployment | rollback.ps1 asks the media restore question only after a database restore | small fix | done (not yet run on the server)
+- Deployment | Backup status row on the Command Center goes red after 15 hours without an OK instead of 14 | small fix | done
+- Operations | A reservation, receiving or delivery linked to a client request shows a link back to the request on its detail page | small fix | done
+- Operations | A reservation linked to a client request cannot change its client or party (refused, naming the request); the party-change resync was removed | small fix | done
+- Operations | Client Requests: the expected date at the Ordered stage is optional; overdue only applies when it is set (a saved date cannot be cleared except by Step Back) | small fix | done
+- Inventory | Product page Movements tab and history stop at the newest 50 movements, so the count reads 50 for busy products (found 2026-12-01) | small fix | done (movements API takes `limit`/`offset`; tab shows the true total and Load more)
+- UI | Inventory > Products: the search bar is squashed to about 98px between 1280px and 1440px wide, and the product count spills out of the toolbar (found 2026-12-01) | small fix | done (checked at 1280, 1440, 1920 and 390)
+- Deployment | Launcher checks accept DJANGO_DEBUG=y or ok (Django reads both as true), and a missing DJANGO_DEBUG line lets backend\.env supply it (found 2026-12-01) | small fix | done (only true/false/1/0, required in .env.production, launcher sets BIM_SKIP_DOTENV; run_production.py also never prints env values; not yet run on the server)
 - Tooling | Token housekeeping: tests split by area, slimmer CLAUDE.md, docs routing table, backlog archive, deny reads of generated files | small fix | done
 - Operations | Client Requests: track a client request from email to PO, order, receiving and delivery | feature | done
 - Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | done

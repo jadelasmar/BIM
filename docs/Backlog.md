@@ -41,9 +41,6 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
   - `deploy.ps1.bak`: safe to delete; the old deploy script, which would prune daily and pre-rollback backups if run.
   - `rollback.ps1.bak`: safe to delete; the old rollback script, which restores without saving the current database first.
   - `backend\backup_db.ps1`: safe to delete once the old "BIMNexus Nightly DB Backup" task is confirmed disabled (better, removed); re-enabling that task would need this file.
-- Deployment | Launcher checks accept DJANGO_DEBUG=y or ok (Django reads both as true), and a missing DJANGO_DEBUG line lets backend\.env supply it (found 2026-12-01) | small fix | open
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
 - Development | `seed_demo_data` stops while seeding: "The client must match the unit's latest delivery" (`--clear` works; found 2026-12-01) | bug | open
-- UI | Inventory > Products: the search bar is squashed to about 98px between 1280px and 1440px wide, and the product count spills out of the toolbar (found 2026-12-01) | small fix | open
-- Inventory | Product page Movements tab and history stop at the newest 50 movements, so the count reads 50 for busy products (found 2026-12-01) | small fix | open
