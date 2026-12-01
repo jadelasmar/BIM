@@ -8,6 +8,8 @@ from .models import (
     Client,
     ClientReturnItem,
     ClientReturnRecord,
+    ClientRequest,
+    ClientRequestLine,
     ClientUpgradeRecord,
     RecordChange,
     RecordSignature,
@@ -1011,6 +1013,47 @@ class ClientUpgradeRecordAdmin(admin.ModelAdmin):
     readonly_fields = ("upgrade_number", "crdate")
     autocomplete_fields = ("updater", "assigned_to", "created_by", "cancelled_by")
     ordering = ("-upgrade_date", "-upgrade_number")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class ClientRequestLineInline(admin.TabularInline):
+    model = ClientRequestLine
+    extra = 0
+    fields = ("product", "quantity", "isactive", "crdate")
+    readonly_fields = fields
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ClientRequest)
+class ClientRequestAdmin(admin.ModelAdmin):
+    """Read-only: stages follow rules and stock records, so requests are worked in
+    the app. Never deleted."""
+
+    inlines = (ClientRequestLineInline,)
+    list_display = (
+        "request_number",
+        "client",
+        "status",
+        "request_date",
+        "reference",
+        "po_number",
+        "handled_by",
+    )
+    list_select_related = ("client", "handled_by")
+    search_fields = ("request_number", "client__name", "reference", "po_number")
+    list_filter = ("status", "request_date")
+    ordering = ("-request_date", "-request_number")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False

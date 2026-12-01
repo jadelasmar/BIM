@@ -44,6 +44,11 @@ VIEW_UPDATER = f"{APP_LABEL}.view_updater"
 ADD_UPDATER = f"{APP_LABEL}.add_updater"
 CHANGE_UPDATER = f"{APP_LABEL}.change_updater"
 
+VIEW_CLIENT_REQUEST = f"{APP_LABEL}.view_clientrequest"
+ADD_CLIENT_REQUEST = f"{APP_LABEL}.add_clientrequest"
+CHANGE_CLIENT_REQUEST = f"{APP_LABEL}.change_clientrequest"
+STEP_BACK_CLIENT_REQUEST = f"{APP_LABEL}.step_back_clientrequest"
+
 VIEW_STOCK_MOVEMENT = f"{APP_LABEL}.view_stockmovement"
 
 VIEW_PRODUCT_GROUP = f"{APP_LABEL}.view_productgroup"

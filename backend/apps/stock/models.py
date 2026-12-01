@@ -481,6 +481,14 @@ class ReceivingItem(models.Model):
     quantity = models.PositiveIntegerField(default=1)
     serial_number = models.CharField(max_length=150, blank=True)
     cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # The client request line this received unit was bought for, if any.
+    request_line = models.ForeignKey(
+        "ClientRequestLine",
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="receiving_items",
+    )
     notes = models.TextField(blank=True)
     crdate = models.DateTimeField(auto_now_add=True)
     isactive = models.BooleanField(default=True)
@@ -761,6 +769,14 @@ class ReservationItem(models.Model):
         related_name="reservation_items",
     )
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    # The client request line this unit is held for, if any.
+    request_line = models.ForeignKey(
+        "ClientRequestLine",
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="reservation_items",
+    )
     notes = models.TextField(blank=True)
     crdate = models.DateTimeField(auto_now_add=True)
     isactive = models.BooleanField(default=True)
@@ -1599,6 +1615,150 @@ class ClientUpgradeRecord(models.Model):
 
     def __str__(self):
         return self.upgrade_number or "Client upgrade"
+
+
+class ClientRequest(models.Model):
+    """One client request, tracked from the email to delivery. It holds no prices,
+    costs or approvals: the purchase order stays accounting's document and only
+    its number is kept. It never changes a stock unit; reservation and receiving
+    lines link to it (request_line), and services.sync_client_request() derives
+    Received and Delivered from them."""
+
+    STATUS_REQUESTED = "requested"
+    STATUS_WAITING_PO = "waiting_po"
+    STATUS_PO_APPROVED = "po_approved"
+    STATUS_ORDERED = "ordered"
+    STATUS_RECEIVED = "received"
+    STATUS_DELIVERED = "delivered"
+    STATUS_CANCELLED = "cancelled"
+
+    STATUS_CHOICES = [
+        (STATUS_REQUESTED, "Requested"),
+        (STATUS_WAITING_PO, "Waiting for PO"),
+        (STATUS_PO_APPROVED, "PO approved"),
+        (STATUS_ORDERED, "Ordered"),
+        (STATUS_RECEIVED, "Received"),
+        (STATUS_DELIVERED, "Delivered"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+    # Moved by hand, one stage at a time, in this order.
+    MANUAL_STATUSES = (STATUS_REQUESTED, STATUS_WAITING_PO, STATUS_PO_APPROVED, STATUS_ORDERED)
+    # Still being worked on.
+    OPEN_STATUSES = (*MANUAL_STATUSES, STATUS_RECEIVED)
+    # Stock can be received against these.
+    RECEIVABLE_STATUSES = (STATUS_PO_APPROVED, STATUS_ORDERED)
+
+    request_number = models.CharField(max_length=32, unique=True, blank=True, editable=False)
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="requests")
+    request_date = models.DateField(default=timezone.localdate)
+    reference = models.CharField(max_length=200, blank=True)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="handled_client_requests",
+    )
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REQUESTED)
+
+    po_sent_date = models.DateField("PO sent date", blank=True, null=True)
+    po_number = models.CharField("PO number", max_length=100, blank=True)
+    po_approved_date = models.DateField("PO approved date", blank=True, null=True)
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name="client_requests",
+    )
+    order_date = models.DateField(blank=True, null=True)
+    expected_date = models.DateField(blank=True, null=True)
+    # Set by services.sync_client_request(), never by hand.
+    received_date = models.DateField(blank=True, null=True)
+    filled_from_stock = models.BooleanField(default=False)
+    delivered_date = models.DateField(blank=True, null=True)
+
+    cancel_reason = models.TextField(blank=True)
+    cancelled_at = models.DateTimeField(blank=True, null=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="cancelled_client_requests",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="created_client_requests",
+    )
+    crdate = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-request_date", "-request_number")
+        permissions = [("step_back_clientrequest", "Can step a client request back one stage")]
+
+    def save(self, *args, **kwargs):
+        if not self.request_number:
+            year = (self.request_date or timezone.localdate()).year
+            prefix = f"REQ-{year}-"
+            latest = (
+                ClientRequest.objects.filter(request_number__startswith=prefix)
+                .order_by("-request_number")
+                .first()
+            )
+            next_number = 1
+            if latest:
+                try:
+                    next_number = int(latest.request_number.rsplit("-", 1)[1]) + 1
+                except (IndexError, ValueError):
+                    next_number = latest.pk + 1
+            self.request_number = f"{prefix}{next_number:04d}"
+        super().save(*args, **kwargs)
+
+    @property
+    def manual_stage(self):
+        """The furthest stage reached by hand, read from the stage dates."""
+        if self.order_date:
+            return self.STATUS_ORDERED
+        if self.po_approved_date:
+            return self.STATUS_PO_APPROVED
+        if self.po_sent_date:
+            return self.STATUS_WAITING_PO
+        return self.STATUS_REQUESTED
+
+    def get_filled_from_stock_display(self):
+        return "Yes" if self.filled_from_stock else "No"
+
+    def __str__(self):
+        return self.request_number or "Client request"
+
+
+class ClientRequestLine(models.Model):
+    """A product and the quantity the client asked for. Removing a line only
+    deactivates it, so the records once linked to it stay traceable."""
+
+    request = models.ForeignKey(ClientRequest, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="request_lines")
+    quantity = models.PositiveIntegerField(default=1)
+    isactive = models.BooleanField(default=True)
+    crdate = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("pk",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("request", "product"),
+                condition=models.Q(isactive=True),
+                name="unique_active_request_line_product",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.request} - {self.quantity} x {self.product}"
 
 
 class RecordChange(models.Model):
