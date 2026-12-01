@@ -9758,6 +9758,26 @@ class UpgradeReminderTests(UpgradeTrackingTestCase):
         self.assertEqual(self.client.get("/api/stock/clients/999999/upgrades/").status_code, 404)
 
 
+class UpgradeCountWordingTests(UpgradeTrackingTestCase):
+    """The upgrade counts are records, so they are worded as upgrades."""
+
+    def test_counts_are_worded_as_upgrades(self):
+        self._upgrade()
+        self._upgrade(updater=Updater.objects.create(number="742"))
+
+        dashboard = build_dashboard(self.viewer)
+        clients = next(s for s in dashboard["sections"] if s["key"] == "clients")
+        stat = next(s for s in clients["stats"] if s["key"] == "upgrades_needed")
+        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        page = source[source.index("function ClientUpgradeRecordsPage"):source.index("function clientUpgradeClientPayload")]
+
+        # One client, two upgrades.
+        self.assertEqual((stat["label"], stat["value"]), ("Open upgrades", 2))
+        for detail in ("upgrades still to do", "completed upgrades", "open upgrades with a planned date"):
+            self.assertIn(f'detail: "{detail}"', page)
+        self.assertNotIn("clients already upgraded", source)
+
+
 class UpgradeCalendarTests(UpgradeTrackingTestCase):
     """The .ics download for one open upgrade."""
 

@@ -973,7 +973,7 @@ function OperationsPage({ data }) {
       href: data.routes.createClientUpgrade,
       recordsHref: data.routes.clientUpgradeRecords,
       enabled: enabled("Add Client Upgrade"),
-      count: count("upgrades_needed", "need an upgrade"),
+      count: count("upgrades_needed", "upgrades to do"),
       ...workflowMeta.create_client_upgrade
     },
     {
@@ -5044,7 +5044,7 @@ function ClientUpgradeRecordsPage({ data }) {
     {
       label: "Needs Upgrade",
       value: formatCount(countFor.needs_upgrade),
-      detail: "clients waiting for an upgrade",
+      detail: "upgrades still to do",
       icon: "clock-3",
       tone: countFor.needs_upgrade > 0 ? "warning" : "neutral",
       onClick: () => toggleFilter("needs_upgrade"),
@@ -5053,7 +5053,7 @@ function ClientUpgradeRecordsPage({ data }) {
     {
       label: "Upgraded",
       value: formatCount(countFor.upgraded),
-      detail: "clients already upgraded",
+      detail: "completed upgrades",
       icon: "check-circle-2",
       tone: "green",
       onClick: () => toggleFilter("upgraded"),
@@ -5062,7 +5062,7 @@ function ClientUpgradeRecordsPage({ data }) {
     {
       label: "Scheduled",
       value: formatCount(countFor.scheduled),
-      detail: "waiting clients with a planned date",
+      detail: "open upgrades with a planned date",
       icon: "refresh-cw",
       tone: "cyan",
       onClick: () => toggleFilter("scheduled"),

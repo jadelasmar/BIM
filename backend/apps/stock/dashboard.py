@@ -203,7 +203,7 @@ def clients_dashboard(user):
         upgrades = reverse("operations_client_upgrades")
         needed = client_upgrade_needed_count()
         stats.append(
-            _stat("upgrades_needed", "Need an upgrade", needed, f"{upgrades}?filter=needs_upgrade", "warning" if needed else None)
+            _stat("upgrades_needed", "Open upgrades", needed, f"{upgrades}?filter=needs_upgrade", "warning" if needed else None)
         )
         stats.append(
             _stat(
