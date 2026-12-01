@@ -8,6 +8,8 @@ from .models import (
     Brand,
     Category,
     Client,
+    ClientRequest,
+    ClientRequestLine,
     ClientReturnItem,
     ClientReturnRecord,
     ClientUpgradeRecord,
@@ -35,9 +37,23 @@ from .models import (
     Updater,
     is_low_stock_level,
 )
-from .selectors import group_members, group_stock_totals, movement_party, upgrade_due_group
+from .selectors import (
+    client_request_attention,
+    client_request_stock,
+    group_members,
+    group_stock_totals,
+    movement_party,
+    upgrade_due_group,
+)
 from .serials import generate_receiving_serials, generate_unit_serial
 from .services import (
+    advance_client_request,
+    cancel_client_request,
+    client_request_progress_label,
+    create_client_request,
+    reserve_client_request_stock,
+    step_back_client_request,
+    update_client_request,
     cancel_client_upgrade_record,
     create_client_upgrade_record,
     create_updater,
@@ -2275,6 +2291,13 @@ class ReceivingItemInputSerializer(serializers.Serializer):
     # Only matters when the receipt names a client to reserve for; lets one
     # receipt mix client stock and stock that stays available.
     reserve = serializers.BooleanField(required=False, default=True)
+    # The client request line these units fill; they are reserved for that
+    # request's client.
+    request_line = serializers.PrimaryKeyRelatedField(
+        queryset=ClientRequestLine.objects.filter(isactive=True),
+        required=False,
+        allow_null=True,
+    )
     # How many of the quantity have no typed serial. The backend makes a serial
     # for each and flags those units serial_is_generated; serial_numbers then
     # holds only the typed/scanned ones.
@@ -2371,6 +2394,7 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
     )
     reservation = serializers.SerializerMethodField()
     assignment = serializers.SerializerMethodField()
+    request_reservations = serializers.SerializerMethodField()
 
     class Meta:
         model = ReceivingRecord
@@ -2403,6 +2427,7 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             "assign_to_kind_input",
             "reservation",
             "assignment",
+            "request_reservations",
             "items",
             "crdate",
             "isactive",
@@ -2436,6 +2461,19 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             "reservation_number": reservation.reservation_number,
             "reserved_for": reservation.reserved_for,
         }
+
+    def get_request_reservations(self, obj):
+        # Only set on the response to the create call that filled client requests.
+        return [
+            {
+                "request_id": client_request.pk,
+                "request_number": client_request.request_number,
+                "client_name": client_request.client.name,
+                "reservation_id": reservation.pk,
+                "reservation_number": reservation.reservation_number,
+            }
+            for client_request, reservation in getattr(obj, "request_reservations", [])
+        ]
 
     def get_assignment(self, obj):
         # Only set on the response to the create call that also assigned the stock.
@@ -2841,6 +2879,330 @@ class ClientUpgradeRecordCancelSerializer(serializers.Serializer):
             )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
+
+
+class ClientRequestLineInputSerializer(serializers.Serializer):
+    product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())
+    quantity = serializers.IntegerField(min_value=1)
+
+
+class ClientRequestListSerializer(serializers.ListSerializer):
+    """Loads the stock side of every listed request at once."""
+
+    def to_representation(self, data):
+        records = list(data)
+        self.child.stock = client_request_stock(records)
+        return super().to_representation(records)
+
+
+class ClientRequestSerializer(serializers.ModelSerializer):
+    """A request with each line's availability and progress and the records
+    linked to it. A linked record list is null without that record's view
+    permission."""
+
+    client = serializers.PrimaryKeyRelatedField(
+        queryset=Client.objects.filter(isactive=True),
+        required=False,
+        allow_null=True,
+    )
+    client_name = serializers.CharField(source="client.name", read_only=True)
+    client_name_input = serializers.CharField(required=False, write_only=True, allow_blank=True)
+    line_inputs = ClientRequestLineInputSerializer(
+        many=True, write_only=True, required=True, allow_empty=False
+    )
+    handled_by = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    handled_by_name = serializers.SerializerMethodField()
+    handled_by_me = serializers.SerializerMethodField()
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True, default="")
+    created_by_name = serializers.SerializerMethodField()
+    cancelled_by_name = serializers.SerializerMethodField()
+    attention = serializers.SerializerMethodField()
+    lines = serializers.SerializerMethodField()
+    total_quantity = serializers.SerializerMethodField()
+    reservations = serializers.SerializerMethodField()
+    receivings = serializers.SerializerMethodField()
+    deliveries = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ClientRequest
+        list_serializer_class = ClientRequestListSerializer
+        fields = (
+            "id",
+            "request_number",
+            "request_date",
+            "client",
+            "client_name",
+            "client_name_input",
+            "reference",
+            "handled_by",
+            "handled_by_name",
+            "handled_by_me",
+            "status",
+            "status_label",
+            "po_sent_date",
+            "po_approved_date",
+            "po_number",
+            "order_date",
+            "supplier",
+            "supplier_name",
+            "expected_date",
+            "received_date",
+            "filled_from_stock",
+            "delivered_date",
+            "cancel_reason",
+            "cancelled_at",
+            "cancelled_by_name",
+            "notes",
+            "created_by_name",
+            "crdate",
+            "attention",
+            "total_quantity",
+            "line_inputs",
+            "lines",
+            "reservations",
+            "receivings",
+            "deliveries",
+        )
+        read_only_fields = (
+            "request_number",
+            "status",
+            "po_sent_date",
+            "po_approved_date",
+            "po_number",
+            "order_date",
+            "supplier",
+            "expected_date",
+            "received_date",
+            "filled_from_stock",
+            "delivered_date",
+            "cancel_reason",
+            "cancelled_at",
+            "crdate",
+        )
+        extra_kwargs = {
+            "request_date": {"required": False},
+            "reference": {"required": False, "allow_blank": True},
+            "notes": {"required": False, "allow_blank": True},
+        }
+
+    def _stock(self, obj):
+        stock = getattr(self, "stock", None)
+        if stock is None or obj.pk not in stock["requests"]:
+            stock = self.stock = client_request_stock([obj])
+        return stock
+
+    def _can_view(self, permission):
+        user = getattr(self.context.get("request"), "user", None)
+        return bool(user and user.has_perm(permission))
+
+    def get_handled_by_name(self, obj):
+        return user_display_name(obj.handled_by)
+
+    def get_handled_by_me(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        return bool(user and obj.handled_by_id == user.pk)
+
+    def get_created_by_name(self, obj):
+        return user_display_name(obj.created_by)
+
+    def get_cancelled_by_name(self, obj):
+        return user_display_name(obj.cancelled_by)
+
+    def get_attention(self, obj):
+        return client_request_attention(obj)
+
+    def get_lines(self, obj):
+        stock = self._stock(obj)
+        rows = []
+        for line in stock["lines"].get(obj.pk, []):
+            progress = stock["progress"][line.pk]
+            rows.append(
+                {
+                    "id": line.pk,
+                    "product": line.product_id,
+                    "product_name": str(line.product),
+                    "product_sku": line.product.sku,
+                    "quantity": line.quantity,
+                    "available_units": stock["available"].get(line.product_id, 0),
+                    "filled_count": progress["filled"],
+                    "reserved_count": progress["held"],
+                    "delivered_count": progress["delivered"],
+                    "received_count": progress["received"],
+                    "outstanding": max(line.quantity - progress["filled"], 0),
+                    "progress": client_request_progress_label(line.quantity, progress),
+                }
+            )
+        return rows
+
+    def get_total_quantity(self, obj):
+        return sum(line.quantity for line in self._stock(obj)["lines"].get(obj.pk, []))
+
+    def _linked(self, obj, kind, permission, number_field, date_field):
+        if not self._can_view(permission):
+            return None
+        return [
+            {
+                "id": record.pk,
+                number_field: getattr(record, number_field),
+                "date": getattr(record, date_field),
+                "status": record.status,
+                "status_label": record.get_status_display(),
+                "units": len(unit_ids),
+            }
+            for record, unit_ids in self._stock(obj)[kind].get(obj.pk, {}).values()
+        ]
+
+    def get_reservations(self, obj):
+        return self._linked(
+            obj,
+            "reservations",
+            stock_constants.VIEW_RESERVATION_RECORD,
+            "reservation_number",
+            "reserved_at",
+        )
+
+    def get_receivings(self, obj):
+        return self._linked(
+            obj,
+            "receivings",
+            stock_constants.VIEW_RECEIVING_RECORD,
+            "receiving_number",
+            "received_date",
+        )
+
+    def get_deliveries(self, obj):
+        return self._linked(
+            obj,
+            "deliveries",
+            stock_constants.VIEW_DELIVERY_RECORD,
+            "delivery_number",
+            "delivery_date",
+        )
+
+    def create(self, validated_data):
+        lines = validated_data.pop("line_inputs")
+        request = self.context.get("request")
+        try:
+            return create_client_request(
+                lines=lines,
+                created_by=request.user if request else None,
+                **validated_data,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+
+class ClientRequestCorrectionSerializer(serializers.Serializer):
+    """Header, line and reached-stage edits; absent fields are unchanged."""
+
+    client = serializers.PrimaryKeyRelatedField(
+        queryset=Client.objects.filter(isactive=True), required=False
+    )
+    client_name_input = serializers.CharField(required=False, allow_blank=True)
+    request_date = serializers.DateField(required=False)
+    reference = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    handled_by = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(), required=False, allow_null=True
+    )
+    notes = serializers.CharField(required=False, allow_blank=True)
+    line_inputs = ClientRequestLineInputSerializer(many=True, required=False, allow_empty=False)
+    po_sent_date = serializers.DateField(required=False)
+    po_approved_date = serializers.DateField(required=False)
+    po_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    order_date = serializers.DateField(required=False)
+    supplier = serializers.PrimaryKeyRelatedField(
+        queryset=Supplier.objects.all(), required=False
+    )
+    supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+    expected_date = serializers.DateField(required=False)
+
+    def update(self, instance, validated_data):
+        lines = validated_data.pop("line_inputs", None)
+        try:
+            return update_client_request(
+                instance,
+                lines=lines,
+                changed_by=getattr(self.context.get("request"), "user", None),
+                **validated_data,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+    def to_representation(self, instance):
+        return ClientRequestSerializer(instance, context=self.context).data
+
+
+class _ClientRequestActionSerializer(serializers.Serializer):
+    """One stage action on the request in context["client_request"]."""
+
+    def _run(self, service, **kwargs):
+        try:
+            return service(self.context["client_request"], **kwargs)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+    def _user(self):
+        return self.context["request"].user
+
+
+class ClientRequestAdvanceSerializer(_ClientRequestActionSerializer):
+    to_stage = serializers.CharField()
+    po_sent_date = serializers.DateField(required=False, allow_null=True)
+    po_approved_date = serializers.DateField(required=False, allow_null=True)
+    po_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    order_date = serializers.DateField(required=False, allow_null=True)
+    supplier = serializers.PrimaryKeyRelatedField(
+        queryset=Supplier.objects.filter(isactive=True), required=False, allow_null=True
+    )
+    supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+    expected_date = serializers.DateField(required=False, allow_null=True)
+
+    def save(self, **kwargs):
+        return self._run(advance_client_request, changed_by=self._user(), **self.validated_data)
+
+
+class ClientRequestStepBackSerializer(_ClientRequestActionSerializer):
+    reason = serializers.CharField(required=True, allow_blank=False)
+
+    def save(self, **kwargs):
+        return self._run(
+            step_back_client_request,
+            reason=self.validated_data["reason"],
+            changed_by=self._user(),
+        )
+
+
+class ClientRequestCancelSerializer(_ClientRequestActionSerializer):
+    cancel_reason = serializers.CharField(required=True, allow_blank=False)
+
+    def save(self, **kwargs):
+        return self._run(
+            cancel_client_request,
+            cancel_reason=self.validated_data["cancel_reason"],
+            cancelled_by=self._user(),
+        )
+
+
+class ClientRequestReserveLineSerializer(serializers.Serializer):
+    line = serializers.PrimaryKeyRelatedField(queryset=ClientRequestLine.objects.all())
+    unit_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+
+class ClientRequestReserveSerializer(_ClientRequestActionSerializer):
+    lines = ClientRequestReserveLineSerializer(many=True, allow_empty=False)
+
+    def save(self, **kwargs):
+        self._run(
+            reserve_client_request_stock,
+            selections=self.validated_data["lines"],
+            reserved_by=self._user(),
+        )
+        return self.context["client_request"]
 
 
 class RecordChangeSerializer(serializers.ModelSerializer):

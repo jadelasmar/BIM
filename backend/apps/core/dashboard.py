@@ -6,13 +6,19 @@ Every module contributes through a provider function (user -> {"section",
 it a provider and list it here -- see the standing rule in CLAUDE.md.
 """
 
-from apps.stock.dashboard import clients_dashboard, operations_dashboard, stock_dashboard
+from apps.stock.dashboard import (
+    client_requests_dashboard,
+    clients_dashboard,
+    operations_dashboard,
+    stock_dashboard,
+)
 
 from .backup_status import backup_dashboard
 
 DASHBOARD_PROVIDERS = (
     stock_dashboard,
     operations_dashboard,
+    client_requests_dashboard,
     clients_dashboard,
     backup_dashboard,
 )

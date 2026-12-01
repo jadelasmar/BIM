@@ -15,10 +15,15 @@ page shows its own rows and per-workflow counts from them).
 from django.urls import reverse
 
 from . import constants as stock_constants
+from .models import ClientRequest
 from .selectors import (
+    CLIENT_REQUEST_PO_WAIT_DAYS,
+    CLIENT_REQUEST_UNDELIVERED_DAYS,
     STALE_RECORD_DAYS,
     active_product_count,
     client_count,
+    client_request_attention_count,
+    client_request_stage_counts,
     client_upgrade_needed_count,
     client_upgrades_due_this_week_count,
     client_upgrades_due_today_count,
@@ -181,6 +186,62 @@ def operations_dashboard(user):
         "tone": "green",
         "href": reverse("operations") if user_can_use_stock_operations(user) else None,
         "linkLabel": "Open Operations",
+        "stats": stats,
+    }
+    return {"section": section, "attention": attention}
+
+
+def client_requests_dashboard(user):
+    if not user.has_perm(stock_constants.VIEW_CLIENT_REQUEST):
+        return {"section": None, "attention": []}
+
+    page = reverse("operations_client_requests")
+    counts = client_request_stage_counts()
+    labels = dict(ClientRequest.STATUS_CHOICES)
+    stats = [
+        _stat(f"requests_{status}", labels[status], count, f"{page}?stage={status}")
+        for status, count in counts.items()
+    ]
+
+    attention = []
+    # Listed under module "operations", so the Operations page shows them too.
+    for name, one, many, tone, icon in (
+        (
+            "waiting_po",
+            f"request waiting for a PO more than {CLIENT_REQUEST_PO_WAIT_DAYS} days",
+            f"requests waiting for a PO more than {CLIENT_REQUEST_PO_WAIT_DAYS} days",
+            "warning", "clock-3",
+        ),
+        (
+            "overdue_order",
+            "ordered request is past its expected date",
+            "ordered requests are past their expected date",
+            "danger", "triangle-alert",
+        ),
+        (
+            "undelivered",
+            f"request received more than {CLIENT_REQUEST_UNDELIVERED_DAYS} days ago is not delivered",
+            f"requests received more than {CLIENT_REQUEST_UNDELIVERED_DAYS} days ago are not delivered",
+            "warning", "delivery",
+        ),
+    ):
+        count = client_request_attention_count(name)
+        if count:
+            attention.append(
+                _attention(
+                    "operations", f"client_requests_{name}", count, one, many,
+                    f"{page}?attention={name}", tone, icon,
+                )
+            )
+
+    section = {
+        "key": "client_requests",
+        "title": "Client Requests",
+        "icon": "clipboard",
+        "tone": "orange",
+        "href": page,
+        "linkLabel": "Open Client Requests",
+        "headline": {"value": sum(counts.values()), "label": "open requests", "href": page},
         "stats": stats,
     }
     return {"section": section, "attention": attention}

@@ -124,6 +124,41 @@ urlpatterns = [
         api_views.RecordSignatureImageAPIView.as_view(),
         name="signature-image",
     ),
+    path(
+        "client-requests/",
+        api_views.ClientRequestListCreateAPIView.as_view(),
+        name="client-requests",
+    ),
+    path(
+        "client-requests/handlers/",
+        api_views.ClientRequestHandlerListAPIView.as_view(),
+        name="client-request-handlers",
+    ),
+    path(
+        "client-requests/<int:pk>/advance/",
+        api_views.ClientRequestAdvanceAPIView.as_view(),
+        name="client-request-advance",
+    ),
+    path(
+        "client-requests/<int:pk>/step-back/",
+        api_views.ClientRequestStepBackAPIView.as_view(),
+        name="client-request-step-back",
+    ),
+    path(
+        "client-requests/<int:pk>/cancel/",
+        api_views.ClientRequestCancelAPIView.as_view(),
+        name="client-request-cancel",
+    ),
+    path(
+        "client-requests/<int:pk>/reserve/",
+        api_views.ClientRequestReserveAPIView.as_view(),
+        name="client-request-reserve",
+    ),
+    path(
+        "client-requests/<int:pk>/",
+        api_views.ClientRequestDetailAPIView.as_view(),
+        name="client-request-detail",
+    ),
     path("updaters/", api_views.UpdaterListCreateAPIView.as_view(), name="updaters"),
     path("updaters/<int:pk>/", api_views.UpdaterDetailAPIView.as_view(), name="updater-detail"),
     path(

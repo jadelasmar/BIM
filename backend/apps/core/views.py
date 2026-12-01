@@ -65,6 +65,7 @@ WRITE_PAGE_PERMISSIONS = {
         stock_constants.ADD_CLIENT_RETURN_RECORD,
         stock_constants.CHANGE_PRODUCT_UNIT,
     ),
+    "operations_create_client_request": (stock_constants.ADD_CLIENT_REQUEST,),
     "operations_create_client_upgrade": (stock_constants.ADD_CLIENT_UPGRADE_RECORD,),
     "operations_create_updater": (stock_constants.ADD_UPDATER,),
     "operations_updater_rollout": (
@@ -246,6 +247,17 @@ def _command_center_initial_data(
             "canResolveRepair": user.has_perm(stock_constants.CHANGE_REPAIR_RECORD)
             and can_change_product_unit,
             "canCreateRemoval": can_create_removal,
+            "canViewClientRequest": user.has_perm(stock_constants.VIEW_CLIENT_REQUEST),
+            "canCreateClientRequest": user.has_perm(stock_constants.ADD_CLIENT_REQUEST),
+            "canEditClientRequest": user.has_perm(stock_constants.CHANGE_CLIENT_REQUEST),
+            "canStepBackClientRequest": user.has_perm(stock_constants.CHANGE_CLIENT_REQUEST)
+            and user.has_perm(stock_constants.STEP_BACK_CLIENT_REQUEST),
+            # Both also create a reservation and change units, so need its pair.
+            "canReserveForClientRequest": user.has_perm(stock_constants.CHANGE_CLIENT_REQUEST)
+            and can_create_reservation,
+            "canReceiveFromRequest": user.has_perm(stock_constants.CHANGE_CLIENT_REQUEST)
+            and can_create_reservation
+            and can_receive_stock,
             "canCreateClientReturn": can_create_client_return,
             "canCreateClientUpgrade": user.has_perm(stock_constants.ADD_CLIENT_UPGRADE_RECORD),
             "canEditClientUpgrade": user.has_perm(stock_constants.CHANGE_CLIENT_UPGRADE_RECORD),
@@ -299,6 +311,9 @@ def _command_center_initial_data(
             "repairDetail": "/api/stock/repairs/{id}/",
             "removals": "/api/stock/removals/",
             "removalDetail": "/api/stock/removals/{id}/",
+            "clientRequests": "/api/stock/client-requests/",
+            "clientRequestDetail": "/api/stock/client-requests/{id}/",
+            "clientRequestHandlers": "/api/stock/client-requests/handlers/",
             "recordHistory": "/api/stock/record-history/",
             "signatures": "/api/stock/signatures/",
             "clientUpgrades": "/api/stock/client-upgrades/",
@@ -337,6 +352,8 @@ def _command_center_initial_data(
             "createRemoval": reverse("operations_create_removal"),
             "createClientReturn": reverse("operations_create_client_return"),
             "createClientUpgrade": reverse("operations_create_client_upgrade"),
+            "clientRequests": reverse("operations_client_requests"),
+            "createClientRequest": reverse("operations_create_client_request"),
             "suppliers": reverse("suppliers"),
             "supplierNew": reverse("supplier_new"),
             "receivingRecords": reverse("operations_receiving"),
@@ -595,6 +612,14 @@ def _build_command_center_initial_data(request, current_path=None):
             "enabled": can_create_client_return,
             "description": "Record sold stock returned by a client",
             **ui_item("create_client_return"),
+        },
+        {
+            "href": reverse("operations_create_client_request")
+            if user.has_perm(stock_constants.ADD_CLIENT_REQUEST)
+            else None,
+            "enabled": user.has_perm(stock_constants.ADD_CLIENT_REQUEST),
+            "description": "Track a client request from email to delivery",
+            **ui_item("create_client_request"),
         },
         {
             "href": reverse("operations_create_client_upgrade")

@@ -30,6 +30,7 @@ export const workflowMeta = {
   create_repair: { icon: "wrench", tone: "pink" },
   create_removal: { icon: "package-x", tone: "danger" },
   create_client_return: { icon: "reset", tone: "yellow" },
+  create_client_request: { icon: "clipboard", tone: "orange" },
   create_client_upgrade: { icon: "refresh-cw", tone: "sky" },
   create_updater: { icon: "layers", tone: "indigo" },
   add_supplier: { icon: "suppliers", tone: "orange" },

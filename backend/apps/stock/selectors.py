@@ -10,8 +10,12 @@ from . import constants as stock_constants
 from .services import (
     _active_client_return_item_for_unit,
     _latest_completed_delivery_item_for_unit,
+    client_request_line_progress,
 )
 from .models import (
+    ClientRequest,
+    ClientRequestLine,
+    ReceivingItem,
     Client,
     ClientReturnItem,
     ClientReturnRecord,
@@ -124,6 +128,134 @@ def long_held_reservation_count(days=STALE_RECORD_DAYS):
         status=ReservationRecord.STATUS_ACTIVE,
         reserved_at__lt=timezone.now() - timedelta(days=days),
     ).count()
+
+
+# When an open client request needs attention: waiting for its PO for more than
+# this many days, or received this many days ago and still not delivered.
+CLIENT_REQUEST_PO_WAIT_DAYS = 3
+CLIENT_REQUEST_UNDELIVERED_DAYS = 7
+
+# name -> (status, date field, days): late once the date is more than that many
+# days ago. The Command Center counts and the list rows both use this.
+CLIENT_REQUEST_ATTENTION = {
+    "waiting_po": (ClientRequest.STATUS_WAITING_PO, "po_sent_date", CLIENT_REQUEST_PO_WAIT_DAYS),
+    "overdue_order": (ClientRequest.STATUS_ORDERED, "expected_date", 0),
+    "undelivered": (ClientRequest.STATUS_RECEIVED, "received_date", CLIENT_REQUEST_UNDELIVERED_DAYS),
+}
+
+
+def client_request_attention(client_request, today=None):
+    """The CLIENT_REQUEST_ATTENTION names that apply to this request."""
+    today = today or timezone.localdate()
+    names = []
+    for name, (status, field, days) in CLIENT_REQUEST_ATTENTION.items():
+        value = getattr(client_request, field)
+        if client_request.status == status and value and value < today - timedelta(days=days):
+            names.append(name)
+    return names
+
+
+def client_request_attention_count(name):
+    status, field, days = CLIENT_REQUEST_ATTENTION[name]
+    cutoff = timezone.localdate() - timedelta(days=days)
+    return ClientRequest.objects.filter(status=status, **{f"{field}__lt": cutoff}).count()
+
+
+def client_request_stage_counts():
+    """{status: number of requests} for the open stages."""
+    rows = (
+        ClientRequest.objects.filter(status__in=ClientRequest.OPEN_STATUSES)
+        .values_list("status")
+        .annotate(count=Count("pk"))
+        .order_by()
+    )
+    counts = dict(rows)
+    return {status: counts.get(status, 0) for status in ClientRequest.OPEN_STATUSES}
+
+
+def client_request_stock(client_requests):
+    """Everything the stock side says about these requests, in a fixed number of
+    queries: active lines, their progress, available units per product and the
+    linked reservations, receivings and deliveries."""
+    ids = [record.pk for record in client_requests]
+    lines = list(
+        ClientRequestLine.objects.filter(request_id__in=ids, isactive=True)
+        .select_related("product")
+        .order_by("pk")
+    )
+    lines_by_request = defaultdict(list)
+    for line in lines:
+        lines_by_request[line.request_id].append(line)
+    available = dict(
+        ProductUnit.objects.filter(
+            product_id__in={line.product_id for line in lines},
+            isactive=True,
+            status=ProductUnit.STATUS_AVAILABLE,
+        )
+        .values_list("product_id")
+        .annotate(count=Count("pk"))
+        .order_by()
+    )
+
+    # {request id: {record id: [record, {unit ids}]}}
+    reservations = defaultdict(dict)
+    reservation_units = {}
+    for item in (
+        ReservationItem.objects.filter(request_line__request_id__in=ids)
+        .select_related("reservation", "request_line")
+        .order_by("reservation_id", "pk")
+    ):
+        request_id = item.request_line.request_id
+        entry = reservations[request_id].setdefault(item.reservation_id, [item.reservation, set()])
+        entry[1].add(item.product_unit_id)
+        reservation_units[(item.reservation_id, item.product_unit_id)] = request_id
+
+    receivings = defaultdict(dict)
+    for item in (
+        ReceivingItem.objects.filter(request_line__request_id__in=ids)
+        .select_related("receiving", "request_line")
+        .order_by("receiving_id", "pk")
+    ):
+        entry = receivings[item.request_line.request_id].setdefault(
+            item.receiving_id, [item.receiving, set()]
+        )
+        entry[1].add(item.product_unit_id)
+
+    deliveries = defaultdict(dict)
+    for item in (
+        DeliveryItem.objects.filter(
+            delivery__from_reservation_id__in={key[0] for key in reservation_units}
+        )
+        .select_related("delivery")
+        .order_by("delivery_id", "pk")
+    ):
+        request_id = reservation_units.get((item.delivery.from_reservation_id, item.product_unit_id))
+        if request_id is None:
+            continue
+        entry = deliveries[request_id].setdefault(item.delivery_id, [item.delivery, set()])
+        entry[1].add(item.product_unit_id)
+
+    return {
+        "requests": set(ids),
+        "lines": lines_by_request,
+        "progress": client_request_line_progress(lines),
+        "available": available,
+        "reservations": reservations,
+        "receivings": receivings,
+        "deliveries": deliveries,
+    }
+
+
+def receivable_client_request_ids():
+    """Requests Receive Stock can fill: PO approved or ordered, with something
+    still outstanding."""
+    lines = list(
+        ClientRequestLine.objects.filter(
+            isactive=True, request__status__in=ClientRequest.RECEIVABLE_STATUSES
+        )
+    )
+    progress = client_request_line_progress(lines)
+    return {line.request_id for line in lines if progress[line.pk]["filled"] < line.quantity}
 
 
 def client_upgrade_needed_count():
@@ -1174,6 +1306,29 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
                 "title": client.name,
                 "subtitle": client.contact_person or client.phone or "",
                 "href": reverse("client_detail", kwargs={"pk": client.pk}),
+            },
+            limit,
+        )
+        if group:
+            groups.append(group)
+
+    if user.has_perm(stock_constants.VIEW_CLIENT_REQUEST):
+        matches = ClientRequest.objects.select_related("client").filter(
+            Q(request_number__icontains=query)
+            | Q(client__name__icontains=query)
+            | Q(reference__icontains=query)
+            | Q(po_number__icontains=query)
+            | Q(supplier__name__icontains=query)
+        ).order_by("-request_date", "-request_number")
+        group = _search_group(
+            "client_requests",
+            "Client Requests",
+            matches,
+            lambda client_request: {
+                "id": client_request.pk,
+                "title": client_request.request_number,
+                "subtitle": f"{client_request.client.name} - {client_request.get_status_display()}",
+                "href": reverse("operations_client_request_detail", kwargs={"pk": client_request.pk}),
             },
             limit,
         )

@@ -181,6 +181,11 @@ UI_TOKENS = {
         "icon": "package-x",
         "tone": "danger",
     },
+    "create_client_request": {
+        "label": "New Client Request",
+        "icon": "clipboard",
+        "tone": "orange",
+    },
     "create_client_upgrade": {
         "label": "Add Client Upgrade",
         "icon": "refresh-cw",

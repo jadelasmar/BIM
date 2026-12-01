@@ -10855,3 +10855,342 @@ class ClientRequestStockTests(ClientRequestTestCase):
             update_client_request(request, po_number="")
         with self.assertRaisesMessage(ValidationError, "Expected date cannot be before the order date."):
             update_client_request(request, expected_date=self.today - timedelta(days=1))
+
+
+class ClientRequestApiTests(ClientRequestTestCase):
+    BASE = "/api/stock/client-requests/"
+
+    def _member(self, username, group):
+        user = User.objects.create_user(username=username, password="test-pass")
+        user.groups.set([Group.objects.get(name=group)])
+        self.client.force_login(user)
+        return user
+
+    def _post(self, url, data):
+        return self.client.post(url, data, content_type="application/json")
+
+    def _patch(self, url, data):
+        return self.client.patch(url, data, content_type="application/json")
+
+    def _url(self, request, action=""):
+        return f"{self.BASE}{request.pk}/{action + '/' if action else ''}"
+
+    def _payload(self, **extra):
+        return {"client": self.acme.pk, "line_inputs": [{"product": self.product.pk, "quantity": 1}], **extra}
+
+    def test_viewer_reads_but_cannot_write(self):
+        request = self._request()
+        self._member("rq-viewer", "Viewer")
+
+        self.assertEqual(self.client.get(self.BASE).status_code, 200)
+        self.assertEqual(self.client.get(self._url(request)).status_code, 200)
+        history = self.client.get("/api/stock/record-history/", {"type": "client_request", "id": request.pk})
+        self.assertEqual(history.status_code, 200)
+        for response in (
+            self._post(self.BASE, self._payload()),
+            self._patch(self._url(request), {"notes": "x"}),
+            self._post(self._url(request, "advance"), {"to_stage": "waiting_po", "po_sent_date": str(self.today)}),
+            self._post(self._url(request, "step-back"), {"reason": "x"}),
+            self._post(self._url(request, "cancel"), {"cancel_reason": "x"}),
+            self._post(self._url(request, "reserve"), {"lines": []}),
+            self.client.get(f"{self.BASE}handlers/"),
+        ):
+            self.assertEqual(response.status_code, 403)
+        self.assertEqual(ClientRequest.objects.count(), 1)
+
+    def test_it_support_works_a_request_and_only_an_administrator_steps_back(self):
+        support = self._member("rq-support", "IT Support")
+
+        created = self._post(self.BASE, self._payload(reference="Email: POS", handled_by=support.pk))
+        self.assertEqual(created.status_code, 201, created.content)
+        request = ClientRequest.objects.get()
+        self.assertEqual((request.created_by, request.handled_by), (support, support))
+        edited = self._patch(self._url(request), {"notes": "Urgent", "handled_by": None})
+        self.assertEqual(edited.status_code, 200, edited.content)
+        self.assertEqual((edited.json()["notes"], edited.json()["handled_by"]), ("Urgent", None))
+        self.assertEqual(edited.json()["reference"], "Email: POS")
+        moved = self._post(self._url(request, "advance"), {"to_stage": "waiting_po", "po_sent_date": str(self.today)})
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(moved.json()["status"], "waiting_po")
+        repeated = self._post(self._url(request, "advance"), {"to_stage": "waiting_po", "po_sent_date": str(self.today)})
+        self.assertEqual(repeated.status_code, 400)
+        self.assertEqual(self._post(self._url(request, "step-back"), {"reason": "x"}).status_code, 403)
+
+        self._member("rq-admin", "Administrator")
+        self.assertEqual(self._post(self._url(request, "step-back"), {"reason": ""}).status_code, 400)
+        stepped = self._post(self._url(request, "step-back"), {"reason": "Not sent yet"})
+        self.assertEqual(stepped.status_code, 200, stepped.content)
+        self.assertEqual(stepped.json()["status"], "requested")
+
+        self.client.force_login(support)
+        cancelled = self._post(self._url(request, "cancel"), {"cancel_reason": "Dropped"})
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        self.assertEqual(cancelled.json()["status"], "cancelled")
+
+    def test_nobody_deletes_and_only_administrators_may_step_back(self):
+        for group in ("Administrator", "IT Support", "Viewer"):
+            codenames = set(Group.objects.get(name=group).permissions.values_list("codename", flat=True))
+            with self.subTest(group=group):
+                self.assertIn("view_clientrequest", codenames)
+                self.assertFalse(codenames & {"delete_clientrequest", "delete_clientrequestline"})
+                self.assertEqual("add_clientrequest" in codenames, group != "Viewer")
+                self.assertEqual("change_clientrequest" in codenames, group != "Viewer")
+                self.assertEqual("step_back_clientrequest" in codenames, group == "Administrator")
+        request = self._request()
+        superuser = User.objects.create_superuser("rq-root", "root@example.com", "test-pass")
+        self.client.force_login(superuser)
+        self.assertEqual(self.client.delete(self._url(request)).status_code, 405)
+        admin_request = RequestFactory().get("/")
+        admin_request.user = superuser
+        model_admin = admin.site._registry[ClientRequest]
+        self.assertFalse(model_admin.has_delete_permission(admin_request))
+        self.assertFalse(model_admin.has_change_permission(admin_request))
+
+    def test_reserving_needs_request_reservation_and_unit_permissions(self):
+        unit = self._unit("API-1")
+        request = self._request()
+        payload = {"lines": [{"line": self._line(request).pk, "unit_ids": [unit.pk]}]}
+        needed = ("change_clientrequest", "add_reservationrecord", "change_productunit")
+        for missing in needed:
+            with self.subTest(missing=missing):
+                self._login(*[code for code in needed if code != missing])
+                self.assertEqual(self._post(self._url(request, "reserve"), payload).status_code, 403)
+        self.assertFalse(ReservationRecord.objects.exists())
+
+        self._login(*needed, "view_reservationrecord")
+        response = self._post(self._url(request, "reserve"), payload)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["status"], "received")
+        self.assertEqual(len(response.json()["reservations"]), 1)
+        self.assertEqual(self._movements(unit), ["reserved"])
+
+    def test_cancelling_needs_release_permissions_only_when_it_releases(self):
+        empty = self._request()
+        held = self._request()
+        self._reserve(held, [self._unit("API-2")])
+        self._login("change_clientrequest")
+        self.assertEqual(self._post(self._url(empty, "cancel"), {"cancel_reason": "x"}).status_code, 200)
+        needed = ("change_clientrequest", "change_reservationrecord", "change_productunit")
+        for missing in needed:
+            with self.subTest(missing=missing):
+                self._login(*[code for code in needed if code != missing])
+                response = self._post(self._url(held, "cancel"), {"cancel_reason": "x"})
+                self.assertEqual(response.status_code, 403)
+        self.assertEqual(self._status(held), "received")
+
+        self._login(*needed)
+        self.assertEqual(self._post(self._url(held, "cancel"), {"cancel_reason": "x"}).status_code, 200)
+        self.assertEqual(self._status(held), "cancelled")
+
+    def test_receiving_from_requests_needs_its_permissions_and_fills_them(self):
+        first = self._order(self._request())
+        second = self._order(self._request(client=self.beta, lines=[(self.pos, 1)]))
+        payload = {
+            "supplier": self.supplier.pk,
+            "po_number": "PO-1",
+            "item_inputs": [
+                {"product": self.product.pk, "quantity": 1, "auto_serial_count": 1, "request_line": self._line(first).pk},
+                {"product": self.pos.pk, "quantity": 1, "serial_numbers": ["API-POS"], "request_line": self._line(second, self.pos).pk},
+            ],
+        }
+        base = ("add_receivingrecord", "add_productunit")
+        needed = ("change_clientrequest", "add_reservationrecord", "change_productunit")
+        for missing in needed:
+            with self.subTest(missing=missing):
+                self._login(*base, *[code for code in needed if code != missing])
+                self.assertEqual(self._post("/api/stock/receiving-records/", payload).status_code, 403)
+        self.assertFalse(ReceivingRecord.objects.exists())
+
+        self._login(*base, *needed)
+        response = self._post("/api/stock/receiving-records/", payload)
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(
+            [row["request_number"] for row in response.json()["request_reservations"]],
+            [first.request_number, second.request_number],
+        )
+        self.assertEqual((self._status(first), self._status(second)), ("received", "received"))
+        generic = ProductUnit.objects.get(product=self.product)
+        self.assertTrue(generic.serial_is_generated)
+        self.assertEqual(self._movements(generic), ["received", "reserved"])
+
+    def test_payload_has_progress_availability_and_linked_records(self):
+        stocked = self._unit("PAY-1")
+        self._unit("PAY-2")
+        request = self._order(self._request(lines=[(self.product, 1), (self.pos, 2)], handled_by=self.user))
+        reservation = self._reserve(request, [stocked])
+        receiving = self._receive((self._line(request, self.pos), ["PAY-R"]))
+        delivery = self._deliver(reservation)
+        self._member("rq-reader", "Viewer")
+
+        body = self.client.get(self._url(request)).json()
+
+        self.assertEqual((body["status"], body["status_label"], body["client_name"]), ("ordered", "Ordered", "Acme"))
+        self.assertEqual((body["supplier_name"], body["po_number"], body["handled_by_name"]), ("Parts Co", "PO-1", "stock-staff"))
+        self.assertFalse(body["handled_by_me"])
+        lines = {line["product_name"]: line for line in body["lines"]}
+        self.assertEqual(
+            [lines["Zebra scanner"][key] for key in ("quantity", "available_units", "delivered_count", "outstanding", "progress")],
+            [1, 1, 1, 0, "1 of 1 delivered"],
+        )
+        self.assertEqual(
+            [lines["Sunmi POS"][key] for key in ("quantity", "available_units", "received_count", "outstanding", "progress")],
+            [2, 0, 1, 1, "1 of 2 received"],
+        )
+        self.assertEqual(body["total_quantity"], 3)
+        self.assertEqual(len(body["reservations"]), 2)
+        self.assertEqual(
+            [(row["receiving_number"], row["units"]) for row in body["receivings"]],
+            [(receiving.receiving_number, 1)],
+        )
+        self.assertEqual(
+            [(row["delivery_number"], row["units"], row["status"]) for row in body["deliveries"]],
+            [(delivery.delivery_number, 1, "completed")],
+        )
+
+        self._login("view_clientrequest")
+        limited = self.client.get(self._url(request)).json()
+        self.assertEqual((limited["reservations"], limited["receivings"], limited["deliveries"]), (None, None, None))
+
+    def test_list_filters_and_query_count(self):
+        first = self._request(reference="Email about scanners")
+        self._order(self._request(client=self.beta))
+        delivered = self._request()
+        self._deliver(self._reserve(delivered, [self._unit("LST-1")]))
+        self._member("rq-list", "IT Support")
+
+        def numbers(**params):
+            return {row["request_number"] for row in self.client.get(self.BASE, params).json()}
+
+        self.assertEqual(len(numbers()), 3)
+        self.assertEqual(numbers(client=self.acme.pk), {first.request_number, delivered.request_number})
+        self.assertEqual(numbers(client=self.acme.pk, open=1), {first.request_number})
+        self.assertEqual(numbers(q="about scanners"), {first.request_number})
+        self.assertEqual(numbers(client="abc"), set())
+        self.assertEqual(len(numbers(receivable=1)), 1)
+        with CaptureQueriesContext(connection) as three:
+            self.client.get(self.BASE)
+        self._request()
+        self._request()
+        with CaptureQueriesContext(connection) as five:
+            self.client.get(self.BASE)
+        self.assertEqual(len(five), len(three))
+
+    def test_handlers_hide_pending_and_inactive_users(self):
+        User.objects.create_user(username="pending-new.hire", password="test-pass")
+        User.objects.create_user(username="gone", password="test-pass", is_active=False)
+        self._member("rq-picker", "IT Support")
+
+        names = [row["name"] for row in self.client.get(f"{self.BASE}handlers/").json()]
+
+        self.assertIn("rq-picker", names)
+        self.assertNotIn("pending-new.hire", names)
+        self.assertNotIn("gone", names)
+
+    def test_global_search_finds_requests(self):
+        request = self._order(self._request(reference="Re: kitchen terminal"))
+        self._member("rq-search", "Viewer")
+
+        for query in (request.request_number, "Acme", "kitchen term", "PO-1", "Parts Co"):
+            with self.subTest(query=query):
+                groups = self.client.get("/api/stock/search/", {"q": query}).json()["groups"]
+                group = next(group for group in groups if group["key"] == "client_requests")
+                self.assertEqual(group["label"], "Client Requests")
+                result = group["results"][0]
+                self.assertEqual(result["title"], request.request_number)
+                self.assertEqual(result["subtitle"], "Acme - Ordered")
+                self.assertEqual(result["href"], f"/operations/client-requests/{request.pk}/")
+        self._login("view_client")
+        keys = [g["key"] for g in self.client.get("/api/stock/search/", {"q": "Acme"}).json()["groups"]]
+        self.assertNotIn("client_requests", keys)
+
+    def test_pages_and_initial_data(self):
+        request = self._request()
+        self._member("rq-pages", "IT Support")
+        for url in ("/operations/client-requests/", "/operations/client-requests/new/", f"/operations/client-requests/{request.pk}/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+        permissions = self.client.get("/").context["initial_data"]["permissions"]
+        self.assertTrue(permissions["canCreateClientRequest"])
+        self.assertTrue(permissions["canReceiveFromRequest"])
+        self.assertFalse(permissions["canStepBackClientRequest"])
+
+        self._member("rq-pages-viewer", "Viewer")
+        self.assertEqual(self.client.get("/operations/client-requests/new/").status_code, 403)
+        self.assertEqual(self.client.get("/operations/client-requests/").status_code, 200)
+
+
+class ClientRequestDashboardTests(ClientRequestTestCase):
+    def _aged(self, request, **fields):
+        ClientRequest.objects.filter(pk=request.pk).update(**fields)
+        return request
+
+    def _viewer(self):
+        user = User.objects.create_user(username="rq-dash", password="test-pass")
+        user.groups.clear()
+        user.user_permissions.add(Permission.objects.get(codename="view_clientrequest"))
+        return User.objects.get(pk=user.pk)
+
+    def test_counts_by_stage_and_attention_at_the_thresholds(self):
+        ago = lambda days: self.today - timedelta(days=days)
+        self._request()
+        # Waiting for PO: exactly 3 days is not yet late, 4 days is.
+        for days in (3, 4):
+            self._aged(self._request(), status="waiting_po", po_sent_date=ago(days))
+        # Ordered: due today is not late, yesterday is.
+        for days in (0, 1, 2):
+            self._aged(self._request(), status="ordered", expected_date=ago(days))
+        # Received: exactly 7 days is not yet late, 8 days is.
+        for days in (7, 8):
+            self._aged(self._request(), status="received", received_date=ago(days))
+        self._aged(self._request(), status="delivered", received_date=ago(30), expected_date=ago(30))
+        self._aged(self._request(), status="cancelled", po_sent_date=ago(30))
+
+        dashboard = build_dashboard(self._viewer())
+
+        section = next(s for s in dashboard["sections"] if s["key"] == "client_requests")
+        self.assertEqual(
+            [(stat["key"], stat["value"]) for stat in section["stats"]],
+            [
+                ("requests_requested", 1),
+                ("requests_waiting_po", 2),
+                ("requests_po_approved", 0),
+                ("requests_ordered", 3),
+                ("requests_received", 2),
+            ],
+        )
+        self.assertEqual(section["headline"]["value"], 8)
+        self.assertEqual(section["stats"][1]["href"], "/operations/client-requests/?stage=waiting_po")
+        rows = {row["key"]: row for row in dashboard["attention"]}
+        self.assertEqual(
+            {key: (row["count"], row["href"]) for key, row in rows.items()},
+            {
+                "client_requests_waiting_po": (1, "/operations/client-requests/?attention=waiting_po"),
+                "client_requests_overdue_order": (2, "/operations/client-requests/?attention=overdue_order"),
+                "client_requests_undelivered": (1, "/operations/client-requests/?attention=undelivered"),
+            },
+        )
+        self.assertEqual(
+            rows["client_requests_waiting_po"]["label"], "request waiting for a PO more than 3 days"
+        )
+        self.assertEqual({row["module"] for row in rows.values()}, {"operations"})
+
+        # The list rows the links filter to are exactly the counted ones.
+        self.client.force_login(self._viewer_login())
+        listed = self.client.get("/api/stock/client-requests/").json()
+        for name in ("waiting_po", "overdue_order", "undelivered"):
+            self.assertEqual(
+                len([row for row in listed if name in row["attention"]]),
+                rows[f"client_requests_{name}"]["count"],
+            )
+
+    def _viewer_login(self):
+        return User.objects.get(username="rq-dash")
+
+    def test_nothing_without_the_view_permission(self):
+        self._request()
+        user = User.objects.create_user(username="rq-none", password="test-pass")
+        user.groups.clear()
+
+        self.assertEqual(build_dashboard(User.objects.get(pk=user.pk)), {"attention": [], "sections": []})

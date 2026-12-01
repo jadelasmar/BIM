@@ -3284,6 +3284,18 @@ def step_back_client_request(client_request, *, reason, changed_by=None):
     return client_request
 
 
+def client_request_active_reservations(client_request):
+    """The reservations cancelling this request would release: active, linked to
+    it and still for its client (one moved to someone else is no longer its)."""
+    return ReservationRecord.objects.filter(
+        pk__in=ReservationItem.objects.filter(
+            request_line__request=client_request
+        ).values("reservation_id"),
+        status=ReservationRecord.STATUS_ACTIVE,
+        reserved_for_client=client_request.client_id,
+    ).order_by("pk")
+
+
 @transaction.atomic
 def cancel_client_request(client_request, *, cancel_reason, cancelled_by=None):
     """Cancel the request and release the reservations it holds, through the
@@ -3312,14 +3324,7 @@ def cancel_client_request(client_request, *, cancel_reason, cancelled_by=None):
         cancelled_by,
     )
 
-    # A reservation moved to someone else since is no longer this request's.
-    for reservation in ReservationRecord.objects.filter(
-        pk__in=ReservationItem.objects.filter(
-            request_line__request=client_request
-        ).values("reservation_id"),
-        status=ReservationRecord.STATUS_ACTIVE,
-        reserved_for_client=client_request.client,
-    ).order_by("pk"):
+    for reservation in client_request_active_reservations(client_request):
         release_reservation_record(
             reservation,
             released_by=cancelled_by,

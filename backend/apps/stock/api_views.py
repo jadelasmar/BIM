@@ -20,6 +20,7 @@ from .models import (
     Brand,
     Category,
     Client,
+    ClientRequest,
     ClientReturnRecord,
     ClientUpgradeRecord,
     RecordChange,
@@ -52,8 +53,15 @@ from .selectors import (
     rollout_candidates,
     updaters_with_counts,
     current_versions,
+    receivable_client_request_ids,
 )
 from .serializers import (
+    ClientRequestSerializer,
+    ClientRequestCorrectionSerializer,
+    ClientRequestAdvanceSerializer,
+    ClientRequestStepBackSerializer,
+    ClientRequestCancelSerializer,
+    ClientRequestReserveSerializer,
     UpdaterSerializer,
     user_display_name,
     BrandSerializer,
@@ -93,7 +101,7 @@ from .serializers import (
     UpgradeRolloutSerializer,
     ProductUnitCorrectionSerializer,
 )
-from .services import create_stock_movement
+from .services import client_request_active_reservations, create_stock_movement
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
 
@@ -1083,6 +1091,11 @@ class ReceivingRecordListCreateAPIView(WritePermissionRequiredMixin, generics.Li
             # Assigning on receipt also creates an assignment and changes unit status.
             _require_perm(self.request.user, stock_constants.ADD_ISSUE_RECORD)
             _require_perm(self.request.user, stock_constants.CHANGE_PRODUCT_UNIT)
+        if any(item.get("request_line") for item in data.get("item_inputs", [])):
+            # Receiving for a client request also reserves the units and moves it.
+            _require_perm(self.request.user, stock_constants.CHANGE_CLIENT_REQUEST)
+            _require_perm(self.request.user, stock_constants.ADD_RESERVATION_RECORD)
+            _require_perm(self.request.user, stock_constants.CHANGE_PRODUCT_UNIT)
         serializer.save()
 
 
@@ -1638,6 +1651,144 @@ class ClientUpgradeRecordCancelAPIView(APIView):
         return Response(ClientUpgradeRecordSerializer(upgrade).data)
 
 
+def _client_requests():
+    return ClientRequest.objects.all().select_related(
+        "client", "supplier", "handled_by", "created_by", "cancelled_by"
+    )
+
+
+class ClientRequestListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView):
+    """Filters: q, client, open=1 (still being worked on), receivable=1 (Receive
+    Stock can fill it)."""
+
+    serializer_class = ClientRequestSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {"POST": (stock_constants.ADD_CLIENT_REQUEST,)}
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_CLIENT_REQUEST)
+        queryset = _client_requests()
+        params = self.request.query_params
+        query = params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(
+                Q(request_number__icontains=query)
+                | Q(client__name__icontains=query)
+                | Q(reference__icontains=query)
+                | Q(po_number__icontains=query)
+                | Q(supplier__name__icontains=query)
+            )
+        client = params.get("client", "").strip()
+        if client:
+            if not client.isdecimal() or len(client) > 18:
+                return queryset.none()
+            queryset = queryset.filter(client_id=int(client))
+        if params.get("open") == "1":
+            queryset = queryset.filter(status__in=ClientRequest.OPEN_STATUSES)
+        if params.get("receivable") == "1":
+            queryset = queryset.filter(pk__in=receivable_client_request_ids())
+        return queryset
+
+    def perform_create(self, serializer):
+        _require_perm(self.request.user, stock_constants.ADD_CLIENT_REQUEST)
+        serializer.save()
+
+
+class ClientRequestDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUpdateAPIView):
+    serializer_class = ClientRequestSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {
+        "PUT": (stock_constants.CHANGE_CLIENT_REQUEST,),
+        "PATCH": (stock_constants.CHANGE_CLIENT_REQUEST,),
+    }
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return ClientRequestCorrectionSerializer
+        return ClientRequestSerializer
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_CLIENT_REQUEST)
+        return _client_requests()
+
+    def perform_update(self, serializer):
+        _require_perm(self.request.user, stock_constants.CHANGE_CLIENT_REQUEST)
+        serializer.save()
+
+
+class ClientRequestActionAPIView(APIView):
+    """POST one stage action; answers with the updated request."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+    serializer_class = None
+    required_permissions = (stock_constants.CHANGE_CLIENT_REQUEST,)
+
+    def extra_permissions(self, client_request):
+        return ()
+
+    def post(self, request, pk):
+        for permission in self.required_permissions:
+            _require_perm(request.user, permission)
+        client_request = get_object_or_404(ClientRequest, pk=pk)
+        for permission in self.extra_permissions(client_request):
+            _require_perm(request.user, permission)
+        context = {"request": request, "client_request": client_request}
+        serializer = self.serializer_class(data=request.data, context=context)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            ClientRequestSerializer(
+                _client_requests().get(pk=pk), context={"request": request}
+            ).data
+        )
+
+
+class ClientRequestAdvanceAPIView(ClientRequestActionAPIView):
+    serializer_class = ClientRequestAdvanceSerializer
+
+
+class ClientRequestStepBackAPIView(ClientRequestActionAPIView):
+    serializer_class = ClientRequestStepBackSerializer
+    required_permissions = (
+        stock_constants.CHANGE_CLIENT_REQUEST,
+        stock_constants.STEP_BACK_CLIENT_REQUEST,
+    )
+
+
+class ClientRequestCancelAPIView(ClientRequestActionAPIView):
+    serializer_class = ClientRequestCancelSerializer
+
+    def extra_permissions(self, client_request):
+        # Releasing reservations changes them and their units.
+        if client_request_active_reservations(client_request).exists():
+            return (
+                stock_constants.CHANGE_RESERVATION_RECORD,
+                stock_constants.CHANGE_PRODUCT_UNIT,
+            )
+        return ()
+
+
+class ClientRequestReserveAPIView(ClientRequestActionAPIView):
+    serializer_class = ClientRequestReserveSerializer
+    required_permissions = (
+        stock_constants.CHANGE_CLIENT_REQUEST,
+        stock_constants.ADD_RESERVATION_RECORD,
+        stock_constants.CHANGE_PRODUCT_UNIT,
+    )
+
+
+class ClientRequestHandlerListAPIView(APIView):
+    """Users a request can be handled by: ids and display names only."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        if not request.user.has_perm(stock_constants.ADD_CLIENT_REQUEST):
+            _require_perm(request.user, stock_constants.CHANGE_CLIENT_REQUEST)
+        rows = [{"id": user.pk, "name": user_display_name(user)} for user in assignable_users()]
+        return Response(sorted(rows, key=lambda row: row["name"].casefold()))
+
+
 class RecordHistoryAPIView(APIView):
     """Edit history of one record: GET ?type=delivery&id=4 -> newest edits first.
     The caller needs the view permission of the record's own type."""
@@ -1650,6 +1801,7 @@ class RecordHistoryAPIView(APIView):
         "issue": stock_constants.VIEW_ISSUE_RECORD,
         "repair": stock_constants.VIEW_REPAIR_RECORD,
         "client_return": stock_constants.VIEW_CLIENT_RETURN_RECORD,
+        "client_request": stock_constants.VIEW_CLIENT_REQUEST,
         "client_upgrade": stock_constants.VIEW_CLIENT_UPGRADE_RECORD,
         "updater": stock_constants.VIEW_UPDATER,
         "product_unit": stock_constants.VIEW_PRODUCT_UNIT,
