@@ -2,64 +2,30 @@
 
 BIM Nexus is an internal IT operations platform built for BIMPOS. The current implemented business area is Inventory: product definitions, physical stock units, stock entry, deliveries, and operational visibility.
 
-This documentation describes the current codebase. It is the source of truth for future development.
+These docs describe the current codebase and are the source of truth for future development.
 
-## Technology Stack
+## Which docs to read
 
-- Backend: Django, Django REST Framework
-- Frontend: React, Vite, Tailwind CSS
-- Auth/admin/source of truth: Django
-- Local database: SQLite at `db.sqlite3`
-- Frontend build output: `backend/static/frontend/`
-- Uploaded media: `backend/media/`
+Find your task and read only the docs on that row, going to the named section where there is one. A task that spans rows reads each of them.
 
-## Quick Start
+| Task | Read |
+|---|---|
+| Backend workflow: services, API, permissions, record history | [Backend](Backend.md) |
+| UI page or component | [Frontend](Frontend.md), [Design System](DesignSystem.md) |
+| Schema change or migration | [Database](Database.md), [Backend: Domain model](Backend.md#domain-model) |
+| New module or record type | [Backend: Extending the stock app](Backend.md#extending-the-stock-app), [Code Map](CodeMap.md) |
+| Global search | [Backend: Extending the stock app](Backend.md#extending-the-stock-app), [Frontend: Clickable rows](Frontend.md#clickable-rows-and-references) |
+| Command Center and dashboard cards | [Backend: Extending the stock app](Backend.md#extending-the-stock-app) |
+| Printing and signatures | [Backend: Record signatures](Backend.md#record-signatures), [Frontend: Signatures and printable notes](Frontend.md#signatures-and-printable-notes) |
+| Client versions and upgrades | [Backend](Backend.md#client-versions-and-upgrades), [Frontend](Frontend.md#client-versions-and-upgrades) |
+| Client requests | [Backend](Backend.md#client-requests), [Frontend](Frontend.md#client-requests) |
+| Generic (no-serial) units | [Backend](Backend.md#generic-no-serial-units), [Frontend](Frontend.md#generic-no-serial-units-in-the-ui) |
+| Tests, local setup, tooling, UI checks | [Development](Development.md) |
+| Deploy and ops: release, backups, rollback | [Development: Deployment Notes](Development.md#deployment-notes) |
+| Office testing pass | [Office Testing](OfficeTesting.md) |
+| Finding where code lives | [Code Map](CodeMap.md) |
+| App structure, routing, build pipeline | [Architecture](Architecture.md) |
+| Code style | [Coding Standards](CodingStandards.md) |
+| Priorities and the day-to-day list | [Backlog](Backlog.md), [Roadmap](Roadmap.md) |
 
-Backend:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
-cd backend
-python manage.py migrate
-python manage.py runserver
-```
-
-Frontend build:
-
-```powershell
-cd frontend
-npm install
-npm run build
-```
-
-Open:
-
-```text
-http://127.0.0.1:8000/
-```
-
-## Folder Overview
-
-```text
-BIM/
-  backend/       Django project, apps, templates, static, media
-  frontend/      React/Vite/Tailwind source
-  docs/          Project documentation
-  README.md      Root project overview
-  db.sqlite3     Local development database
-```
-
-## Documentation Index
-
-- [Architecture](Architecture.md)
-- [Code Map](CodeMap.md)
-- [Design System](DesignSystem.md)
-- [Backend](Backend.md)
-- [Frontend](Frontend.md)
-- [Database](Database.md)
-- [Development](Development.md)
-- [Office Testing](OfficeTesting.md)
-- [Roadmap](Roadmap.md)
-- [Coding Standards](CodingStandards.md)
+[BacklogDone](BacklogDone.md) is the archive of finished backlog items; read it only to look up past work.
