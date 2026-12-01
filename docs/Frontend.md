@@ -21,6 +21,13 @@ frontend/src/
   utils/
 ```
 
+## Single-file router and duplicated tokens
+
+- `routes/AppRouter.jsx` (about 7,600 lines, about 90 components) holds every page of the app. It is functionally complete; splitting it into per-module files is a planned refactor and a known maintainability risk. The stock tests read its source (`REACT_APP_SOURCE` in `backend/apps/stock/tests/`) to assert UI wiring, so the split happens deliberately, with those assertions updated, never as a side effect of another change.
+- `pages/auth/AuthPages.jsx` (login and password setup) posts server-rendered form actions; it is not API-driven.
+- UI tokens are duplicated by design: `backend/apps/core/ui_config.py` (icon, label and tone per feature key) mirrors `constants/uiRegistry.js` and `constants/statusStyles.js`. The backend sends rendering hints in `initial_data`; the frontend keeps its own copy for client-rendered pages that get no fresh server data.
+- Assets and Knowledge Base are stubbed everywhere on purpose (`disabled_ui_item(...)`, `enabled: False`, `href: None`). They are future modules, not missing features.
+
 ## Entry Flow
 
 - `main.jsx` reads JSON from `#bim-nexus-initial-data`.

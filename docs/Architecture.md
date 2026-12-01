@@ -18,6 +18,8 @@ Browser
   -> db.sqlite3
 ```
 
+Django serves a single shell template (`bim/react_app.html`) with server-injected `initial_data` (permissions, nav, KPIs, current path). React hydrates on top and handles client-side routing based on `initialData.currentPath`. All other Django page URLs (see `backend/apps/core/urls.py`) intentionally point at the same `module_launcher` view: the URL exists for direct linking and refresh, but the view switching itself happens in React, not Django. After the initial load, all stock reads and writes go through the REST API under `/api/stock/`.
+
 ## Responsibilities
 
 ### Django

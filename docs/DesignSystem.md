@@ -150,6 +150,17 @@ Invalid inputs reuse the shared `Input` error state, including a red border/focu
 
 Authentication forms use controlled inputs when values must survive client-side validation. Backend responses may restore non-sensitive identity fields, but password inputs always render empty after server validation.
 
+### Workflow field order
+
+On the six "Information" panels (Receive Stock/Add Unit, Create Delivery, Create Reservation, Create Issue, Create Repair, Create Client Return) and their matching Summary panels, fields follow one fixed sequence:
+
+1. The record's date field (Receiving/Entry Date, Delivery Date, Expected Release Date, Issue Date, Repair Date, Return Date).
+2. The external-party field(s) (Supplier, Client, Reserved For, Issued To, Received From).
+3. Our own internal-reference fields (PO Number, Supplier Invoice Number, Department, Branch/Site, Repair Location, Technician, Resolution, and similar).
+4. Notes, always last.
+
+Apply this to any new workflow page. Keep the form and its Summary panel in the same order: when reordering fields on a form, update any summary or preview panel showing the same fields as part of the same task, unless told otherwise.
+
 ## Tables
 
 - Wrapper: `overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel`

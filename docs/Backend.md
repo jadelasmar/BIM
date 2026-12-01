@@ -67,6 +67,42 @@ Owns Inventory:
 
 The package path is `apps.stock`, but the Django app label remains `bim_stock` for migration and permission compatibility.
 
+## Domain model
+
+`Product` is a catalogue entry (category + brand + model, generates its own SKU). `ProductUnit` is one physical, serialized item, the thing that actually moves through statuses: `available → reserved/issued/repair/sold`, and back.
+
+- `sold` and `removed` are the two terminal statuses. A unit only leaves `sold` via its own workflow (Client Return); a unit never leaves `removed` (it is permanent: damaged beyond repair, lost, stolen, or written off).
+- `inactive` is a third, legacy-style status still set by receiving cancellation and by resolving a repair as "Deactivate unit" (the unit also gets `isactive=False`). It is not part of `IN_STOCK_STATUSES`.
+- `Product.total_units` (`ProductUnit.IN_STOCK_STATUSES`) is available + reserved + issued + repair only. `sold` and `removed` units have permanently left inventory and never count toward it.
+
+Every workflow has a `*Record` (the transaction header: `ReceivingRecord`, `DeliveryRecord`, `ReservationRecord`, `IssueRecord`, `RepairRecord`, `ClientReturnRecord`, `RemovalRecord`) and a `*Item` (the line linking that record to specific `ProductUnit`s). Every record type auto-generates a sequential human-readable number per year (`RCV-2026-0001`, `DLV-2026-0001`, `RMV-2026-0001`, etc.) in its own `save()`.
+
+A unit received or added without a typed serial is a [generic unit](#generic-no-serial-units). `serial_is_generated` is set in the serializers, not in `services.py`. Unit pickers offer generic units per product by quantity (oldest first) and record pages show them as one line with a count (see [Frontend](Frontend.md#generic-no-serial-units-in-the-ui)).
+
+`StockMovement` is an append-only audit log. Every status transition on a `ProductUnit`, anywhere in the app, must create a corresponding `StockMovement` row via `services.create_stock_movement()`. This is not optional bookkeeping: it is how the product detail page's movement history and the audit trail work. A new way to change a unit's status needs the matching movement entry.
+
+`ClientRequest` (`REQ`, `/operations/client-requests/...`) tracks a [client request](#client-requests) from email to delivery. It is not a stock workflow and never touches a `ProductUnit`: `ReservationItem.request_line` and `ReceivingItem.request_line` link it to stock records, and `services.sync_client_request()` derives its Received / Delivered status. A service that releases, cancels, delivers or receives those records must call it. It stores a PO number only, never prices or approvals.
+
+## Workflow conventions
+
+The rules themselves are the numbered conventions in [CLAUDE.md](../CLAUDE.md); this is the detail behind them.
+
+**Transitions.** Every workflow transition (reserve, issue, repair, return, cancel, resolve) is a function in `services.py` wrapped in `@transaction.atomic`, using `select_for_update()` to lock the units involved, validating current state before transitioning, and writing a `StockMovement`. `api_views.py` and `serializers.py` only call into these functions, never set `.status` and `.save()` directly. The one exception is direct manual add/edit of a `ProductUnit` via `ProductUnitListCreateAPIView` / `ProductUnitDetailAPIView`, which logs `TYPE_MANUAL_ADD` / `TYPE_MANUAL_UPDATE` movements itself.
+
+**One shared shape.** The six original workflow records go Create → (optional) correct header → cancel/release/return/resolve. Each has near-identical validation logic: only untouched units in the expected state can be released, returned or resolved (`_reservation_item_can_be_released`, `_issue_item_can_be_returned`, `_repair_item_can_be_resolved`, `_delivery_unit_can_be_corrected` in `services.py`). The repetition is deliberate parallelism, not an accident, so a guard bug in one workflow is checked in the other five.
+
+- `ClientUpgradeRecord` (`UPG`, routes `/operations/upgrades/...`, statuses needs_upgrade / upgraded / cancelled) is not a stock workflow: it has no items, never touches a `ProductUnit` and writes no `StockMovement`, so none of the guard conventions apply to it.
+- `RemovalRecord` is the deliberate exception: it is create-only, with no cancel/release/return/resolve action, since the removal itself is permanent (the same reasoning as `sold` having no direct "unsell" action; only Client Return reverses it).
+
+**Record history.** Every `update_*` function in `services.py` that edits a record's details snapshots the editable fields before and after (`_snapshot(...)` with the record's `*_HISTORY_FIELDS`) and calls `log_record_changes(...)`, which writes `RecordChange` rows (who, when, field, old value, new value). The detail pages show them via `<RecordHistory>`. A new editable field or editable record type is added to its `*_HISTORY_FIELDS` / calls `log_record_changes`, with `changed_by` passed from the serializer. Stock-unit status changes stay in `StockMovement`, not here.
+
+## Extending the stock app
+
+- **New workflow transition:** add the function to `services.py` following the pattern above (atomic, `select_for_update`, validate then mutate, `create_stock_movement`), then wire a thin view/serializer on top.
+- **New permission:** add it to `stock/constants.py` first, then to the Administrator / IT Support / Viewer group definitions in `roles.py` that should include it. Views check it with `_require_perm()`; most write operations require two permissions, the record-type one (e.g. `ADD_DELIVERY_RECORD`) and `CHANGE_PRODUCT_UNIT`, since they mutate units too.
+- **New record type or model, global search:** add it as part of the feature, not as an afterthought. Add a permission-gated group to `global_search()` in `apps/stock/selectors.py` (search fields plus a title/subtitle/href mapper) and confirm the frontend `GlobalSearch` component in `AppRouter.jsx` renders it through its generic group rendering; it needs no per-type frontend change, only the backend group.
+- **New module or record type, Command Center:** give it a place as part of the same feature. Each module has a dashboard provider (`user -> {"section", "attention"}`, permission-filtered) listed in `DASHBOARD_PROVIDERS` in `apps/core/dashboard.py`; the stock app's providers live in `apps/stock/dashboard.py`. The provider supplies the module's summary card and its Needs Attention rows (counts with a link to the filtered list behind them). The frontend renders any provider's output generically, with no per-module frontend change.
+
 ## Authentication And Permissions
 
 - Django sessions authenticate users.

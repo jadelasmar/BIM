@@ -78,6 +78,8 @@ When Django runs with `DEBUG=true`, the Vite manifest is re-read for each render
 
 ## Vite Dev Server
 
+Django needs `BIM_VITE_DEV_SERVER` set (see `backend/bim/settings.py`) to point at the Vite dev server for hot reload during development; without it, the shell template does not pick up live frontend changes.
+
 Terminal 1:
 
 ```powershell
