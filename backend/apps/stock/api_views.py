@@ -1,6 +1,5 @@
 from datetime import date
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -12,6 +11,8 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.accounts.utils import assignable_users
 
 from . import constants as stock_constants
 from .ics import build_upgrade_event
@@ -1561,15 +1562,14 @@ class ClientUpgradeRecordDetailAPIView(WritePermissionRequiredMixin, generics.Re
 
 
 class ClientUpgradeAssigneeListAPIView(APIView):
-    """Active users an upgrade can be assigned to: ids and display names only."""
+    """Users an upgrade can be assigned to: ids and display names only."""
 
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
         if not request.user.has_perm(stock_constants.ADD_CLIENT_UPGRADE_RECORD):
             _require_perm(request.user, stock_constants.CHANGE_CLIENT_UPGRADE_RECORD)
-        users = get_user_model().objects.filter(is_active=True)
-        rows = [{"id": user.pk, "name": user_display_name(user)} for user in users]
+        rows = [{"id": user.pk, "name": user_display_name(user)} for user in assignable_users()]
         return Response(sorted(rows, key=lambda row: row["name"].casefold()))
 
 

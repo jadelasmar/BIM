@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
 from .forms import BimUserChangeForm, BimUserCreationForm
-from .utils import build_password_setup_url
+from .utils import assignable_users, build_password_setup_url
 
 
 admin.site.unregister(User)
@@ -23,6 +23,14 @@ class BimUserAdmin(UserAdmin):
         ),
     )
     actions = ("send_password_setup_links",)
+
+    def get_search_results(self, request, queryset, search_term):
+        # The user pickers on other admin pages ask through this view; the user
+        # list itself still shows every account.
+        match = request.resolver_match
+        if match is not None and match.url_name == "autocomplete":
+            queryset = assignable_users(queryset)
+        return super().get_search_results(request, queryset, search_term)
 
     @admin.action(description="Generate manual account setup links")
     def send_password_setup_links(self, request, queryset):

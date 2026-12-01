@@ -1,9 +1,20 @@
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+
+from .forms import PENDING_USERNAME_PREFIX
+
+
+def assignable_users(queryset=None):
+    """The users any user picker may offer: active, and past password setup (an
+    account still waiting for it has a pending- username)."""
+    if queryset is None:
+        queryset = get_user_model()._default_manager.all()
+    return queryset.filter(is_active=True).exclude(username__startswith=PENDING_USERNAME_PREFIX)
 
 
 def build_password_setup_url(user, request):

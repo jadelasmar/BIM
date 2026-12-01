@@ -2,6 +2,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.accounts.utils import assignable_users
+
 from .models import (
     Client,
     ClientReturnItem,
@@ -2356,9 +2358,12 @@ def _check_no_duplicate_upgrade(client, updater, exclude_id=None):
 
 
 def _check_assignee_choice(user, current_id=None):
-    """Only active users can be newly assigned; an unchanged assignee stays."""
-    if user is not None and user.pk != current_id and not user.is_active:
-        raise ValidationError("Choose an active user to assign.")
+    """Only users the picker offers can be newly assigned; an unchanged assignee
+    stays."""
+    if user is None or user.pk == current_id:
+        return
+    if not assignable_users().filter(pk=user.pk).exists():
+        raise ValidationError("Choose an active user who has finished account setup.")
 
 
 @transaction.atomic

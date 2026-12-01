@@ -157,7 +157,7 @@ Receiving correction is intentionally limited:
 
 Version and date tracking only (no tasks, comments or priorities). No stock unit is touched, so there is no `StockMovement` and no `CHANGE_PRODUCT_UNIT` pairing.
 
-- `Updater` is the catalogue; `ClientUpgradeRecord.updater` links to it. A number is trimmed and may not repeat another ignoring case (`Updater.clean()`, compared in Python). Only active updaters and active users can be newly chosen; a record keeps what it already has.
+- `Updater` is the catalogue; `ClientUpgradeRecord.updater` links to it. A number is trimmed and may not repeat another ignoring case (`Updater.clean()`, compared in Python). Only active updaters and assignable users can be newly chosen; a record keeps what it already has. Every user picker (the assignee list, the service check, Django admin's user autocomplete fields) offers only `accounts.utils.assignable_users()`: active users who have finished password setup (no `pending-` username). The admin user list still shows everyone.
 - Services: `create_updater`, `update_updater` (logged as record type `updater`), `create_client_upgrade_record`, `update_client_upgrade_record`, `cancel_client_upgrade_record`, `plan_client_upgrade_rollout`.
 - A client has at most one `needs_upgrade` or `upgraded` record per updater (`services.UPGRADE_COUNTED_STATUSES`; cancelled records do not count). Create refuses a second one with a message naming the existing record, and an edit that changes the client or updater is checked the same way; older duplicates stay editable. Records without an updater are not limited. Django admin writes the model directly and is not checked.
 - A planned time needs a date, is cleared with the date, and is cleared when the record becomes Upgraded.

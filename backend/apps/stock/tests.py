@@ -9541,6 +9541,63 @@ class RolloutTests(UpgradeTrackingTestCase):
         self.assertEqual(self.client.get(missing).status_code, 404)
 
 
+class UserPickerTests(UpgradeTrackingTestCase):
+    """Accounts waiting for password setup and inactive users are never offered."""
+
+    def setUp(self):
+        super().setUp()
+        self.ready = User.objects.create_user(username="rami", password="test-pass", first_name="Rami")
+        self.waiting = User.objects.create_user(username="pending-new.hire", email="new.hire@example.com")
+        self.gone = User.objects.create_user(username="gone", password="test-pass", is_active=False)
+        self.client.force_login(self.support)
+
+    def test_the_assignee_list_offers_only_ready_active_users(self):
+        names = [row["name"] for row in self.client.get("/api/stock/client-upgrades/assignees/").json()]
+
+        self.assertIn("Rami", names)
+        self.assertNotIn("pending-new.hire", names)
+        self.assertNotIn("gone", names)
+
+    def test_a_waiting_account_cannot_be_newly_assigned_but_is_kept(self):
+        data = {"client": self.acme.pk, "assigned_to": self.waiting.pk}
+        refused = self._post("/api/stock/client-upgrades/", data)
+        self.assertEqual(refused.status_code, 400, refused.content)
+
+        record = self._upgrade(assigned_to=self.waiting)
+        kept = self._patch(
+            f"/api/stock/client-upgrades/{record.pk}/", {"assigned_to": self.waiting.pk, "notes": "ok"}
+        )
+        self.assertEqual(kept.status_code, 200, kept.content)
+
+    def test_admin_user_pickers_offer_only_ready_active_users(self):
+        self.client.force_login(
+            User.objects.create_superuser("picker-root", "picker@example.com", "test-pass")
+        )
+        for model_name, field_name in (
+            ("clientupgraderecord", "assigned_to"),
+            ("deliveryrecord", "created_by"),
+            ("issuerecord", "returned_by"),
+        ):
+            with self.subTest(field=field_name):
+                response = self.client.get(
+                    "/admin/autocomplete/",
+                    {"app_label": "bim_stock", "model_name": model_name, "field_name": field_name},
+                )
+                self.assertEqual(response.status_code, 200)
+                ids = {row["id"] for row in response.json()["results"]}
+                self.assertIn(str(self.ready.pk), ids)
+                self.assertFalse(ids & {str(self.waiting.pk), str(self.gone.pk)})
+
+    def test_the_admin_user_list_still_shows_everyone(self):
+        self.client.force_login(
+            User.objects.create_superuser("picker-root", "picker@example.com", "test-pass")
+        )
+
+        page = self.client.get("/admin/auth/user/", {"q": "new.hire"})
+
+        self.assertContains(page, "pending-new.hire")
+
+
 class UpgradeDuplicateTests(UpgradeTrackingTestCase):
     """One open or completed upgrade per client and updater, as in the rollout."""
 

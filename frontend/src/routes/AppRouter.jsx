@@ -5216,8 +5216,9 @@ function clientUpgradeValidation(form) {
   return "";
 }
 
-// Choices for the upgrade form: active updaters (newest number first) and active
-// users, plus whatever the record already has even if since deactivated.
+// Choices for the upgrade form: active updaters (newest number first) and the
+// users who can be assigned, plus whatever the record already has even if it can
+// no longer be chosen.
 function useUpgradeChoices(data, record) {
   const updaters = useUpgradeResource(
     data.permissions?.canViewUpdater ? data.api.updaters : "",
@@ -5237,7 +5238,7 @@ function useUpgradeChoices(data, record) {
   }
   const assigneeOptions = (users || []).map((user) => [String(user.id), user.name]);
   if (record?.assigned_to && !assigneeOptions.some(([id]) => id === String(record.assigned_to))) {
-    assigneeOptions.push([String(record.assigned_to), `${record.assigned_to_name}${users ? " (inactive)" : ""}`]);
+    assigneeOptions.push([String(record.assigned_to), `${record.assigned_to_name}${users ? " (unavailable)" : ""}`]);
   }
   return { updaterOptions, assigneeOptions };
 }
