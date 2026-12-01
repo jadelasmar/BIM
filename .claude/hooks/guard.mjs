@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse guard for Edit|Write|MultiEdit. No dependencies.
 //  - deny: generated build output (backend/static/frontend/, backend/staticfiles/)
-//  - ask:  assigning `.status` in backend/apps/**/*.py outside services.py, tests.py, migrations
+//  - ask:  assigning `.status` in backend/apps/**/*.py outside services.py, tests (tests.py, tests/), migrations
 //          (CLAUDE.md convention 1; ask rather than deny because the ProductUnit manual
 //          add/edit views are a documented exception)
 // Anything else, or any unexpected input, produces no output so the normal permission flow applies.
@@ -47,7 +47,8 @@ process.stdin.on('end', () => {
   // 2. ProductUnit status assignment outside services.py.
   const base = p.slice(p.lastIndexOf('/') + 1);
   const inApps = p.includes('/backend/apps/') && p.endsWith('.py');
-  const exempt = base === 'services.py' || base === 'tests.py' || p.includes('/migrations/');
+  const exempt =
+    base === 'services.py' || base === 'tests.py' || p.includes('/tests/') || p.includes('/migrations/');
   if (inApps && !exempt) {
     // Text being added: Write.content, Edit.new_string, MultiEdit.edits[].new_string
     const added = [];

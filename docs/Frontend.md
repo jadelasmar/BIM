@@ -344,7 +344,7 @@ References that link: product name and serial in every record item table (serial
 - The layout is ONE component, `components/print/RecordNote.jsx` (header with `logo-primary.svg`, party block, items, notes, signature block, "Built for BIMPOS" footer). Per-type titles and party fields are the small config in `components/print/noteTypes.js`. To restyle, edit `RecordNote.jsx`; to add a type, add one `NOTE_TYPES` entry and a Print button.
 - The party block also shows Status (and the cancel reason), the delivery Receiver (`receiver_name`, editable on Create Delivery and the delivery Edit Details panel) with its source reservation/repair, the assignment party kind and return details, and the client return Resolution. In print, `:root` is forced to `color-scheme: light` so the page margin is white even from the dark theme.
 - These are operational notes, not invoices: no cost, price, sale price, invoice or PO number is ever read by the note.
-- The note components are separate leaf files because `tests.py` slices `AppRouter.jsx` by function name; only thin wiring was added there.
+- The note components are separate leaf files because the stock tests (`backend/apps/stock/tests/`) slice `AppRouter.jsx` by function name; only thin wiring was added there.
 
 ## Inventory CSV Export
 

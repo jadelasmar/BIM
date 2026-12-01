@@ -72,7 +72,7 @@ When adding or changing tooling, linters, formatters, frontend framework setting
 
 ## Testing Guidelines
 
-Backend tests use Django's runner. Add focused tests in the owning app, usually `backend/apps/stock/tests.py`. Frontend verification is `npm run build`.
+Backend tests use Django's runner. Add focused tests in the owning app, usually the matching `backend/apps/stock/tests/test_<area>.py`. Frontend verification is `npm run build`.
 
 ## Commit & Pull Request Guidelines
 
