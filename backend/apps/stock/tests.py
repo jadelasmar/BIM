@@ -7157,6 +7157,51 @@ class HeaderEditAtomicityTests(TestCase):
         issue.refresh_from_db()
         self.assertEqual(issue.reason, "Original reason")
 
+    def test_failed_change_log_rolls_back_repair_header_edit(self):
+        from apps.stock import services
+
+        repair = services.create_repair_record(
+            unit_ids=[self._unit("ATOM-P1").pk],
+            repair_reason="Original reason",
+            vendor_name_input="First Vendor",
+        )
+
+        with patch("apps.stock.services.log_record_changes", side_effect=RuntimeError("log failed")):
+            with self.assertRaises(RuntimeError):
+                services.update_repair_record_header(
+                    repair, repair_reason="Edited reason", vendor_name_input="Second Vendor"
+                )
+
+        repair.refresh_from_db()
+        self.assertEqual((repair.repair_reason, repair.vendor.name), ("Original reason", "First Vendor"))
+        # The vendor typed into the edit is rolled back with it.
+        self.assertFalse(Supplier.objects.filter(name="Second Vendor").exists())
+        self.assertFalse(RecordChange.objects.exists())
+
+    def test_failed_change_log_rolls_back_client_return_header_edit(self):
+        from apps.stock import services
+
+        unit = self._unit("ATOM-C1")
+        services.create_delivery_record(unit_ids=[unit.pk], client_name_input="Acme")
+        client_return = services.create_client_return_record(
+            unit_ids=[unit.pk],
+            resolution=ClientReturnRecord.RESOLUTION_AVAILABLE,
+            received_from="Original person",
+            reason="Original reason",
+        )
+
+        with patch("apps.stock.services.log_record_changes", side_effect=RuntimeError("log failed")):
+            with self.assertRaises(RuntimeError):
+                services.update_client_return_record_header(
+                    client_return, received_from="Edited person", reason="Edited reason"
+                )
+
+        client_return.refresh_from_db()
+        self.assertEqual(
+            (client_return.received_from, client_return.reason), ("Original person", "Original reason")
+        )
+        self.assertFalse(RecordChange.objects.exists())
+
     def test_every_update_service_is_atomic(self):
         import inspect
         from apps.stock import services
