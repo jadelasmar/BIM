@@ -4625,29 +4625,35 @@ function CreateRepairPage({ data }) {
             <FormSection icon="box" title="Client's Items" subtitle="Each item the client brought in: choose its product and enter its serial number.">
               <div className="space-y-4">
                 {clientItems.map((item, index) => (
-                  <div key={index} className="grid gap-3 rounded-lg border border-nexus-line bg-black/30 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
-                    <SearchableCreatableSelect
-                      label="Product"
-                      required
-                      value={item.product}
-                      onChange={(value) => updateClientItem(index, "product", value)}
-                      options={productOptions}
-                      renderOptionMeta={(option) => <AvailableCount available={option.available} total={option.total} />}
-                      placeholder="Search product..."
-                    />
-                    <Field label="Serial Number" required>
-                      <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                          <TextInput value={item.serial} onChange={(value) => updateClientItem(index, "serial", value)} placeholder="Serial number on the item" />
-                        </div>
-                        <ScanButton
-                          title="Scan Serial Number"
-                          label="Scan serial number"
-                          onScan={(code) => updateClientItem(index, "serial", code)}
-                          className="h-10 w-10 rounded-md border border-nexus-line"
+                  <div key={index} className="flex items-end gap-3 rounded-lg border border-nexus-line bg-black/30 p-4">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
+                      <div className="min-w-0 flex-[1_1_14rem]">
+                        <SearchableCreatableSelect
+                          label="Product"
+                          required
+                          value={item.product}
+                          onChange={(value) => updateClientItem(index, "product", value)}
+                          options={productOptions}
+                          renderOptionMeta={(option) => <AvailableCount available={option.available} total={option.total} />}
+                          placeholder="Search product..."
                         />
                       </div>
-                    </Field>
+                      <div className="min-w-0 flex-[1_1_14rem]">
+                        <Field label="Serial Number" required>
+                          <div className="flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <TextInput value={item.serial} onChange={(value) => updateClientItem(index, "serial", value)} placeholder="Serial number on the item" />
+                            </div>
+                            <ScanButton
+                              title="Scan Serial Number"
+                              label="Scan serial number"
+                              onScan={(code) => updateClientItem(index, "serial", code)}
+                              className="h-10 w-10 rounded-md border border-nexus-line"
+                            />
+                          </div>
+                        </Field>
+                      </div>
+                    </div>
                     {clientItems.length > 1 ? (
                       <button
                         type="button"
@@ -12180,45 +12186,54 @@ function StockEntryPage({ data, mode = "add-unit" }) {
               <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-black/30">
                 {lines.length ? (
                   lines.map((line) => (
-                    <div key={line.key} className="grid gap-3 border-b border-nexus-line p-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_110px_130px_minmax(0,1fr)_40px]">
-                      <div>
-                        <p className="font-bold text-white">{line.product.display_name}</p>
-                        <p className="mt-1 font-mono text-xs text-[var(--bim-orange-text)]">{line.product.sku}</p>
-                        {destinationParty ? (
-                          <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-300">
-                            <input
-                              type="checkbox"
-                              checked={line.reserve !== false}
-                              onChange={(event) => updateLine(line.key, "reserve", event.target.checked)}
-                            />
-                            {isAssigning ? "Assign to" : "Reserve for"} {destinationParty.name}
-                          </label>
-                        ) : null}
-                      </div>
-                      <CompactField label="Quantity">
-                        <TextInput value={line.quantity} onChange={(value) => updateLine(line.key, "quantity", value)} />
-                      </CompactField>
-                      <CompactField label="Unit Cost">
-                        <TextInput value={line.cost} onChange={(value) => updateLine(line.key, "cost", value)} />
-                      </CompactField>
-                      <CompactField label="Serial Numbers">
-                        <div className="flex items-start gap-2">
-                          <textarea
-                            value={line.serials}
-                            onChange={(event) => updateLine(line.key, "serials", event.target.value)}
-                            className="min-h-10 min-w-0 flex-1 rounded-md border border-nexus-line bg-black px-3 py-2 text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
-                            placeholder="One per line. Blank = no serial (generic unit)"
-                          />
-                          <ScanButton
-                            multiple
-                            title="Scan Serial Numbers"
-                            label="Scan serial numbers"
-                            onScan={(code) => addScannedSerial(line.key, code)}
-                            className="h-10 w-10 rounded-md border border-nexus-line"
-                          />
+                    // Wraps by the card's own width, which a screen breakpoint cannot tell.
+                    <div key={line.key} className="flex items-start gap-3 border-b border-nexus-line p-4 last:border-b-0">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
+                        <div className="min-w-0 flex-[1_1_12rem]">
+                          <p className="font-bold text-white">{line.product.display_name}</p>
+                          <p className="mt-1 font-mono text-xs text-[var(--bim-orange-text)]">{line.product.sku}</p>
+                          {destinationParty ? (
+                            <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-300">
+                              <input
+                                type="checkbox"
+                                checked={line.reserve !== false}
+                                onChange={(event) => updateLine(line.key, "reserve", event.target.checked)}
+                              />
+                              {isAssigning ? "Assign to" : "Reserve for"} {destinationParty.name}
+                            </label>
+                          ) : null}
                         </div>
-                      </CompactField>
-                      <button onClick={() => removeLine(line.key)} type="button" className="mt-5 text-zinc-500 hover:text-nexus-red" aria-label={`Remove ${line.product.display_name}`}>
+                        <div className="max-w-[8rem] flex-[1_1_6rem]">
+                          <CompactField label="Quantity">
+                            <TextInput value={line.quantity} onChange={(value) => updateLine(line.key, "quantity", value)} />
+                          </CompactField>
+                        </div>
+                        <div className="max-w-[8rem] flex-[1_1_6rem]">
+                          <CompactField label="Unit Cost">
+                            <TextInput value={line.cost} onChange={(value) => updateLine(line.key, "cost", value)} />
+                          </CompactField>
+                        </div>
+                        <div className="min-w-0 flex-[1_1_16rem]">
+                          <CompactField label="Serial Numbers">
+                            <div className="flex items-start gap-2">
+                              <textarea
+                                value={line.serials}
+                                onChange={(event) => updateLine(line.key, "serials", event.target.value)}
+                                className="min-h-10 min-w-0 flex-1 rounded-md border border-nexus-line bg-black px-3 py-2 text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                                placeholder="One per line. Blank = no serial (generic unit)"
+                              />
+                              <ScanButton
+                                multiple
+                                title="Scan Serial Numbers"
+                                label="Scan serial numbers"
+                                onScan={(code) => addScannedSerial(line.key, code)}
+                                className="h-10 w-10 rounded-md border border-nexus-line"
+                              />
+                            </div>
+                          </CompactField>
+                        </div>
+                      </div>
+                      <button onClick={() => removeLine(line.key)} type="button" className="shrink-0 text-zinc-500 hover:text-nexus-red" aria-label={`Remove ${line.product.display_name}`}>
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -12817,34 +12832,38 @@ function CreateDeliveryPage({ data }) {
                     const unit = entry.units[0];
                     const many = entry.generic && entry.units.length > 1;
                     return (
-                      <div key={entry.key} className="grid gap-3 border-b border-nexus-line p-4 last:border-b-0 md:grid-cols-[minmax(0,1fr)_140px_140px_40px]">
-                        <div>
-                          <p className="font-bold text-white">{unit.product_name}</p>
-                          <p className="mt-1 font-mono text-xs text-[var(--bim-orange-text)]">{unit.product_sku}</p>
+                      <div key={entry.key} className="flex items-start gap-3 border-b border-nexus-line p-4 last:border-b-0">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
+                          <div className="min-w-0 flex-[1_1_12rem]">
+                            <p className="font-bold text-white">{unit.product_name}</p>
+                            <p className="mt-1 font-mono text-xs text-[var(--bim-orange-text)]">{unit.product_sku}</p>
+                          </div>
+                          <p className="min-w-0 flex-[1_1_8rem] break-all font-mono text-sm text-zinc-300">
+                            {entry.generic ? (
+                              <>
+                                No serial
+                                <span className="ml-2 font-sans text-xs text-zinc-500">
+                                  {formatCount(entry.units.length)} {entry.units.length === 1 ? "unit" : "units"}
+                                </span>
+                              </>
+                            ) : (
+                              unit.serial_number
+                            )}
+                          </p>
+                          <div className="max-w-[14rem] flex-[1_1_9rem]">
+                            <CompactField label={many ? "Reference Sale Price (each)" : "Reference Sale Price"}>
+                              <TextInput
+                                value={unit.salePrice}
+                                onChange={(value) => entry.units.forEach((member) => updateUnitSalePrice(member.id, value))}
+                              />
+                            </CompactField>
+                          </div>
                         </div>
-                        <p className="font-mono text-sm text-zinc-300">
-                          {entry.generic ? (
-                            <>
-                              No serial
-                              <span className="ml-2 font-sans text-xs text-zinc-500">
-                                {formatCount(entry.units.length)} {entry.units.length === 1 ? "unit" : "units"}
-                              </span>
-                            </>
-                          ) : (
-                            unit.serial_number
-                          )}
-                        </p>
-                        <CompactField label={many ? "Reference Sale Price (each)" : "Reference Sale Price"}>
-                          <TextInput
-                            value={unit.salePrice}
-                            onChange={(value) => entry.units.forEach((member) => updateUnitSalePrice(member.id, value))}
-                          />
-                        </CompactField>
-                        {reservationId ? <span /> : (
+                        {reservationId ? null : (
                           <button
                             onClick={() => entry.units.forEach((member) => removeUnit(member.id))}
                             type="button"
-                            className="text-zinc-500 hover:text-nexus-red"
+                            className="shrink-0 text-zinc-500 hover:text-nexus-red"
                             aria-label={entry.generic ? `Remove ${unit.product_name} (no serial)` : `Remove ${unit.serial_number}`}
                           >
                             <X className="h-4 w-4" />

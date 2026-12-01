@@ -95,6 +95,10 @@ Cards:
 - Dense padding: `p-3` or `p-4`
 - Form/detail padding: `p-5`
 
+## Product Lines In Form Cards
+
+A line with inputs inside a form card (Receive Stock, Add Unit, Create Delivery, Create Repair client items) wraps with flex (`flex-wrap` with a `flex-[1_1_<basis>]` per part, `min-w-0`, the remove button outside the wrapping group). Do not give it a fixed column grid behind a screen breakpoint: the card is only part of the screen's width, so the columns overflow it.
+
 ## Buttons
 
 Reusable component:
