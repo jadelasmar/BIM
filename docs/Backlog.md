@@ -19,6 +19,9 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-11-20 Signatures are append-only, stored in the database, attached after the record exists, and never written by stock services.
 - 2026-11-27 Items for staff are assigned, never delivered; delivery is only for clients.
 - 2026-11-30 Upgrade tracking stays version and date tracking, not task management; reminders come from the Command Center and calendar files, not email.
+- 2026-12-01 An assignment with no expected return date is not pending work. Pending Actions and the open and overdue assignment counts include only assignments with an expected return date; permanent ones still show as Assigned in Stock Units and on the product page.
+- 2026-12-01 A client has at most one open or upgraded record per updater, from the single form, an edit of the client or updater, or the rollout; a cancelled record does not block.
+- 2026-12-01 User pickers hide inactive users and accounts still waiting for password setup (pending- usernames); a record keeps an assignee it already has.
 
 ## Items
 
@@ -29,23 +32,25 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - UI | Light theme: hardcoded dark colours made text unreadable (global search dropdown and others) | bug | done
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open
 - UI | Glass restyle on the shell and KPI cards only, both themes | UI | open
-- Operations | Delivery search matches delivery/invoice number but not client name | small fix | open
+- Operations | Delivery search matches delivery/invoice number but not client name | small fix | done
 - Deployment | deploy.ps1 should run the launcher's config checks before pulling or restarting, so a bad .env.production stops the deploy instead of taking the site down | small fix | open
 - Deployment | Nobody is told when the scheduled backup fails; show last backup status to admins or alert on failure | feature | open
 - Deployment | rollback.ps1 restores only the database; media restore from the share is a manual robocopy | small fix | open
 - Deployment | Remove the untracked backend\backup_db.ps1 and old root-level script copies from BIM-Release now that the new backup tasks are proven | small fix | open
-- Operations | Client return and repair header edits have no rollback test (covered only by the atomic guard) | small fix | open
+- Operations | Client return and repair header edits have no rollback test (covered only by the atomic guard) | small fix | done
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
 - Inventory | Search shows available count; Stock Units defaults to Available with status chips and serial copy | small fix | done
 - Operations | Receive stock directly assigned to an office employee; assign from internal reservation | feature | done
 - Inventory | Show the client or employee in unit lists and movements; every status as a filter chip on Stock Units and the product page | small fix | done
-- Inventory | Movement History and the Unit Journey picker still show the made-up serial of a generic unit | small fix | open
-- Inventory | Product page Receiving and Deliveries tabs show 0 and "Coming later" even when the product has records | feature | open
-- Operations | Permanently assigned items stay in Pending Actions and the open-assignment counts forever; decide whether only dated assignments are pending | small fix | open
-- UI | Receive Stock product line: the serial box overflows its card around 1600px width (fine at 1920px) | small fix | open
+- Inventory | Movement History and the Unit Journey picker still show the made-up serial of a generic unit | small fix | done
+- Inventory | Product page Receiving and Deliveries tabs show 0 and "Coming later" even when the product has records | feature | done
+- Operations | Permanently assigned items stay in Pending Actions and the open-assignment counts forever; decide whether only dated assignments are pending | small fix | done
+- UI | Receive Stock product line: the serial box overflows its card around 1600px width (fine at 1920px) | small fix | done
 - Operations | Client upgrades: updaters catalogue, rollout planning, schedule, calendar reminders, grouped UI | feature | done
-- UI | Search bars on other list pages (for example Clients) are squashed to about 22px at phone width | small fix | open
-- Operations | The single Add Client Upgrade form allows a second record for the same client and updater (only the rollout skips them) | small fix | open
-- Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | open
-- Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | open
+- UI | Search bars on other list pages (for example Clients) are squashed to about 22px at phone width | small fix | done
+- Operations | The single Add Client Upgrade form allows a second record for the same client and updater (only the rollout skips them) | small fix | done
+- Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | done
+- Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | done
+- UI | Inventory > Products: the search bar is squashed to about 98px between 1280px and 1440px wide, and the product count spills out of the toolbar (found 2026-12-01) | small fix | open
+- Inventory | Product page Movements tab and history stop at the newest 50 movements, so the count reads 50 for busy products (found 2026-12-01) | small fix | open

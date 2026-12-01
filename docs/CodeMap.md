@@ -84,7 +84,7 @@ Account layer on top of Django auth:
 - `backends.py`: email-or-username authentication backend
 - `forms.py`: login and password setup forms
 - `signals.py`: default group assignment
-- `utils.py`: setup-link helper
+- `utils.py`: setup-link helper and `assignable_users()`, the one rule for user pickers
 - `views.py`: login/setup React page data, including configured administrator email, safe login identifier restoration, and non-sensitive password-setup field preservation
 - `urls.py`: login/setup routes
 
@@ -642,6 +642,8 @@ GET /inventory/products/<id>/
   -> GET /api/stock/products/<id>/movements/
   -> ProductStockMovementListAPIView
   -> StockMovementSerializer returns recent movement rows
+  -> the Receiving and Deliveries tabs GET receiving-records/ and deliveries/ with ?product=<id>
+     (useProductRecords, ProductRecordsPanel)
 ```
 
 ### Receiving Records List
