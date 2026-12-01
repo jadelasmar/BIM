@@ -11742,6 +11742,9 @@ function ProductDetailsPage({ data }) {
   const [product, setProduct] = useState(null);
   const [units, setUnits] = useState([]);
   const [movements, setMovements] = useState([]);
+  const [movementsTotal, setMovementsTotal] = useState(0);
+  const [loadingMoreMovements, setLoadingMoreMovements] = useState(false);
+  const { showError } = useToast();
   const [unitsAccessDenied, setUnitsAccessDenied] = useState(false);
   const [movementsAccessDenied, setMovementsAccessDenied] = useState(false);
   const [groupDetail, setGroupDetail] = useState(null);
@@ -11758,12 +11761,34 @@ function ProductDetailsPage({ data }) {
     setUnits((current) =>
       current.map((unit) => (unit.id === updated.id ? { ...updated, location: unit.location } : unit))
     );
-    fetch(data.api.productMovements.replace("{id}", productId))
+    fetch(`${data.api.productMovements.replace("{id}", productId)}?limit=${MOVEMENTS_PAGE_SIZE}`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((rows) => {
-        if (rows) setMovements(rows);
+      .then((page) => {
+        if (!page) return;
+        setMovements(page.results);
+        setMovementsTotal(page.count);
       })
       .catch(() => {});
+  }
+
+  async function loadMoreMovements() {
+    setLoadingMoreMovements(true);
+    try {
+      const response = await fetch(
+        `${data.api.productMovements.replace("{id}", productId)}?limit=${MOVEMENTS_PAGE_SIZE}&offset=${movements.length}`
+      );
+      if (!response.ok) throw new Error("Could not load more movements.");
+      const page = await response.json();
+      setMovements((current) => {
+        const seen = new Set(current.map((movement) => movement.id));
+        return [...current, ...page.results.filter((movement) => !seen.has(movement.id))];
+      });
+      setMovementsTotal(page.count);
+    } catch (loadError) {
+      showError(loadError.message);
+    } finally {
+      setLoadingMoreMovements(false);
+    }
   }
 
   useEffect(() => {
@@ -11780,7 +11805,7 @@ function ProductDetailsPage({ data }) {
           fetch(`${data.api.productUnits}?product=${productId}&with_location=1`, {
             signal: controller.signal
           }),
-          fetch(data.api.productMovements.replace("{id}", productId), {
+          fetch(`${data.api.productMovements.replace("{id}", productId)}?limit=${MOVEMENTS_PAGE_SIZE}`, {
             signal: controller.signal
           })
         ]);
@@ -11791,7 +11816,9 @@ function ProductDetailsPage({ data }) {
 
         setProduct(await productResponse.json());
         setUnits(unitsResponse.ok ? await unitsResponse.json() : []);
-        setMovements(movementsResponse.ok ? await movementsResponse.json() : []);
+        const movementsPage = movementsResponse.ok ? await movementsResponse.json() : null;
+        setMovements(movementsPage?.results ?? []);
+        setMovementsTotal(movementsPage?.count ?? 0);
         setUnitsAccessDenied(unitsResponse.status === 401 || unitsResponse.status === 403);
         setMovementsAccessDenied(movementsResponse.status === 401 || movementsResponse.status === 403);
       } catch (loadError) {
@@ -11922,7 +11949,7 @@ function ProductDetailsPage({ data }) {
         {[
           ["Overview", ""],
           ["Stock Units", units.length],
-          ["Movements", movements.length],
+          ["Movements", movementsTotal],
           ["Receiving", receivingRecords.count],
           ["Deliveries", deliveryRecords.count],
           ["Documents", 0]
@@ -12043,6 +12070,9 @@ function ProductDetailsPage({ data }) {
           <div className="mt-4">
             <ProductMovementHistory
               movements={movements}
+              total={movementsTotal}
+              loadingMore={loadingMoreMovements}
+              onLoadMore={loadMoreMovements}
               accessDenied={movementsAccessDenied}
               limit={movements.length}
             />
@@ -12284,12 +12314,14 @@ function MovementReference({ movement }) {
   );
 }
 
-function ProductMovementHistory({ movements, accessDenied, limit = 10 }) {
+const MOVEMENTS_PAGE_SIZE = 50;
+
+function ProductMovementHistory({ movements, total = movements.length, loadingMore = false, onLoadMore, accessDenied, limit = 10 }) {
   const visibleMovements = movements.slice(0, limit);
 
   return (
     <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Movement History">
-      <PanelHeader title="Movement History" badge={`${formatCount(movements.length)} events`} />
+      <PanelHeader title="Movement History" badge={`${formatCount(total)} events`} />
       {accessDenied ? (
         <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-500">
           Movement history requires stock movement access.
@@ -12337,10 +12369,17 @@ function ProductMovementHistory({ movements, accessDenied, limit = 10 }) {
               </tbody>
             </table>
           </div>
-          {movements.length > visibleMovements.length ? (
-            <p className="border-t border-nexus-line px-4 py-3 text-xs text-zinc-500">
-              Showing {visibleMovements.length} of {movements.length} movement events.
-            </p>
+          {total > visibleMovements.length ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-nexus-line px-4 py-3 text-xs text-zinc-500">
+              <span>
+                Showing {formatCount(visibleMovements.length)} of {formatCount(total)} movement events.
+              </span>
+              {onLoadMore ? (
+                <Button type="button" variant="outline" onClick={onLoadMore} disabled={loadingMore}>
+                  {loadingMore ? "Loading..." : "Load more"}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </>
       ) : (

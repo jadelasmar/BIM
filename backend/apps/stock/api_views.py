@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -380,9 +381,23 @@ class ProductUnitCorrectionAPIView(WritePermissionRequiredMixin, generics.Update
         )
 
 
+class MovementPagination(LimitOffsetPagination):
+    """?limit=&offset= gives {count, next, previous, results}. With no limit the
+    answer is the plain list of the newest page, as before pagination existed."""
+
+    default_limit = 50
+    max_limit = 200
+
+    def get_paginated_response(self, data):
+        if "limit" not in self.request.query_params:
+            return Response(data)
+        return super().get_paginated_response(data)
+
+
 class ProductStockMovementListAPIView(generics.ListAPIView):
     serializer_class = StockMovementSerializer
     permission_classes = (permissions.IsAuthenticated,)
+    pagination_class = MovementPagination
 
     def get_queryset(self):
         _require_perm(self.request.user, stock_constants.VIEW_STOCK_MOVEMENT)
@@ -410,7 +425,7 @@ class ProductStockMovementListAPIView(generics.ListAPIView):
                 "repair_record__source_client",
                 "receiving_record__supplier",
             )
-            .order_by("-movement_date", "-crdate", "-pk")[:50]
+            .order_by("-movement_date", "-crdate", "-pk")
         )
 
 

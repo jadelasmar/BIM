@@ -319,6 +319,31 @@ class ProductApiTests(InventoryApiTestCase):
             ).exists()
         )
 
+    def test_product_movements_api_pages_through_the_full_history(self):
+        user = self._user_with_permissions("view_stockmovement")
+        unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")
+        for number in range(55):
+            StockMovement.objects.create(
+                product=unit.product,
+                product_unit=unit,
+                movement_type=StockMovement.TYPE_MANUAL_UPDATE,
+                reason=f"Row {number}",
+                performed_by=user,
+            )
+        self.client.force_login(user)
+        url = f"/api/stock/products/{self.product.pk}/movements/"
+
+        # No limit: the newest 50 as a plain list, as before.
+        legacy = self.client.get(url).json()
+        self.assertEqual(len(legacy), 50)
+
+        first = self.client.get(url, {"limit": 50}).json()
+        rest = self.client.get(url, {"limit": 50, "offset": 50}).json()
+        self.assertEqual((first["count"], len(first["results"]), len(rest["results"])), (55, 50, 5))
+        ids = [row["id"] for row in first["results"] + rest["results"]]
+        self.assertEqual(len(set(ids)), 55)
+        self.assertEqual([row["id"] for row in legacy], ids[:50])
+
     def test_product_movements_api_returns_product_history(self):
         user = self._user_with_permissions("view_stockmovement")
         unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")

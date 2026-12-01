@@ -143,7 +143,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("units={units}", product_details_source)
         self.assertIn("movements={movements}", product_details_source)
         self.assertIn("data.api.productMovements", product_details_source)
-        self.assertIn('["Movements", movements.length]', product_details_source)
+        self.assertIn('["Movements", movementsTotal]', product_details_source)
         self.assertIn("onUnitSaved={handleUnitSaved}", product_details_source)
         self.assertIn("data.quickActions.find", product_details_source)
         self.assertIn("Movement History", product_details_source)

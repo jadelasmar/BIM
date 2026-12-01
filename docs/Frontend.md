@@ -192,7 +192,7 @@ Current Supplier and Client integration:
 
 Current Product Details movement integration:
 
-- `/inventory/products/<id>/` fetches product movement history through `initial_data.api.productMovements`.
+- `/inventory/products/<id>/` fetches product movement history through `initial_data.api.productMovements`, 50 at a time (`?limit=50`); the Movements tab shows the true total and a **Load more** button.
 - The Product Details movement count uses real `StockMovement` rows instead of the previous placeholder count.
 - The Movement History panel lists recent movement date, type, serial, from/to status, reference, user, and notes.
 - Recent Activity on product detail is based on movement rows instead of inferring activity from current `ProductUnit.status`.

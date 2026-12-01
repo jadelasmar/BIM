@@ -298,7 +298,7 @@ Dashboard receiving counts and recent receiving panels are based on real active 
 
 Recent delivery panels and delivery activity are based on real active `DeliveryRecord` rows. Sold `ProductUnit` rows that are not linked to a delivery item are not shown as delivery records and must not generate fake delivery detail links.
 
-Product movement history is based on real `StockMovement` rows. Product detail can read recent movement rows through `/api/stock/products/<id>/movements/`, which requires the stock movement view permission.
+Product movement history is based on real `StockMovement` rows. Product detail reads movement rows through `/api/stock/products/<id>/movements/`, which requires the stock movement view permission. With `?limit=` (max 200) and `?offset=` it answers `{count, next, previous, results}` for the whole history; with no `limit` it returns the newest 50 as a plain list.
 
 Product unit statuses for office deployment are `available`, `reserved`, `issued`, `sold`, `repair`, `removed`, and `inactive`. `removed` is the permanent status set by a Removal Record (damaged, lost, stolen, written off); `inactive` is only set by cancelling a receiving record or resolving a repair as deactivated. `returned` and `damaged` are not status values. Client Return moves sold units back to available or repair through its own operational record.
 
