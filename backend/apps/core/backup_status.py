@@ -12,8 +12,9 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.utils import timezone
 
-# Backups run at 13:00 and 23:00, so the longest normal gap is 14 hours.
-BACKUP_MAX_AGE = timedelta(hours=14)
+# Backups run at 13:00 and 23:00, so the longest normal gap is 14 hours; the
+# extra hour keeps a slow run from raising the row.
+BACKUP_MAX_AGE = timedelta(hours=15)
 # How much of the end of the log is read; a log line is a few hundred bytes.
 TAIL_BYTES = 8192
 

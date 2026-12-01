@@ -101,15 +101,15 @@ class BackupStatusDashboardTests(TestCase):
         self.assertIsNone(section["stats"][0]["tone"])
         self.assertEqual(rows, [])
 
-    def test_ok_exactly_14_hours_old_is_still_fine(self):
-        self._write(self._line("OK", timedelta(hours=14)))
+    def test_ok_exactly_15_hours_old_is_still_fine(self):
+        self._write(self._line("OK", timedelta(hours=15)))
 
         self.assertEqual(self._result()[1], [])
 
-    def test_ok_older_than_14_hours_is_danger(self):
-        self._write(self._line("OK", timedelta(hours=14, seconds=1)))
+    def test_ok_older_than_15_hours_is_danger(self):
+        self._write(self._line("OK", timedelta(hours=15, seconds=1)))
 
-        self._assert_danger("30 Nov 2026 05:59, OK", "overdue")
+        self._assert_danger("30 Nov 2026 04:59, OK", "overdue")
 
     def test_failed_last_line_is_danger_even_after_a_recent_ok(self):
         self._write(
