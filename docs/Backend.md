@@ -23,6 +23,7 @@ Owns shared backend shell behavior:
 - protected React app launcher
 - Command Center initial data
 - `/api/command-center/`
+- the Command Center backup status provider (`backup_status.py`): administrators only (superuser or Administrator group), reads the end of `settings.BIM_BACKUP_LOG` and returns a Backups card plus a danger Needs Attention row (module `system`, no link) when the last run failed, the last OK is older than 14 hours, or the log is missing or unreadable
 - backend UI token config in `ui_config.py`
 - Vite manifest template tag
 

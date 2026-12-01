@@ -88,6 +88,8 @@ The password setup page preserves submitted username, first name, and last name 
 
 The Command Center dashboard focuses on stock KPIs, system overview shortcuts, recent activity, recent deliveries, and recent receiving. Module navigation belongs in the sidebar rather than a duplicate dashboard modules section. Topbar Quick Add is limited to the common fast actions: Add Product, Add Unit, Receive Stock, and Create Delivery. Reservations, issues, repairs, client returns, receiving records, delivery records, and future movement history belong in the Operations hub. Supplier and Client cards show real active master-data counts and open the simple master-data modules.
 
+A Needs Attention row or module-card stat with no `href` renders as plain text, without hover or chevron (the administrators' backup status has no page to open).
+
 Good future page split targets:
 
 - `pages/dashboard/CommandCenter.jsx`

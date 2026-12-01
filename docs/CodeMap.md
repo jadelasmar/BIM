@@ -38,6 +38,8 @@ Shared shell and Command Center:
 - `views.py`: builds `initial_data`, renders React shell, serves Command Center JSON
 - `urls.py`: protected shell routes
 - `ui_config.py`: backend UI labels, icons, tones
+- `dashboard.py`: Command Center provider list (`DASHBOARD_PROVIDERS`)
+- `backup_status.py`: administrators' backup card and alert, from `backend/backups/backup.log`
 - `templatetags/vite.py`: Vite manifest/dev-server asset loading; reloads the manifest in debug mode and caches it in production
 
 Important routes:

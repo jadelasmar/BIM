@@ -33,10 +33,19 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open
 - UI | Glass restyle on the shell and KPI cards only, both themes | UI | open
 - Operations | Delivery search matches delivery/invoice number but not client name | small fix | done
-- Deployment | deploy.ps1 should run the launcher's config checks before pulling or restarting, so a bad .env.production stops the deploy instead of taking the site down | small fix | open
-- Deployment | Nobody is told when the scheduled backup fails; show last backup status to admins or alert on failure | feature | open
-- Deployment | rollback.ps1 restores only the database; media restore from the share is a manual robocopy | small fix | open
+- Deployment | deploy.ps1 should run the launcher's config checks before pulling or restarting, so a bad .env.production stops the deploy instead of taking the site down | small fix | done (not yet run on the server; applies from the second deploy after 2026-12-01)
+- Deployment | Nobody is told when the scheduled backup fails; show last backup status to admins or alert on failure | feature | done (Command Center, administrators only; no email; not yet seen with the production log)
+- Deployment | rollback.ps1 restores only the database; media restore from the share is a manual robocopy | small fix | done (copy tested on temp folders; rollback.ps1 itself not run)
 - Deployment | Remove the untracked backend\backup_db.ps1 and old root-level script copies from BIM-Release now that the new backup tasks are proven | small fix | open
+  - Untracked in BIM-Release on 2026-12-01 (nothing was deleted):
+  - `deploy.bat`: keep, it is how deploys are started.
+  - `deploy.ps1`: keep, `deploy.bat` runs it and it calls `deploy\deploy.ps1`.
+  - `rollback.bat`: keep, it is how rollbacks are started.
+  - `rollback.ps1`: keep, `rollback.bat` runs it and it calls `deploy\rollback.ps1`.
+  - `deploy.ps1.bak`: safe to delete; the old deploy script, which would prune daily and pre-rollback backups if run.
+  - `rollback.ps1.bak`: safe to delete; the old rollback script, which restores without saving the current database first.
+  - `backend\backup_db.ps1`: safe to delete once the old "BIMNexus Nightly DB Backup" task is confirmed disabled (better, removed); re-enabling that task would need this file.
+- Deployment | Launcher checks accept DJANGO_DEBUG=y or ok (Django reads both as true), and a missing DJANGO_DEBUG line lets backend\.env supply it (found 2026-12-01) | small fix | open
 - Operations | Client return and repair header edits have no rollback test (covered only by the atomic guard) | small fix | done
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
