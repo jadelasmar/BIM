@@ -10399,9 +10399,9 @@ function InventoryPage({ data }) {
           <>
 
           <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-3">
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
               <SearchBar
-                className="flex-1"
+                className="flex-1 xl:min-w-[18rem] xl:basis-[18rem]"
                 inputClassName="placeholder:text-zinc-500"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -10412,7 +10412,7 @@ function InventoryPage({ data }) {
                 <Filter className="h-4 w-4" />
                 Filter
               </span>
-              <div className="grid grid-cols-2 gap-3 xl:flex xl:items-center">
+              <div className="grid grid-cols-2 gap-3 xl:flex xl:flex-wrap xl:items-center">
               <Select value={category} onChange={setCategory} options={refs.categories.map((item) => [item.id, item.name])} label="Category" />
               <Select value={brand} onChange={setBrand} options={refs.brands.map((item) => [item.id, item.brandname])} label="Brand" />
               <Select
