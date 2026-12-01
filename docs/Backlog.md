@@ -4,6 +4,8 @@ Working list of bugs, fixes and ideas for BIM Nexus. Product direction lives in 
 
 Format: `area | item | type (bug / small fix / feature / UI) | status (open / in progress / done)`
 
+This file keeps Decisions and open or in-progress items only. When an item is done, set its status to done and move it, with its text and any sub-bullets, to the top of the list in [BacklogDone.md](BacklogDone.md) (newest first).
+
 Small fixes go straight to Claude Code. Features and schema changes go through a superpowers spec, then a plan.
 
 ## Decisions
@@ -27,17 +29,9 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 
 ## Items
 
-- UI | Records and references not clickable everywhere (Receiving list had no link at all) | bug | done
-- Operations | Generic (auto-serial) units picked by quantity, oldest first; real serials still picked one by one | feature | done
-- Operations | Digital signature and printable Receiving / Delivery / Issue / Client Return notes | feature | done (Viewer UI check waived: tests prove the API refuses Viewers)
 - Operations | Signature and printed note for Reservation and Repair | feature | open
-- UI | Light theme: hardcoded dark colours made text unreadable (global search dropdown and others) | bug | done
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open
 - UI | Glass restyle on the shell and KPI cards only, both themes | UI | open
-- Operations | Delivery search matches delivery/invoice number but not client name | small fix | done
-- Deployment | deploy.ps1 should run the launcher's config checks before pulling or restarting, so a bad .env.production stops the deploy instead of taking the site down | small fix | done (not yet run on the server; applies from the second deploy after 2026-12-01)
-- Deployment | Nobody is told when the scheduled backup fails; show last backup status to admins or alert on failure | feature | done (Command Center, administrators only; no email; not yet seen with the production log)
-- Deployment | rollback.ps1 restores only the database; media restore from the share is a manual robocopy | small fix | done (copy tested on temp folders; rollback.ps1 itself not run)
 - Deployment | Remove the untracked backend\backup_db.ps1 and old root-level script copies from BIM-Release now that the new backup tasks are proven | small fix | open
   - Untracked in BIM-Release on 2026-12-01 (nothing was deleted):
   - `deploy.bat`: keep, it is how deploys are started.
@@ -48,22 +42,8 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
   - `rollback.ps1.bak`: safe to delete; the old rollback script, which restores without saving the current database first.
   - `backend\backup_db.ps1`: safe to delete once the old "BIMNexus Nightly DB Backup" task is confirmed disabled (better, removed); re-enabling that task would need this file.
 - Deployment | Launcher checks accept DJANGO_DEBUG=y or ok (Django reads both as true), and a missing DJANGO_DEBUG line lets backend\.env supply it (found 2026-12-01) | small fix | open
-- Operations | Client return and repair header edits have no rollback test (covered only by the atomic guard) | small fix | done
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
-- Inventory | Search shows available count; Stock Units defaults to Available with status chips and serial copy | small fix | done
-- Operations | Receive stock directly assigned to an office employee; assign from internal reservation | feature | done
-- Inventory | Show the client or employee in unit lists and movements; every status as a filter chip on Stock Units and the product page | small fix | done
-- Inventory | Movement History and the Unit Journey picker still show the made-up serial of a generic unit | small fix | done
-- Inventory | Product page Receiving and Deliveries tabs show 0 and "Coming later" even when the product has records | feature | done
-- Operations | Permanently assigned items stay in Pending Actions and the open-assignment counts forever; decide whether only dated assignments are pending | small fix | done
-- UI | Receive Stock product line: the serial box overflows its card around 1600px width (fine at 1920px) | small fix | done
-- Operations | Client upgrades: updaters catalogue, rollout planning, schedule, calendar reminders, grouped UI | feature | done
-- UI | Search bars on other list pages (for example Clients) are squashed to about 22px at phone width | small fix | done
-- Operations | The single Add Client Upgrade form allows a second record for the same client and updater (only the rollout skips them) | small fix | done
-- Operations | Upgraded card on Client Upgrades says "clients already upgraded" but counts upgrade records | small fix | done
-- Operations | Assigned To lists accounts still waiting for password setup (pending-... usernames); decide whether to hide them | small fix | done
-- Operations | Client Requests: track a client request from email to PO, order, receiving and delivery | feature | done
 - Development | `seed_demo_data` stops while seeding: "The client must match the unit's latest delivery" (`--clear` works; found 2026-12-01) | bug | open
 - UI | Inventory > Products: the search bar is squashed to about 98px between 1280px and 1440px wide, and the product count spills out of the toolbar (found 2026-12-01) | small fix | open
 - Inventory | Product page Movements tab and history stop at the newest 50 movements, so the count reads 50 for busy products (found 2026-12-01) | small fix | open
