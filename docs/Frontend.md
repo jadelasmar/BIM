@@ -220,7 +220,8 @@ Current Assignment (Issue) integration:
 
 Items for staff are assigned, never delivered. An assignment with no expected return date reads **Assigned**; one with a date is temporary.
 
-- Names that cover both kinds say "Assignment": the page, search group, Recent Activity type, Create / Return Assignment, "On assignment" on the Command Center, CSV column `Issued`.
+- Names that cover both kinds say "Assignment": the page, search group, Recent Activity type, Create / Return Assignment, CSV column `Issued`.
+- An assignment with no expected return date is not pending work. Pending Actions (card and page), the Command Center "Temporary assignments" stat (linked to Pending Actions), the Operations "temporary, out now" count, the overdue row and the Assignments page "Temporary Assignments" card count dated assignments only (`isTemporaryAssignment` / `selectors.pending_issue_count`). Permanent ones still show as Assigned in Stock Units, on the product page and in the Assignments list.
 - One active record reads `Assigned` or `Temporary` (`assignmentStatusLabel` in `utils/formatters.js`: list, detail, printed note; Recent Activity gets the same from the server).
 - A unit held by an undated assignment has the status label `Assigned` instead of `Issued`, and its movement reads `Assigned` (both from the server; `genericGroupKey` includes the label).
 - "Temporary assignment is overdue" stays, since only dated assignments can be overdue. Counts that mix both kinds (KPI cards, stock bars, group tiles, status filters) keep "Issued", as do the raw status codes in the movement table.

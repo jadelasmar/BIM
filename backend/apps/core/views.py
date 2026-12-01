@@ -103,7 +103,7 @@ def _pending_actions_detail(reservations, issues, repairs, overdue_issues=0, rep
     if reservations:
         parts.append(f"{_format_count(reservations)} {_plural(reservations, 'reservation')}")
     if issues:
-        issue_part = f"{_format_count(issues)} {_plural(issues, 'assignment')}"
+        issue_part = f"{_format_count(issues)} temporary {_plural(issues, 'assignment')}"
         if overdue_issues:
             issue_part += f" ({_format_count(overdue_issues)} overdue)"
         parts.append(issue_part)

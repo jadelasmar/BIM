@@ -200,6 +200,7 @@ Items for staff are assigned, never delivered; delivery is only for clients.
 - Reserving needs the reservation add permission and product-unit change; assigning needs the issue add permission and product-unit change, besides the receiving pair.
 - `POST issues/` with `from_reservation` assigns an active employee reservation: `create_issue_record` calls `release_reservation_record` (reason `Assigned to <name>`) and assigns every unit of it, atomically. Movements: `reservation_released`, `issued`, both dated with the assignment date, which cannot precede the reservation. Client, supplier and closed reservations and partial unit lists are refused. It needs issue add, reservation change and product-unit change. (Delivering from a reservation asks only for the delivery pair.)
 - `GET reservations/` carries `assignment`; assignment payloads carry `from_reservation` and `from_reservation_number`.
+- Pending work counts (`selectors.pending_issue_count`, `overdue_issue_count`) include only assignments with an expected return date; one without a date is permanent.
 - `ProductUnit.status_label` and `StockMovement.type_label` read "Assigned" for an assignment with no expected return date. Lists that show unit status prefetch `issue_items__issue`.
 
 ## Record signatures

@@ -81,7 +81,12 @@ def pending_reservation_count():
 
 
 def pending_issue_count():
-    return IssueRecord.objects.filter(status=IssueRecord.STATUS_ACTIVE).count()
+    """Assignments that are pending work: active with an expected return date. An
+    assignment with no date is permanent and waits for nothing."""
+    return IssueRecord.objects.filter(
+        status=IssueRecord.STATUS_ACTIVE,
+        expected_return_date__isnull=False,
+    ).count()
 
 
 def overdue_issue_count():

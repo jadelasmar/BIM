@@ -1993,7 +1993,12 @@ class BIMPOSAccessTests(TestCase):
         user = User.objects.create_user(username="viewer", password="test-pass")
         user.user_permissions.add(Permission.objects.get(codename="view_product"))
         ReservationRecord.objects.create(reserved_for="Service desk")
-        IssueRecord.objects.create(issued_to="Technician Team")
+        IssueRecord.objects.create(
+            issued_to="Technician Team",
+            expected_return_date=timezone.localdate() + timedelta(days=3),
+        )
+        # Assigned for good (no return date): not pending work.
+        IssueRecord.objects.create(issued_to="Permanent Holder")
         RepairRecord.objects.create(
             repair_reason="Printer head failure",
             vendor=Supplier.objects.create(name="Pending Actions Vendor"),
@@ -2015,7 +2020,7 @@ class BIMPOSAccessTests(TestCase):
         self.assertEqual(pending_actions_kpi["tone"], "blue")
         self.assertEqual(
             pending_actions_kpi["detail"],
-            "1 reservation, 1 assignment, 1 repair",
+            "1 reservation, 1 temporary assignment, 1 repair",
         )
 
     def test_command_center_pending_actions_card_links_to_pending_page(self):
@@ -2045,6 +2050,7 @@ class BIMPOSAccessTests(TestCase):
             issued_to="Not due yet",
             expected_return_date=timezone.localdate() + timedelta(days=2),
         )
+        IssueRecord.objects.create(issued_to="Permanent Holder")
         RepairRecord.objects.create(repair_reason="No vendor yet")
         RepairRecord.objects.create(
             repair_reason="Resolved without vendor",
@@ -2063,7 +2069,7 @@ class BIMPOSAccessTests(TestCase):
         self.assertEqual(pending_actions_kpi["tone"], "warning")
         self.assertEqual(
             pending_actions_kpi["detail"],
-            "2 assignments (1 overdue), 1 repair (1 without supplier)",
+            "2 temporary assignments (1 overdue), 1 repair (1 without supplier)",
         )
 
     def test_command_center_pending_actions_kpi_is_neutral_when_empty(self):
@@ -8844,9 +8850,37 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
 
         operations = next(s for s in dashboard["sections"] if s["key"] == "operations")
         stat = next(s for s in operations["stats"] if s["key"] == "active_assignments")
-        self.assertEqual((stat["label"], stat["value"]), ("On assignment", 2))
+        # Only the dated assignment is counted; the kept one is not pending work.
+        self.assertEqual((stat["label"], stat["value"]), ("Temporary assignments", 1))
+        self.assertEqual(stat["href"], "/operations/pending/")
         overdue = next(r for r in dashboard["attention"] if r["key"] == "overdue_assignments")
         self.assertEqual(overdue["label"], "temporary assignment is overdue")
+
+    def test_a_permanent_assignment_is_not_pending_work(self):
+        return_issue_record(self.loan, return_reason="Back")
+
+        dashboard = build_dashboard(self.viewer)
+        operations = next(s for s in dashboard["sections"] if s["key"] == "operations")
+        stat = next(s for s in operations["stats"] if s["key"] == "active_assignments")
+        kpi = next(
+            item
+            for item in self.client.get("/").context["initial_data"]["kpis"]
+            if item["label"] == "Pending Actions"
+        )
+
+        self.assertEqual(stat["value"], 0)
+        self.assertNotIn("overdue_assignments", [row["key"] for row in dashboard["attention"]])
+        self.assertEqual((kpi["value"], kpi["detail"]), ("0", "Nothing awaiting action"))
+        # It still shows as Assigned on the unit lists and the product page.
+        self.assertEqual(self._units()["AWT-KEPT"]["status_label"], "Assigned")
+
+    def test_pending_page_and_assignment_card_count_only_dated_assignments(self):
+        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        pending = source[source.index("function PendingActionsPage"):source.index("function ReservationRecordsTable")]
+        listing = source[source.index("function IssueRecordsPage"):source.index("function IssueRecordsTable")]
+
+        self.assertIn('["issues", data.api.issues, "assignment records", isTemporaryAssignment]', pending)
+        self.assertIn("records.filter(isTemporaryAssignment).length", listing)
 
     def test_unit_list_queries_do_not_grow_with_assigned_units(self):
         with CaptureQueriesContext(connection) as before:

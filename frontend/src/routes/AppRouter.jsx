@@ -944,7 +944,7 @@ function OperationsPage({ data }) {
       href: data.routes.createIssue,
       recordsHref: data.routes.issueRecords,
       enabled: enabled("Create Assignment"),
-      count: count("active_assignments", "out now"),
+      count: count("active_assignments", "temporary, out now"),
       ...workflowMeta.create_issue
     },
     {
@@ -999,7 +999,7 @@ function OperationsPage({ data }) {
       <NeedsAttention
         items={openWork}
         moreHref={data.routes.operationsPending}
-        moreLabel="View all open reservations, assignments and repairs"
+        moreLabel="View all open reservations, temporary assignments and repairs"
       />
 
       {OPERATION_GROUPS.map((group) => {
@@ -1842,8 +1842,14 @@ function ReservationRecordsPage({ data }) {
   );
 }
 
+// An assignment that is pending work: active with an expected return date. One
+// with no date is permanent; it only shows as Assigned on units and products.
+function isTemporaryAssignment(record) {
+  return record.status === "active" && Boolean(record.expected_return_date);
+}
+
 // Everything on the Command Center "Pending Actions" card, in one place: the
-// active reservations, assignments and repairs, newest work that needs
+// active reservations, temporary assignments and repairs, newest work that needs
 // attention first (overdue assignments, repairs with no supplier).
 function PendingActionsPage({ data }) {
   const [sections, setSections] = useState({
@@ -1856,11 +1862,11 @@ function PendingActionsPage({ data }) {
     const controller = new AbortController();
     const sources = [
       ["reservations", data.api.reservations, "reservation records"],
-      ["issues", data.api.issues, "assignment records"],
+      ["issues", data.api.issues, "assignment records", isTemporaryAssignment],
       ["repairs", data.api.repairs, "repair records"]
     ];
 
-    sources.forEach(async ([key, url, label]) => {
+    sources.forEach(async ([key, url, label, isPending = (record) => record.status === "active"]) => {
       try {
         const response = await fetch(url, { signal: controller.signal });
         if (response.status === 403) {
@@ -1868,7 +1874,7 @@ function PendingActionsPage({ data }) {
           return;
         }
         if (!response.ok) throw new Error(`Could not load ${label}.`);
-        const records = (await response.json()).filter((record) => record.status === "active");
+        const records = (await response.json()).filter(isPending);
         setSections((current) => ({ ...current, [key]: { records, loading: false, error: "" } }));
       } catch (loadError) {
         if (loadError.name !== "AbortError") {
@@ -1895,11 +1901,19 @@ function PendingActionsPage({ data }) {
     },
     {
       key: "issues",
-      title: "Active Assignments",
-      detail: overdueCount ? `${formatCount(overdueCount)} overdue, shown first.` : "Units assigned to staff that have not been returned yet.",
+      title: "Temporary Assignments",
+      detail: overdueCount ? `${formatCount(overdueCount)} overdue, shown first.` : "Units lent to staff with a return date, not returned yet.",
       href: "/operations/issues/",
       section: sections.issues,
-      table: <IssueRecordsTable records={issueRecords} loading={sections.issues.loading} error={sections.issues.error} />
+      table: (
+        <IssueRecordsTable
+          records={issueRecords}
+          loading={sections.issues.loading}
+          error={sections.issues.error}
+          emptyTitle="No temporary assignments are open."
+          emptyDescription="Assignments with no expected return date are not pending work."
+        />
+      )
     },
     {
       key: "repairs",
@@ -2959,7 +2973,7 @@ function IssueRecordsPage({ data }) {
     return () => controller.abort();
   }, [data.api.issues, query]);
 
-  const activeCount = records.filter((record) => record.status === "active").length;
+  const temporaryCount = records.filter(isTemporaryAssignment).length;
   const totalUnits = records.reduce((sum, record) => sum + Number(record.total_units || 0), 0);
   const latestRecord = records[0];
   const issueKpis = [
@@ -2971,9 +2985,9 @@ function IssueRecordsPage({ data }) {
       tone: "indigo"
     },
     {
-      label: "Active Assignments",
-      value: formatCount(activeCount),
-      detail: "not yet returned",
+      label: "Temporary Assignments",
+      value: formatCount(temporaryCount),
+      detail: "dated, not yet returned",
       icon: "box",
       tone: "warning"
     },
@@ -3029,7 +3043,13 @@ function IssueRecordsPage({ data }) {
   );
 }
 
-function IssueRecordsTable({ records, loading, error }) {
+function IssueRecordsTable({
+  records,
+  loading,
+  error,
+  emptyTitle = "No assignment records yet.",
+  emptyDescription = "Create Assignment will assign available stock to an employee without delivering it."
+}) {
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
@@ -3080,8 +3100,8 @@ function IssueRecordsTable({ records, loading, error }) {
                 <td colSpan="6">
                   <EmptyState
                     className="border-t border-nexus-line"
-                    title="No assignment records yet."
-                    description="Create Assignment will assign available stock to an employee without delivering it."
+                    title={emptyTitle}
+                    description={emptyDescription}
                   />
                 </td>
               </tr>
@@ -14108,7 +14128,7 @@ const KPI_CARD_TONES = {
   "Reserved Units": "blue",
   // Assignments
   "Assignments": "cyan",
-  "Active Assignments": "indigo",
+  "Temporary Assignments": "indigo",
   "Assigned Units": "blue",
   // Repairs
   "Repair Records": "pink",
