@@ -251,7 +251,7 @@ Edits: a reservation linked to a request cannot change its client or party (refu
 | `client-requests/handlers/` (id and name only) | GET | add or change client request |
 | `receiving-records/` with `request_line` | POST | the receiving pair, plus change client request, add reservation, change product unit |
 
-The payload carries each line's `available_units`, counts and `progress` label, `attention` names, and linked `reservations`, `receivings` and `deliveries` (each null without that record's view permission). Search (list `q` and the global search group) matches number, client, reference, supplier and PO number.
+The payload carries each line's `available_units`, counts and `progress` label, `attention` names, and linked `reservations`, `receivings` and `deliveries` (each null without that record's view permission). Reservation, receiving and delivery detail payloads carry `client_requests` (`[{id, request_number}]`, null without the client request view permission; only on a single record, not in lists). A delivery counts only when made from the request's reservation to its client. Search (list `q` and the global search group) matches number, client, reference, supplier and PO number.
 
 Command Center (`client_requests_dashboard`): a card with counts per open stage, and Needs Attention rows (shown on Operations too) for `selectors.CLIENT_REQUEST_ATTENTION`: waiting for a PO more than `CLIENT_REQUEST_PO_WAIT_DAYS` (3) days, ordered and past the expected date (which is optional; a request with none is never overdue), received more than `CLIENT_REQUEST_UNDELIVERED_DAYS` (7) days ago and not delivered. The same rule marks the list rows each link filters to.
 

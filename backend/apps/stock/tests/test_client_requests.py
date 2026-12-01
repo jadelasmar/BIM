@@ -802,6 +802,28 @@ class ClientRequestApiTests(ClientRequestTestCase):
         limited = self.client.get(self._url(request)).json()
         self.assertEqual((limited["reservations"], limited["receivings"], limited["deliveries"]), (None, None, None))
 
+    def test_linked_records_point_back_to_their_request(self):
+        request = self._order(self._request(lines=[(self.product, 2)]))
+        reservation = self._reserve(request, [self._unit("BACK-1")])
+        receiving = self._receive((self._line(request), ["BACK-2"]))
+        delivery = self._deliver(reservation)
+        plain = self._deliver(self._reserve(self._request(), [self._unit("BACK-3")]), client=self.beta)
+        expected = [{"id": request.pk, "request_number": request.request_number}]
+        self._member("rq-back", "Viewer")
+
+        for url, record in (
+            ("reservations", reservation),
+            ("receiving-records", receiving),
+            ("deliveries", delivery),
+        ):
+            self.assertEqual(self.client.get(f"/api/stock/{url}/{record.pk}/").json()["client_requests"], expected, url)
+        # A delivery to another client than the request's does not count, and lists carry none.
+        self.assertEqual(self.client.get(f"/api/stock/deliveries/{plain.pk}/").json()["client_requests"], [])
+        self.assertIsNone(self.client.get("/api/stock/deliveries/").json()[0]["client_requests"])
+
+        self._login("view_reservationrecord", "view_deliveryrecord")
+        self.assertIsNone(self.client.get(f"/api/stock/reservations/{reservation.pk}/").json()["client_requests"])
+
     def test_list_filters_and_query_count(self):
         first = self._request(reference="Email about scanners")
         self._order(self._request(client=self.beta))

@@ -3054,6 +3054,7 @@ function ReceivingRecordDetailPage({ data }) {
                 <DetailRow label="Received Date" value={formatDate(record.received_date)} />
                 <DetailRow label="Purchase Order #" value={record.po_number || "-"} />
                 <DetailRow label="Supplier Invoice #" value={record.supplier_invoice_number || "-"} />
+                <ClientRequestLinksRow requests={record.client_requests} />
                 <DetailRow label="Created By" value={record.created_by_name || "-"} />
                 <DetailRow label="Total Quantity" value={formatCount(record.total_quantity || 0)} highlight />
                 <DetailRow label="Status" value={isCancelled ? "Cancelled" : "Recorded"} />
@@ -3778,6 +3779,7 @@ function ReservationRecordDetailPage({ data }) {
               <DetailRow label="Reserved Date" value={formatDate(record.reserved_at)} />
               <DetailRow label="Reserved For" value={<PartyLink party={record.reserved_for_party} />} />
               <DetailRow label="Reason" value={record.reason || "-"} />
+              <ClientRequestLinksRow requests={record.client_requests} />
               <DetailRow label="Reserved By" value={record.reserved_by_name || "-"} />
               <DetailRow label="Notes" value={record.notes || "-"} />
               {record.released_at ? <DetailRow label="Released Date" value={formatDate(record.released_at)} /> : null}
@@ -9872,6 +9874,7 @@ function DeliveryRecordDetailPage({ data }) {
                     }
                   />
                 ) : null}
+                <ClientRequestLinksRow requests={record.client_requests} />
                 <DetailRow label="Created By" value={record.created_by_name || "-"} />
                 <DetailRow label="Total Units" value={formatCount(record.total_units || 0)} highlight />
                 <DetailRow label="Status" value={deliveryStatusLabel(record)} />
@@ -14983,6 +14986,26 @@ function EntityLink({ href, children, className = "" }) {
     <a href={href} className={`font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)] ${className}`}>
       {children}
     </a>
+  );
+}
+
+// The link back from a reservation, receiving or delivery to its client
+// request(s); nothing when it has none or the user cannot view requests.
+function ClientRequestLinksRow({ requests }) {
+  if (!requests?.length) return null;
+  return (
+    <DetailRow
+      label={requests.length === 1 ? "Client Request" : "Client Requests"}
+      value={
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
+          {requests.map((request) => (
+            <EntityLink key={request.id} href={`/operations/client-requests/${request.id}/`}>
+              {request.request_number}
+            </EntityLink>
+          ))}
+        </span>
+      }
+    />
   );
 }
 

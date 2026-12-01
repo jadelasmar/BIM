@@ -929,6 +929,21 @@ class ReservationItemSerializer(serializers.ModelSerializer):
         return str(obj.product)
 
 
+def _linked_client_requests(serializer, requests):
+    """[{id, request_number}] for a record page's link back to its client
+    requests; null without the view permission. Only a single record (a detail
+    page or a create response) carries it, so lists do not query per row."""
+    if serializer.parent is not None:
+        return None
+    user = getattr(serializer.context.get("request"), "user", None)
+    if not (user and user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)):
+        return None
+    return [
+        {"id": client_request.pk, "request_number": client_request.request_number}
+        for client_request in requests.distinct().order_by("pk")
+    ]
+
+
 class ReservationRecordSerializer(serializers.ModelSerializer):
     items = ReservationItemSerializer(many=True, read_only=True)
     total_units = serializers.SerializerMethodField()
@@ -979,6 +994,7 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
     reserved_for_party = serializers.SerializerMethodField()
     delivery = serializers.SerializerMethodField()
     assignment = serializers.SerializerMethodField()
+    client_requests = serializers.SerializerMethodField()
     reserved_by_name = serializers.CharField(
         source="reserved_by.get_username",
         read_only=True,
@@ -1006,6 +1022,7 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
             "reserved_for_party",
             "delivery",
             "assignment",
+            "client_requests",
             "reason",
             "notes",
             "status",
@@ -1068,6 +1085,11 @@ class ReservationRecordSerializer(serializers.ModelSerializer):
             "issue_number": latest.issue_number,
             "status": latest.status,
         }
+
+    def get_client_requests(self, obj):
+        return _linked_client_requests(
+            self, ClientRequest.objects.filter(lines__reservation_items__reservation=obj)
+        )
 
     def get_reserved_for_party(self, obj):
         party = _party_payload(
@@ -2072,6 +2094,7 @@ class DeliveryRecordSerializer(serializers.ModelSerializer):
         read_only=True,
         default="",
     )
+    client_requests = serializers.SerializerMethodField()
 
     class Meta:
         model = DeliveryRecord
@@ -2083,6 +2106,7 @@ class DeliveryRecordSerializer(serializers.ModelSerializer):
             "from_repair_number",
             "from_reservation",
             "from_reservation_number",
+            "client_requests",
             "client",
             "client_name",
             "client_name_input",
@@ -2127,6 +2151,17 @@ class DeliveryRecordSerializer(serializers.ModelSerializer):
 
     def get_total_units(self, obj):
         return obj.total_units
+
+    def get_client_requests(self, obj):
+        # A delivery counts for a request only when made from the request's
+        # reservation to the request's own client.
+        requests = ClientRequest.objects.none()
+        if obj.from_reservation_id is not None:
+            requests = ClientRequest.objects.filter(
+                lines__reservation_items__reservation_id=obj.from_reservation_id,
+                client_id=obj.client_id,
+            )
+        return _linked_client_requests(self, requests)
 
     def validate_unit_ids(self, value):
         unique_ids = list(dict.fromkeys(value))
@@ -2395,6 +2430,7 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
     reservation = serializers.SerializerMethodField()
     assignment = serializers.SerializerMethodField()
     request_reservations = serializers.SerializerMethodField()
+    client_requests = serializers.SerializerMethodField()
 
     class Meta:
         model = ReceivingRecord
@@ -2428,6 +2464,7 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             "reservation",
             "assignment",
             "request_reservations",
+            "client_requests",
             "items",
             "crdate",
             "isactive",
@@ -2474,6 +2511,14 @@ class ReceivingRecordSerializer(serializers.ModelSerializer):
             }
             for client_request, reservation in getattr(obj, "request_reservations", [])
         ]
+
+    def get_client_requests(self, obj):
+        return _linked_client_requests(
+            self,
+            ClientRequest.objects.filter(
+                lines__receiving_items__receiving=obj, lines__receiving_items__isactive=True
+            ),
+        )
 
     def get_assignment(self, obj):
         # Only set on the response to the create call that also assigned the stock.

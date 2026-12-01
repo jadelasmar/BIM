@@ -301,6 +301,7 @@ All in `AppRouter.jsx`, above `ReceivingRecordsPage`. Stage, progress and attent
 - New request: Request Date, Client, Reference, Handled By, Notes (summary in the same order). Product lines show `AvailableCount`.
 - Detail: `ClientRequestStageTrack` (what each stage recorded, "Skipped" for stages stock jumped over), next-step panel with only that stage's fields, products with availability, progress and **Reserve from stock** (the shared unit picker, capped at what the line needs), request details, linked reservations (with Create Delivery on active ones), receivings and deliveries, and `ClientRequestTimeline` (record history, oldest first, one entry per action). Edit Details sends only what changed. Step Back shows only to Administrators. On narrow screens the next step comes first.
 - Receive Stock: **From Request** (`ReceiveFromRequests`, shown when requests are waiting for stock and the user may receive them) adds one line per outstanding request product, prefills the supplier when they agree and the PO number(s) without replacing typed values, and sends `request_line`. `?request=<id>` preselects one. A receipt made only of request lines hides Destination.
+- Reservation, receiving and delivery detail pages show a **Client Request** row (`ClientRequestLinksRow`) linking back to their request(s) when linked.
 - Client page: **Open Requests** (`ClientRequestSection`). Operations page: New Client Request card with the open count.
 
 ## Clickable rows and references
