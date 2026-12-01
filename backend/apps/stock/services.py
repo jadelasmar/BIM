@@ -2327,6 +2327,34 @@ def _check_updater_choice(updater, current_id=None):
         raise ValidationError(f"Updater {updater.number} is inactive.")
 
 
+# A client's upgrade to an updater counts while it is open or done; a cancelled
+# record does not.
+UPGRADE_COUNTED_STATUSES = (
+    ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
+    ClientUpgradeRecord.STATUS_UPGRADED,
+)
+
+
+def _check_no_duplicate_upgrade(client, updater, exclude_id=None):
+    """One counted upgrade per client and updater: the rule the rollout skips by."""
+    if client is None or updater is None:
+        return
+    existing = (
+        ClientUpgradeRecord.objects.filter(
+            client=client, updater=updater, status__in=UPGRADE_COUNTED_STATUSES
+        )
+        .exclude(pk=exclude_id)
+        .order_by("pk")
+        .first()
+    )
+    if existing:
+        raise ValidationError(
+            f"{client.name} already has an upgrade for updater {updater.number}: "
+            f"{existing.upgrade_number} ({existing.get_status_display()}). "
+            "Edit that record, or cancel it first."
+        )
+
+
 def _check_assignee_choice(user, current_id=None):
     """Only active users can be newly assigned; an unchanged assignee stays."""
     if user is not None and user.pk != current_id and not user.is_active:
@@ -2353,6 +2381,7 @@ def create_client_upgrade_record(
     if status == ClientUpgradeRecord.STATUS_UPGRADED:
         upgrade_time = None
     _validate_upgrade_state(status, upgrade_date, upgrade_time, updater)
+    _check_no_duplicate_upgrade(client, updater)
 
     return ClientUpgradeRecord.objects.create(
         client=client,
@@ -2389,10 +2418,7 @@ def plan_client_upgrade_rollout(updater, entries, *, created_by=None):
     for record in ClientUpgradeRecord.objects.filter(
         updater=updater,
         client_id__in=client_ids,
-        status__in=(
-            ClientUpgradeRecord.STATUS_NEEDS_UPGRADE,
-            ClientUpgradeRecord.STATUS_UPGRADED,
-        ),
+        status__in=UPGRADE_COUNTED_STATUSES,
     ).order_by("pk"):
         existing.setdefault(record.client_id, record)
 
@@ -2433,6 +2459,7 @@ def update_client_upgrade_record(
         raise ValidationError("Cancelled client upgrade records cannot be edited.")
 
     before = _snapshot(upgrade, CLIENT_UPGRADE_HISTORY_FIELDS)
+    old_pair = (upgrade.client_id, upgrade.updater_id)
 
     if client is not None or (client_name_input or "").strip():
         client = _resolve_upgrade_client(client, client_name_input)
@@ -2462,6 +2489,9 @@ def update_client_upgrade_record(
     _validate_upgrade_state(
         upgrade.status, upgrade.upgrade_date, upgrade.upgrade_time, upgrade.updater
     )
+    # Only a change of client or updater is checked, so older duplicates stay editable.
+    if (upgrade.client_id, upgrade.updater_id) != old_pair:
+        _check_no_duplicate_upgrade(upgrade.client, upgrade.updater, exclude_id=upgrade.pk)
     upgrade.save(
         update_fields=(
             "client",

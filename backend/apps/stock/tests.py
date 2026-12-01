@@ -9541,6 +9541,86 @@ class RolloutTests(UpgradeTrackingTestCase):
         self.assertEqual(self.client.get(missing).status_code, 404)
 
 
+class UpgradeDuplicateTests(UpgradeTrackingTestCase):
+    """One open or completed upgrade per client and updater, as in the rollout."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.support)
+
+    def _create(self, **data):
+        data.setdefault("client", self.acme.pk)
+        data.setdefault("updater", self.u741.pk)
+        return self._post("/api/stock/client-upgrades/", data)
+
+    def test_a_second_record_is_refused_while_one_is_open_or_upgraded(self):
+        for fields in ({}, {"status": "upgraded", "upgrade_date": date(2026, 11, 1)}):
+            with self.subTest(fields=fields):
+                ClientUpgradeRecord.objects.all().delete()
+                existing = self._upgrade(**fields)
+
+                response = self._create()
+
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(
+                    response.json(),
+                    [
+                        f"Acme already has an upgrade for updater 741: {existing.upgrade_number} "
+                        f"({existing.get_status_display()}). Edit that record, or cancel it first."
+                    ],
+                )
+                self.assertEqual(ClientUpgradeRecord.objects.count(), 1)
+
+    def test_a_cancelled_record_does_not_block(self):
+        self._upgrade(status="cancelled")
+
+        self.assertEqual(self._create().status_code, 201)
+
+    def test_other_updaters_other_clients_and_no_updater_are_allowed(self):
+        self._upgrade()
+        u742 = Updater.objects.create(number="742")
+        beta = Client.objects.create(name="Beta")
+
+        for data in ({"updater": u742.pk}, {"client": beta.pk}, {"updater": None}, {"updater": None}):
+            with self.subTest(data=data):
+                self.assertEqual(self._create(**data).status_code, 201)
+
+    def test_a_typed_client_name_that_exists_is_checked_too(self):
+        self._upgrade()
+
+        response = self._post(
+            "/api/stock/client-upgrades/", {"client_name_input": "Acme", "updater": self.u741.pk}
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)
+
+    def test_an_edit_cannot_move_a_record_onto_a_taken_client_and_updater(self):
+        self._upgrade()
+        u742 = Updater.objects.create(number="742")
+        beta = Client.objects.create(name="Beta")
+        other_updater = self._upgrade(updater=u742)
+        other_client = self._upgrade(client=beta)
+
+        for record, payload in ((other_updater, {"updater": self.u741.pk}), (other_client, {"client": self.acme.pk})):
+            with self.subTest(payload=payload):
+                response = self._patch(f"/api/stock/client-upgrades/{record.pk}/", payload)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn("already has an upgrade", response.content.decode())
+        other_client.refresh_from_db()
+        self.assertEqual((other_client.client, other_client.client_name), (beta, "Beta"))
+
+    def test_existing_duplicates_stay_editable(self):
+        self._upgrade()
+        second = self._upgrade()
+
+        response = self._patch(
+            f"/api/stock/client-upgrades/{second.pk}/",
+            {"client": self.acme.pk, "updater": self.u741.pk, "status": "upgraded", "upgrade_date": "2026-12-01"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+
+
 class UpgradeReminderTests(UpgradeTrackingTestCase):
     """Due groups, the Command Center rows and a client's current version.
     2026-12-02 is a Wednesday; its week ends Sunday 2026-12-06."""
