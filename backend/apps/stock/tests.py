@@ -10025,3 +10025,12 @@ class ProductPageRecordTabsTests(StaffStockTestMixin, TestCase):
         self.assertNotIn('["Receiving", 0]', page)
         self.assertNotIn('["Deliveries", 0]', page)
         self.assertIn("<ProductRecordsPanel", page)
+
+
+class SearchBarSourceTests(SimpleTestCase):
+    def test_the_shared_search_bar_keeps_its_height_in_stacked_rows(self):
+        source = (REACT_APP_SOURCE.parent.parent / "components" / "ui" / "SearchBar.jsx").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("flex h-10 min-h-10 ", source)

@@ -234,7 +234,7 @@ Never hardcode theme colours on a surface or on text that sits on it: no `bg-bla
 - No page exists for users, employees (internal parties) or Edit History values, so those are plain text.
 - Use text and icons, not color alone, for status.
 - A list split into due groups keeps one table with a full-width heading row per group, with its count (`UpgradeTable`).
-- A search bar in a row that stacks on narrow screens takes `md:flex-1`, not `flex-1` (which squashes it when stacked).
+- `SearchBar` keeps its 40px height itself (`min-h-10`), so it stays full size and full width in a row that stacks on narrow screens. Do not set its height from a page.
 
 ## Signature Pad And Printed Notes
 
