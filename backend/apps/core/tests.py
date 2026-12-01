@@ -202,6 +202,9 @@ class ProductionConfigCheckTests(SimpleTestCase):
         with TemporaryDirectory() as temporary_directory:
             launcher = Path(temporary_directory) / "run_production.py"
             shutil.copy(Path(settings.BASE_DIR) / "run_production.py", launcher)
+            (launcher.parent / "bim").mkdir()
+            for name in ("__init__.py", "env_flags.py"):
+                shutil.copy(Path(settings.BASE_DIR) / "bim" / name, launcher.parent / "bim" / name)
             if env_text is not None:
                 (launcher.parent / ".env.production").write_text(env_text, encoding="utf-8")
             clean_env = {
@@ -230,6 +233,10 @@ class ProductionConfigCheckTests(SimpleTestCase):
                 "insecure development default",
             ),
             "debug on": (f"DJANGO_SECRET_KEY={self.SECRET}\nDJANGO_DEBUG=True\n", "DJANGO_DEBUG is true"),
+            "debug missing": (f"DJANGO_SECRET_KEY={self.SECRET}\n", "DJANGO_DEBUG is missing"),
+            "debug empty": (f"DJANGO_SECRET_KEY={self.SECRET}\nDJANGO_DEBUG=\n", "must be true, false, 1 or 0"),
+            "debug y": (f"DJANGO_SECRET_KEY={self.SECRET}\nDJANGO_DEBUG=y\n", "must be true, false, 1 or 0"),
+            "debug ok": (f"DJANGO_SECRET_KEY={self.SECRET}\nDJANGO_DEBUG=ok\n", "must be true, false, 1 or 0"),
         }
         for name, (env_text, reason) in cases.items():
             with self.subTest(name):
@@ -240,6 +247,27 @@ class ProductionConfigCheckTests(SimpleTestCase):
                 self.assertIn(reason, output)
                 self.assertNotIn(self.SECRET, output)
                 self.assertNotIn("django-insecure-abc123", output)
+
+    def test_debug_accepts_only_true_false_1_0(self):
+        for value in ("false", "FALSE", " 0 ", "False"):
+            with self.subTest(value):
+                result = self._check(f"DJANGO_SECRET_KEY={self.SECRET}\nDJANGO_DEBUG={value}\n")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_malformed_lines_are_reported_by_line_and_key_only(self):
+        result = self._check(
+            f"DJANGO_SECRET_KEY={self.SECRET}\n"
+            "DJANGO_DEBUG=False\n"
+            "BIM_EMAIL_HOST_PASSWORD = spaced-password-xyz\n"
+            "bare-password-line-qrs\n"
+        )
+        output = result.stdout + result.stderr
+
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("line 3 (key BIM_EMAIL_HOST_PASSWORD)", output)
+        self.assertIn("line 4 is not in KEY=value form", output)
+        for value in (self.SECRET, "spaced-password-xyz", "bare-password-line-qrs"):
+            self.assertNotIn(value, output)
 
     def test_values_are_never_printed(self):
         # A mistyped line (no "=") is one django-environ would otherwise log in full.

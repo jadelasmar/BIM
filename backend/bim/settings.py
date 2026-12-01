@@ -14,6 +14,9 @@ import os
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
+
+from bim.env_flags import parse_debug
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,7 +26,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # local overrides. Real deployments should set these as actual OS env vars
 # instead of shipping a .env file.
 env = environ.Env()
-environ.Env.read_env(BASE_DIR / '.env')
+# run_production.py sets BIM_SKIP_DOTENV so the production service never reads
+# a development .env: its settings come from .env.production and the OS only.
+if os.environ.get("BIM_SKIP_DOTENV") != "1":
+    environ.Env.read_env(BASE_DIR / '.env')
 
 
 def env_bool(name, default=False):
@@ -46,7 +52,10 @@ SECRET_KEY = env(
 # SECURITY WARNING: don't run with debug turned on in production!
 # Defaults to False (safe for LAN/production) if DJANGO_DEBUG is unset;
 # set DJANGO_DEBUG=True in .env for local development.
-DEBUG = env.bool("DJANGO_DEBUG", default=False)
+try:
+    DEBUG = parse_debug(os.environ.get("DJANGO_DEBUG", "false"))
+except ValueError as exc:
+    raise ImproperlyConfigured(str(exc)) from None
 
 # Comma-separated in .env, e.g. DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.101
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])

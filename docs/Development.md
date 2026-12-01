@@ -167,6 +167,7 @@ Django reads these values from the OS environment, or from `backend/.env` if pre
 - `BIM_DEFAULT_FROM_EMAIL`
 - `BIM_ADMIN_EMAIL`: recipient for login-page account access requests; defaults to `jad.alasmar@bimpos.com` when unset.
 - `BIM_VITE_DEV_SERVER`
+- `BIM_SKIP_DOTENV`: set to `1` by `run_production.py` only; `settings.py` then does not read `backend/.env`. Do not set it for development.
 
 ## Database Concurrency
 
@@ -174,11 +175,13 @@ Production runs under Waitress with several threads on one SQLite file. `select_
 
 ## Production Launcher Checks
 
-`backend/run_production.py` refuses to start when `DJANGO_SECRET_KEY` is missing or still the insecure development default, or when `DJANGO_DEBUG` is true. It prints a warning at start-up when `BIM_EMAIL_BACKEND` is unset or console/dummy/locmem, because password-setup emails would then be printed to the log instead of delivered.
+`backend/run_production.py` refuses to start when `DJANGO_SECRET_KEY` is missing or still the insecure development default, when `DJANGO_DEBUG` is true, or when `DJANGO_DEBUG` is missing from `.env.production` or is anything but `true`, `false`, `1` or `0` (case-insensitive; `y`, `yes`, `on`, `ok` and an empty value fail). Settings read it the same way (`backend/bim/env_flags.py`) and raise `ImproperlyConfigured` for any other spelling. It prints a warning at start-up when `BIM_EMAIL_BACKEND` is unset or console/dummy/locmem, because password-setup emails would then be printed to the log instead of delivered.
 
-`python run_production.py --check-config` (from `backend/`) loads `.env.production` the same way, applies the same checks and exits 0 or 1 without starting the server. It prints the reasons, never the configured values (it also silences django-environ's warning about unparseable lines, which would print the whole line). `deploy.ps1` runs it as its preflight, so the rules live only in `run_production.py`.
+`python run_production.py --check-config` (from `backend/`) loads `.env.production` the same way, applies the same checks and exits 0 or 1 without starting the server. It prints the reasons, never the configured values. `deploy.ps1` runs it as its preflight, so the rules live only in `run_production.py`.
 
-Known gaps in those checks: they accept `DJANGO_DEBUG=y` or `ok`, which Django reads as true; and if `.env.production` has no `DJANGO_DEBUG` line, Django can still pick the value up from `backend/.env`. Keep an explicit `DJANGO_DEBUG=False` line in `.env.production`.
+The launcher never prints a secret or a whole `.env.production` line, on a normal start or with `--check-config`: it silences django-environ's "Invalid line" log (which printed the line) and instead warns on stderr about each line that is not `KEY=value`, by line number and, when the text before `=` is a plain key name, that key (`.env.production line 7 (key BIM_EMAIL_HOST_PASSWORD) is not in KEY=value form and was ignored.`). Such a line is ignored, as before; if it was a required setting the check fails for that setting.
+
+The launcher sets `BIM_SKIP_DOTENV=1` before Django loads, and `settings.py` then skips `backend/.env`. A setting missing from `.env.production` therefore comes from the OS environment or Django's default, never from a development `.env`.
 
 ## Local Database
 
