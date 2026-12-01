@@ -8,10 +8,13 @@ it a provider and list it here -- see the standing rule in CLAUDE.md.
 
 from apps.stock.dashboard import clients_dashboard, operations_dashboard, stock_dashboard
 
+from .backup_status import backup_dashboard
+
 DASHBOARD_PROVIDERS = (
     stock_dashboard,
     operations_dashboard,
     clients_dashboard,
+    backup_dashboard,
 )
 
 # Red rows (out of stock, overdue) come before orange ones.

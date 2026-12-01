@@ -177,6 +177,9 @@ STORAGES = {
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Written by deploy/backup.ps1; the Command Center shows its last line to administrators.
+BIM_BACKUP_LOG = BASE_DIR / 'backups' / 'backup.log'
+
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = 'module_launcher'
 LOGOUT_REDIRECT_URL = '/accounts/login/'

@@ -14213,22 +14213,26 @@ function NeedsAttention({ items, moreHref, moreLabel }) {
       <PanelHeader title="Needs Attention" badge={items.length ? formatCount(items.length) : null} />
       {items.length ? (
         <ul className="border-t border-nexus-line">
-          {items.map((item) => (
-            <li key={item.key} className="border-b border-nexus-line last:border-b-0">
-              <a href={item.href} className="flex items-center gap-3 px-4 py-3 hover:bg-nexus-panel2">
-                <span className={`shrink-0 rounded-md p-2 ${toneClasses[item.tone] || toneClasses.neutral}`}>
-                  <Icon name={item.icon} className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1 text-sm text-zinc-300">
-                  <span className={`mr-1.5 text-base font-bold ${item.tone === "danger" ? "text-[var(--tone-red-text)]" : "text-[var(--bim-orange-text)]"}`}>
-                    {formatCount(item.count)}
+          {items.map((item) => {
+            // A row with no page behind it (backup status) is not a link.
+            const Row = item.href ? "a" : "div";
+            return (
+              <li key={item.key} className="border-b border-nexus-line last:border-b-0">
+                <Row href={item.href || undefined} className={`flex items-center gap-3 px-4 py-3 ${item.href ? "hover:bg-nexus-panel2" : ""}`}>
+                  <span className={`shrink-0 rounded-md p-2 ${toneClasses[item.tone] || toneClasses.neutral}`}>
+                    <Icon name={item.icon} className="h-4 w-4" />
                   </span>
-                  {item.label}
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" />
-              </a>
-            </li>
-          ))}
+                  <span className="min-w-0 flex-1 text-sm text-zinc-300">
+                    <span className={`mr-1.5 text-base font-bold ${item.tone === "danger" ? "text-[var(--tone-red-text)]" : "text-[var(--bim-orange-text)]"}`}>
+                      {formatCount(item.count)}
+                    </span>
+                    {item.label}
+                  </span>
+                  {item.href ? <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600" /> : null}
+                </Row>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="flex items-center gap-2 border-t border-nexus-line px-4 py-4 text-sm text-zinc-400">
@@ -14276,12 +14280,15 @@ function ModuleSummaryCards({ sections }) {
           ) : null}
           {section.bars?.length ? <StockStatusBars bars={section.bars} /> : null}
           <div className="mt-3 divide-y divide-nexus-line">
-            {section.stats.map((stat) => (
-              <a key={stat.label} href={stat.href} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:bg-nexus-panel2">
-                <span className="text-zinc-400">{stat.label}</span>
-                <span className={`font-semibold ${statTone(stat.tone)}`}>{formatCount(stat.value)}</span>
-              </a>
-            ))}
+            {section.stats.map((stat) => {
+              const Row = stat.href ? "a" : "div";
+              return (
+                <Row key={stat.label} href={stat.href || undefined} className={`flex items-center justify-between gap-3 py-2.5 text-sm ${stat.href ? "hover:bg-nexus-panel2" : ""}`}>
+                  <span className="text-zinc-400">{stat.label}</span>
+                  <span className={`text-right font-semibold ${statTone(stat.tone)}`}>{formatCount(stat.value)}</span>
+                </Row>
+              );
+            })}
           </div>
           {section.href ? (
             <a href={section.href} className="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
