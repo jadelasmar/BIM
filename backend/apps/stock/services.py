@@ -1,3 +1,5 @@
+from collections import Counter
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -6,6 +8,8 @@ from apps.accounts.utils import assignable_users
 
 from .models import (
     Client,
+    ClientRequest,
+    ClientRequestLine,
     ClientReturnItem,
     ClientReturnRecord,
     ClientUpgradeRecord,
@@ -438,6 +442,9 @@ def create_receiving_record(
         if existing:
             return existing
 
+    # Lines bought for client requests are checked before anything is created.
+    _check_receiving_request_lines(items)
+
     if not supplier and supplier_name_input.strip():
         supplier, _created = Supplier.objects.get_or_create(name=supplier_name_input.strip())
 
@@ -463,7 +470,10 @@ def create_receiving_record(
         raise
 
     # Units of the ticked lines (item_data["reserve"]) go to the destination.
+    # Units of a client request line (item_data["request_line"]) are always
+    # reserved for that request's client instead.
     destination_units = []
+    request_units = {}
     for item_data in items:
         created_units = _create_receiving_item(
             receiving=receiving,
@@ -472,7 +482,15 @@ def create_receiving_record(
             item_data=item_data,
             created_by=created_by,
         )
-        if item_data.get("reserve", True):
+        request_line = item_data.get("request_line")
+        if request_line is not None:
+            ReceivingItem.objects.filter(
+                receiving=receiving, product_unit__in=created_units
+            ).update(request_line=request_line)
+            request_units.setdefault(request_line.request_id, {}).update(
+                {unit.pk: request_line for unit in created_units}
+            )
+        elif item_data.get("reserve", True):
             destination_units.extend(created_units)
 
     # Stock bought for someone: reserve or assign the received units in the same
@@ -514,6 +532,10 @@ def create_receiving_record(
             reason=f"Assigned on receipt {receiving.receiving_number}",
             issued_by=created_by,
         )
+
+    receiving.request_reservations = _reserve_received_request_units(
+        receiving, request_units, created_by
+    )
 
     return receiving
 
@@ -650,6 +672,19 @@ def create_delivery_record(
         for item in reservation_items:
             item.isactive = False
             item.save(update_fields=("isactive",))
+        for client_request in _client_requests_for_reservation(reservation):
+            linked = [
+                item
+                for item in reservation.items.select_related("product", "request_line")
+                if item.request_line and item.request_line.request_id == client_request.pk
+            ]
+            _log_client_request_event(
+                client_request,
+                "Delivery",
+                f"{delivery.delivery_number}: {_units_summary(linked)}",
+                created_by,
+            )
+            sync_client_request(client_request, changed_by=created_by)
 
     return delivery
 
@@ -1097,6 +1132,7 @@ def update_reservation_record_header(
         raise ValidationError("Only active reservation records can be edited.")
 
     before = _snapshot(reservation, RESERVATION_HISTORY_FIELDS)
+    previous_client_id = reservation.reserved_for_client_id
 
     if reserved_for_type is not None:
         party_type, party_client, party_supplier, party_internal, party_name = (
@@ -1139,6 +1175,16 @@ def update_reservation_record_header(
         _snapshot(reservation, RESERVATION_HISTORY_FIELDS),
         changed_by,
     )
+    if reservation.reserved_for_client_id != previous_client_id:
+        # A client request counts only what is held for its own client.
+        for client_request in _client_requests_for_reservation(reservation):
+            _log_client_request_event(
+                client_request,
+                "Reservation party changed",
+                f"{reservation.reservation_number}: now for {reservation.reserved_for}",
+                changed_by,
+            )
+            sync_client_request(client_request, changed_by=changed_by)
 
     return reservation
 
@@ -1223,6 +1269,15 @@ def release_reservation_record(
             reservation_record=reservation,
             reference=reservation.reservation_number,
         )
+
+    for client_request in _client_requests_for_reservation(reservation):
+        _log_client_request_event(
+            client_request,
+            "Reservation released",
+            f"{reservation.reservation_number}: {reservation.release_reason}".rstrip(": "),
+            released_by,
+        )
+        sync_client_request(client_request, changed_by=released_by)
 
     return reservation
 
@@ -2096,6 +2151,19 @@ def cancel_receiving_record(receiving, *, cancelled_by=None, cancel_reason=""):
             reference=receiving.receiving_number,
         )
 
+    for client_request in (
+        ClientRequest.objects.filter(lines__receiving_items__receiving=receiving)
+        .distinct()
+        .order_by("pk")
+    ):
+        _log_client_request_event(
+            client_request,
+            "Receiving cancelled",
+            f"{receiving.receiving_number}: {receiving.cancel_reason}".rstrip(": "),
+            cancelled_by,
+        )
+        sync_client_request(client_request, changed_by=cancelled_by)
+
     return receiving
 
 
@@ -2186,6 +2254,9 @@ def update_delivery_record_header(
             if unit and _delivery_unit_can_be_corrected(item):
                 unit.sold_date = delivery.delivery_date
                 unit.save(update_fields=("sold_date",))
+        if delivery.from_reservation_id:
+            for client_request in _client_requests_for_reservation(delivery.from_reservation):
+                sync_client_request(client_request, changed_by=changed_by)
 
     return delivery
 
@@ -2247,6 +2318,16 @@ def cancel_delivery_record(delivery, *, cancelled_by=None, cancel_reason=""):
             delivery_record=delivery,
             reference=delivery.delivery_number,
         )
+
+    if delivery.from_reservation_id:
+        for client_request in _client_requests_for_reservation(delivery.from_reservation):
+            _log_client_request_event(
+                client_request,
+                "Delivery cancelled",
+                f"{delivery.delivery_number}: {delivery.cancel_reason}".rstrip(": "),
+                cancelled_by,
+            )
+            sync_client_request(client_request, changed_by=cancelled_by)
 
     return delivery
 
@@ -2688,3 +2769,680 @@ def update_product_group(group, *, name=None, low_stock_alert=None, isactive=Non
     for product in unlinked:
         log_group_membership_change(group, product, joined=False, changed_by=changed_by)
     return group
+
+
+# --- Client requests -------------------------------------------------------
+# A request never changes a stock unit. Its stock moves only through the
+# reservation, receiving and delivery services above, which call
+# sync_client_request() after changing a record linked to a request.
+
+CLIENT_REQUEST_HISTORY_FIELDS = (
+    ("request_date", "Request date"),
+    ("client", "Client"),
+    ("reference", "Reference"),
+    ("handled_by", "Handled by"),
+    ("status", "Stage"),
+    ("po_sent_date", "PO sent date"),
+    ("po_approved_date", "PO approved date"),
+    ("po_number", "PO number"),
+    ("order_date", "Order date"),
+    ("supplier", "Supplier"),
+    ("expected_date", "Expected date"),
+    ("received_date", "Received date"),
+    ("filled_from_stock", "Filled from stock"),
+    ("delivered_date", "Delivered date"),
+    ("cancel_reason", "Cancel reason"),
+    ("notes", "Notes"),
+)
+
+CLIENT_REQUEST_NEXT_STAGE = {
+    ClientRequest.STATUS_REQUESTED: ClientRequest.STATUS_WAITING_PO,
+    ClientRequest.STATUS_WAITING_PO: ClientRequest.STATUS_PO_APPROVED,
+    ClientRequest.STATUS_PO_APPROVED: ClientRequest.STATUS_ORDERED,
+}
+
+# The fields each manual stage asks for, all required once the stage is reached.
+CLIENT_REQUEST_STAGE_FIELDS = {
+    ClientRequest.STATUS_WAITING_PO: (("po_sent_date", "PO sent date"),),
+    ClientRequest.STATUS_PO_APPROVED: (
+        ("po_approved_date", "PO approved date"),
+        ("po_number", "PO number"),
+    ),
+    ClientRequest.STATUS_ORDERED: (
+        ("order_date", "Order date"),
+        ("supplier", "Supplier"),
+        ("expected_date", "Expected date"),
+    ),
+}
+
+# Stage dates in the order they must happen: (field, label, name when "before the ...").
+CLIENT_REQUEST_DATE_ORDER = (
+    ("request_date", "Request date", "request date"),
+    ("po_sent_date", "PO sent date", "PO sent date"),
+    ("po_approved_date", "PO approved date", "PO approved date"),
+    ("order_date", "Order date", "order date"),
+    ("expected_date", "Expected date", "expected date"),
+)
+
+
+def client_request_line_progress(lines):
+    """{line id: counts} from the reservation items linked to each line.
+
+    held: still reserved for the request's client. delivered: sent to that client
+    by a completed delivery made from the reservation (a later client return does
+    not undo it). filled = held + delivered. received: filled units that came in
+    on a receiving line for the same request line; the rest came from stock."""
+    progress = {
+        line.pk: {
+            "held": 0,
+            "delivered": 0,
+            "filled": 0,
+            "received": 0,
+            "from_stock": 0,
+            "delivered_dates": [],
+        }
+        for line in lines
+    }
+    items = list(
+        ReservationItem.objects.filter(request_line_id__in=progress)
+        .select_related("reservation", "request_line__request", "product_unit__receiving_item")
+        .order_by("pk")
+    )
+    delivery_dates = {
+        (row[0], row[1], row[2]): row[3]
+        for row in DeliveryItem.objects.filter(
+            isactive=True,
+            delivery__status=DeliveryRecord.STATUS_COMPLETED,
+            delivery__from_reservation_id__in={item.reservation_id for item in items},
+        ).values_list(
+            "delivery__from_reservation_id",
+            "product_unit_id",
+            "delivery__client_id",
+            "delivery__delivery_date",
+        )
+    }
+    counted = set()
+    for item in items:
+        line_id = item.request_line_id
+        client_id = item.request_line.request.client_id
+        delivered_on = delivery_dates.get((item.reservation_id, item.product_unit_id, client_id))
+        held = (
+            item.isactive
+            and item.reservation.status == ReservationRecord.STATUS_ACTIVE
+            and item.reservation.reserved_for_client_id == client_id
+        )
+        if (delivered_on is None and not held) or (line_id, item.product_unit_id) in counted:
+            continue
+        counted.add((line_id, item.product_unit_id))
+        counts = progress[line_id]
+        if delivered_on is None:
+            counts["held"] += 1
+        else:
+            counts["delivered"] += 1
+            counts["delivered_dates"].append(delivered_on)
+        counts["filled"] += 1
+        receipt = getattr(item.product_unit, "receiving_item", None)
+        if receipt is not None and receipt.isactive and receipt.request_line_id == line_id:
+            counts["received"] += 1
+        else:
+            counts["from_stock"] += 1
+    return progress
+
+
+def client_request_progress_label(quantity, progress):
+    """A line's progress in words, e.g. "1 of 2 received"."""
+    delivered = progress["delivered"]
+    if delivered >= quantity:
+        return f"{quantity} of {quantity} delivered"
+    if progress["received"] and progress["from_stock"]:
+        word = "received or reserved"
+    elif progress["from_stock"]:
+        word = "reserved from stock"
+    else:
+        word = "received"
+    text = f"{progress['filled']} of {quantity} {word}"
+    return f"{text}, {delivered} delivered" if delivered else text
+
+
+def _lock_client_request(client_request):
+    return ClientRequest.objects.select_for_update().get(pk=client_request.pk)
+
+
+def _log_client_request(client_request, before, after, changed_by):
+    log_record_changes(
+        "client_request",
+        client_request,
+        client_request.request_number,
+        before,
+        after,
+        changed_by,
+    )
+
+
+def _log_client_request_event(client_request, label, text, changed_by):
+    """One timeline entry that is not a field change."""
+    _log_client_request(client_request, {}, {label: text}, changed_by)
+
+
+def _request_line_label(product):
+    return f"Line ({product})"[:100]
+
+
+def _units_summary(items):
+    """"1 x Zebra scanner, 2 x Sunmi POS" for rows that have a product."""
+    counts = Counter(str(item.product) for item in items)
+    return ", ".join(f"{count} x {name}" for name, count in sorted(counts.items()))
+
+
+def _client_requests_for_reservation(reservation):
+    return list(
+        ClientRequest.objects.filter(lines__reservation_items__reservation=reservation)
+        .distinct()
+        .order_by("pk")
+    )
+
+
+@transaction.atomic
+def sync_client_request(client_request, *, changed_by=None, on_date=None):
+    """Set Received / Delivered from the linked stock records, or return the
+    request to the stage it reached by hand. A cancelled request never changes."""
+    client_request = _lock_client_request(client_request)
+    if client_request.status == ClientRequest.STATUS_CANCELLED:
+        return client_request
+
+    lines = list(client_request.lines.filter(isactive=True))
+    progress = client_request_line_progress(lines)
+
+    def complete(count):
+        return bool(lines) and all(progress[line.pk][count] >= line.quantity for line in lines)
+
+    before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
+    if complete("delivered"):
+        status = ClientRequest.STATUS_DELIVERED
+    elif complete("filled"):
+        status = ClientRequest.STATUS_RECEIVED
+    else:
+        status = client_request.manual_stage
+
+    delivered_date = None
+    if status in (ClientRequest.STATUS_RECEIVED, ClientRequest.STATUS_DELIVERED):
+        client_request.received_date = (
+            client_request.received_date or on_date or timezone.localdate()
+        )
+        # Filled from stock: none of it came in on a receiving for this request.
+        client_request.filled_from_stock = not any(
+            counts["received"] for counts in progress.values()
+        )
+        if status == ClientRequest.STATUS_DELIVERED:
+            delivered_date = max(
+                day for counts in progress.values() for day in counts["delivered_dates"]
+            )
+    else:
+        client_request.received_date = None
+        client_request.filled_from_stock = False
+    client_request.delivered_date = delivered_date
+    client_request.status = status
+    client_request.save()
+    _log_client_request(
+        client_request,
+        before,
+        _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS),
+        changed_by,
+    )
+    return client_request
+
+
+def _clean_request_lines(lines):
+    """{product id: (product, quantity)} in the order given."""
+    if not lines:
+        raise ValidationError("Add at least one product.")
+    wanted = {}
+    for line in lines:
+        product = line["product"]
+        quantity = int(line.get("quantity") or 0)
+        if quantity < 1:
+            raise ValidationError(f"Quantity must be at least 1 for {product}.")
+        if product.pk in wanted:
+            raise ValidationError("Add each product once and set its quantity.")
+        wanted[product.pk] = (product, quantity)
+    return wanted
+
+
+def _resolve_request_client(client, client_name_input):
+    """An existing client, or one created from the picker's typed name."""
+    if client is None and (client_name_input or "").strip():
+        client, _created = Client.objects.get_or_create(name=client_name_input.strip())
+    if client is None:
+        raise ValidationError("Choose the client for this request.")
+    return client
+
+
+def _validate_request_stages(client_request, stage):
+    """Every stage up to `stage` has its fields, and the dates are in order."""
+    manual = ClientRequest.MANUAL_STATUSES
+    reached = manual[1 : manual.index(stage) + 1]
+    required = [pair for name in reached for pair in CLIENT_REQUEST_STAGE_FIELDS[name]]
+    for field, label in required:
+        if not getattr(client_request, field):
+            raise ValidationError(f"{label} is required.")
+    required_fields = {"request_date", *(field for field, _label in required)}
+    previous = None
+    for field, label, name in CLIENT_REQUEST_DATE_ORDER:
+        if field not in required_fields:
+            continue
+        value = getattr(client_request, field)
+        if previous and value < previous[0]:
+            raise ValidationError(f"{label} cannot be before the {previous[1]}.")
+        previous = (value, name)
+
+
+@transaction.atomic
+def create_client_request(
+    *,
+    lines,
+    client=None,
+    client_name_input="",
+    request_date=None,
+    reference="",
+    handled_by=None,
+    notes="",
+    created_by=None,
+):
+    """lines: [{"product", "quantity"}]."""
+    wanted = _clean_request_lines(lines)
+    client = _resolve_request_client(client, client_name_input)
+    _check_assignee_choice(handled_by)
+
+    client_request = ClientRequest.objects.create(
+        client=client,
+        request_date=request_date or timezone.localdate(),
+        reference=(reference or "").strip(),
+        handled_by=handled_by,
+        notes=notes or "",
+        created_by=created_by,
+    )
+    for product, quantity in wanted.values():
+        ClientRequestLine.objects.create(
+            request=client_request, product=product, quantity=quantity
+        )
+    _log_client_request(
+        client_request,
+        {},
+        {
+            "Stage": client_request.get_status_display(),
+            **{
+                _request_line_label(product): str(quantity)
+                for product, quantity in wanted.values()
+            },
+        },
+        created_by,
+    )
+    return client_request
+
+
+def _update_client_request_lines(client_request, lines, changed_by):
+    wanted = _clean_request_lines(lines)
+    current = {line.product_id: line for line in client_request.lines.filter(isactive=True)}
+    if {key: quantity for key, (_product, quantity) in wanted.items()} == {
+        key: line.quantity for key, line in current.items()
+    }:
+        return
+    if client_request.status == ClientRequest.STATUS_DELIVERED:
+        raise ValidationError("A delivered request keeps its client and products.")
+
+    progress = client_request_line_progress(current.values())
+    before, after = {}, {}
+    for product_id, line in current.items():
+        filled = progress[line.pk]["filled"]
+        label = _request_line_label(line.product)
+        if product_id not in wanted:
+            if filled:
+                raise ValidationError(
+                    f"{line.product} cannot be removed: stock is reserved or delivered for it."
+                )
+            line.isactive = False
+            line.save(update_fields=("isactive",))
+            before[label], after[label] = str(line.quantity), ""
+            continue
+        quantity = wanted[product_id][1]
+        if quantity < filled:
+            raise ValidationError(
+                f"{line.product} already has {filled} reserved or delivered units."
+            )
+        before[label], after[label] = str(line.quantity), str(quantity)
+        line.quantity = quantity
+        line.save(update_fields=("quantity",))
+    for product_id, (product, quantity) in wanted.items():
+        if product_id not in current:
+            ClientRequestLine.objects.create(
+                request=client_request, product=product, quantity=quantity
+            )
+            after[_request_line_label(product)] = str(quantity)
+    _log_client_request(client_request, before, after, changed_by)
+
+
+@transaction.atomic
+def update_client_request(
+    client_request,
+    *,
+    changed_by=None,
+    lines=None,
+    client=None,
+    client_name_input="",
+    request_date=None,
+    reference=None,
+    handled_by=_UNSET,
+    notes=None,
+    po_sent_date=None,
+    po_approved_date=None,
+    po_number=None,
+    order_date=None,
+    supplier=None,
+    supplier_name_input="",
+    expected_date=None,
+):
+    """Edit the header, the lines, or the fields of a stage already reached.
+    None means unchanged; stage fields can be corrected but not cleared."""
+    client_request = _lock_client_request(client_request)
+    if client_request.status == ClientRequest.STATUS_CANCELLED:
+        raise ValidationError("Cancelled client requests cannot be edited.")
+
+    before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
+    reached = ClientRequest.MANUAL_STATUSES.index(client_request.manual_stage)
+
+    if client is not None or (client_name_input or "").strip():
+        client = _resolve_request_client(client, client_name_input)
+        if client.pk != client_request.client_id:
+            if client_request.status == ClientRequest.STATUS_DELIVERED:
+                raise ValidationError("A delivered request keeps its client and products.")
+            progress = client_request_line_progress(client_request.lines.filter(isactive=True))
+            if any(counts["filled"] for counts in progress.values()):
+                raise ValidationError(
+                    "Release this request's reservations before changing the client."
+                )
+            client_request.client = client
+    if request_date is not None:
+        client_request.request_date = request_date
+    if reference is not None:
+        client_request.reference = reference.strip()
+    if handled_by is not _UNSET:
+        _check_assignee_choice(handled_by, client_request.handled_by_id)
+        client_request.handled_by = handled_by
+    if notes is not None:
+        client_request.notes = notes
+
+    if (supplier_name_input or "").strip():
+        supplier = _resolve_supplier(supplier, supplier_name_input)
+    stage_values = {
+        "po_sent_date": po_sent_date,
+        "po_approved_date": po_approved_date,
+        "po_number": None if po_number is None else po_number.strip(),
+        "order_date": order_date,
+        "supplier": supplier,
+        "expected_date": expected_date,
+    }
+    for index, stage in enumerate(ClientRequest.MANUAL_STATUSES[1:], start=1):
+        for field, label in CLIENT_REQUEST_STAGE_FIELDS[stage]:
+            value = stage_values[field]
+            if value is None:
+                continue
+            if index > reached:
+                # An empty PO number for a stage not reached is simply nothing.
+                if value == "":
+                    continue
+                raise ValidationError(
+                    f"The request has not reached the stage that records the {label}."
+                )
+            setattr(client_request, field, value)
+    _validate_request_stages(client_request, ClientRequest.MANUAL_STATUSES[reached])
+    client_request.save()
+    _log_client_request(
+        client_request,
+        before,
+        _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS),
+        changed_by,
+    )
+    if lines is not None:
+        _update_client_request_lines(client_request, lines, changed_by)
+    return sync_client_request(client_request, changed_by=changed_by)
+
+
+@transaction.atomic
+def advance_client_request(
+    client_request,
+    *,
+    to_stage,
+    changed_by=None,
+    po_sent_date=None,
+    po_approved_date=None,
+    po_number="",
+    order_date=None,
+    supplier=None,
+    supplier_name_input="",
+    expected_date=None,
+):
+    """Move one stage forward, taking only that stage's fields. The caller names
+    the stage it expects, so a repeated submit cannot move the request twice.
+    Received and Delivered are set by sync_client_request(), never here."""
+    client_request = _lock_client_request(client_request)
+    if not to_stage or to_stage != CLIENT_REQUEST_NEXT_STAGE.get(client_request.status):
+        raise ValidationError(
+            "That is not the next stage for this request. Reload the page and try again."
+        )
+    if to_stage == ClientRequest.STATUS_ORDERED:
+        supplier = _resolve_supplier(supplier, supplier_name_input)
+
+    before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
+    values = {
+        "po_sent_date": po_sent_date,
+        "po_approved_date": po_approved_date,
+        "po_number": (po_number or "").strip(),
+        "order_date": order_date,
+        "supplier": supplier,
+        "expected_date": expected_date,
+    }
+    for field, _label in CLIENT_REQUEST_STAGE_FIELDS[to_stage]:
+        setattr(client_request, field, values[field])
+    _validate_request_stages(client_request, to_stage)
+    client_request.status = to_stage
+    client_request.save()
+    _log_client_request(
+        client_request,
+        before,
+        _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS),
+        changed_by,
+    )
+    return client_request
+
+
+@transaction.atomic
+def step_back_client_request(client_request, *, reason, changed_by=None):
+    """Undo the last manual stage, clearing what it recorded."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Enter a reason for stepping back.")
+    client_request = _lock_client_request(client_request)
+    fields = CLIENT_REQUEST_STAGE_FIELDS.get(client_request.status)
+    if fields is None:
+        raise ValidationError(
+            "This request cannot be stepped back. Received and Delivered follow the "
+            "reservation, receiving and delivery records."
+        )
+
+    before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
+    for field, _label in fields:
+        setattr(client_request, field, "" if field == "po_number" else None)
+    client_request.status = client_request.manual_stage
+    client_request.save()
+    _log_client_request_event(client_request, "Step back reason", reason, changed_by)
+    _log_client_request(
+        client_request,
+        before,
+        _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS),
+        changed_by,
+    )
+    return client_request
+
+
+@transaction.atomic
+def cancel_client_request(client_request, *, cancel_reason, cancelled_by=None):
+    """Cancel the request and release the reservations it holds, through the
+    normal release service. If any release is refused, nothing changes."""
+    cancel_reason = (cancel_reason or "").strip()
+    if not cancel_reason:
+        raise ValidationError("Enter a cancellation reason.")
+    client_request = _lock_client_request(client_request)
+    if client_request.status == ClientRequest.STATUS_CANCELLED:
+        raise ValidationError("This request is already cancelled.")
+    if client_request.status == ClientRequest.STATUS_DELIVERED:
+        raise ValidationError("A delivered request cannot be cancelled.")
+
+    before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
+    client_request.status = ClientRequest.STATUS_CANCELLED
+    client_request.cancel_reason = cancel_reason
+    client_request.cancelled_at = timezone.now()
+    client_request.cancelled_by = cancelled_by
+    client_request.received_date = None
+    client_request.filled_from_stock = False
+    client_request.save()
+    _log_client_request(
+        client_request,
+        before,
+        _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS),
+        cancelled_by,
+    )
+
+    # A reservation moved to someone else since is no longer this request's.
+    for reservation in ReservationRecord.objects.filter(
+        pk__in=ReservationItem.objects.filter(
+            request_line__request=client_request
+        ).values("reservation_id"),
+        status=ReservationRecord.STATUS_ACTIVE,
+        reserved_for_client=client_request.client,
+    ).order_by("pk"):
+        release_reservation_record(
+            reservation,
+            released_by=cancelled_by,
+            release_reason=f"Client request {client_request.request_number} cancelled: {cancel_reason}",
+        )
+    return client_request
+
+
+def _link_reservation_items(reservation, lines_by_unit_id):
+    for unit_id, line in lines_by_unit_id.items():
+        ReservationItem.objects.filter(
+            reservation=reservation, product_unit_id=unit_id
+        ).update(request_line=line)
+
+
+@transaction.atomic
+def reserve_client_request_stock(client_request, *, selections, reserved_by=None):
+    """Reserve available units for the request's client with one ordinary
+    reservation. selections: [{"line", "unit_ids"}]."""
+    client_request = _lock_client_request(client_request)
+    if client_request.status not in ClientRequest.OPEN_STATUSES:
+        raise ValidationError("Stock cannot be reserved for a delivered or cancelled request.")
+
+    wanted = {}
+    per_line = {}
+    for selection in selections or []:
+        line = selection["line"]
+        if line.request_id != client_request.pk or not line.isactive:
+            raise ValidationError("That line does not belong to this request.")
+        for unit_id in dict.fromkeys(selection.get("unit_ids") or []):
+            if unit_id in wanted:
+                raise ValidationError("A stock unit is selected more than once.")
+            wanted[unit_id] = line
+            per_line.setdefault(line.pk, [line, 0])[1] += 1
+    if not wanted:
+        raise ValidationError("Choose at least one stock unit.")
+
+    units = list(ProductUnit.objects.select_related("product").filter(pk__in=wanted))
+    if len(units) != len(wanted):
+        raise ValidationError("One or more stock units were not found.")
+    for unit in units:
+        line = wanted[unit.pk]
+        if unit.product_id != line.product_id:
+            raise ValidationError(f"{unit.serial_number} is not {line.product}.")
+    progress = client_request_line_progress([line for line, _count in per_line.values()])
+    for line, count in per_line.values():
+        outstanding = max(line.quantity - progress[line.pk]["filled"], 0)
+        if count > outstanding:
+            raise ValidationError(f"{line.product} needs only {outstanding} more.")
+
+    # create_reservation_record locks the units and refuses any that is not available.
+    reservation = create_reservation_record(
+        unit_ids=list(wanted),
+        reserved_for_type=ReservationRecord.TYPE_CLIENT,
+        reserved_for_client=client_request.client,
+        reason=f"Client request {client_request.request_number}",
+        reserved_by=reserved_by,
+    )
+    _link_reservation_items(reservation, wanted)
+    _log_client_request_event(
+        client_request,
+        "Reserved from stock",
+        f"{reservation.reservation_number}: {_units_summary(reservation.items.all())}",
+        reserved_by,
+    )
+    sync_client_request(client_request, changed_by=reserved_by)
+    return reservation
+
+
+def _check_receiving_request_lines(items):
+    """Refuse a receipt whose request lines cannot take what it brings, before
+    anything is created."""
+    planned = {}
+    for item_data in items:
+        line = item_data.get("request_line")
+        if line is None:
+            continue
+        client_request = ClientRequest.objects.select_for_update().get(pk=line.request_id)
+        number = client_request.request_number
+        if not line.isactive or client_request.status not in ClientRequest.RECEIVABLE_STATUSES:
+            raise ValidationError(
+                f"{number} is not waiting for stock: only PO approved or ordered requests can be received."
+            )
+        if item_data["product"].pk != line.product_id:
+            raise ValidationError(f"This line of {number} is for {line.product}.")
+        if item_data.get("product_unit") is not None or not item_data.get("serial_numbers"):
+            raise ValidationError(
+                f"A line received for {number} needs serial numbers, typed or generated."
+            )
+        entry = planned.setdefault(line.pk, [line, number, 0])
+        entry[2] += int(item_data.get("quantity") or 1)
+    progress = client_request_line_progress([line for line, _number, _count in planned.values()])
+    for line, number, count in planned.values():
+        outstanding = max(line.quantity - progress[line.pk]["filled"], 0)
+        if count > outstanding:
+            raise ValidationError(
+                f"{number} needs only {outstanding} more of {line.product}. "
+                "Receive any extra on a separate line."
+            )
+
+
+def _reserve_received_request_units(receiving, units_by_request, received_by):
+    """One reserve-on-receipt reservation per request, for its client."""
+    reservations = []
+    for request_id, lines_by_unit_id in units_by_request.items():
+        client_request = ClientRequest.objects.select_related("client").get(pk=request_id)
+        reservation = create_reservation_record(
+            unit_ids=list(lines_by_unit_id),
+            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            reserved_for_client=client_request.client,
+            reason=f"Client request {client_request.request_number} (received {receiving.receiving_number})",
+            reserved_by=received_by,
+        )
+        _link_reservation_items(reservation, lines_by_unit_id)
+        _log_client_request_event(
+            client_request,
+            "Received",
+            f"{receiving.receiving_number}: {_units_summary(reservation.items.all())}, "
+            f"reserved in {reservation.reservation_number}",
+            received_by,
+        )
+        sync_client_request(
+            client_request, changed_by=received_by, on_date=receiving.received_date
+        )
+        reservations.append((client_request, reservation))
+    return reservations
