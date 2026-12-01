@@ -234,6 +234,7 @@ def client_requests_dashboard(user):
                 )
             )
 
+    open_total = sum(counts.values())
     section = {
         "key": "client_requests",
         "title": "Client Requests",
@@ -241,7 +242,11 @@ def client_requests_dashboard(user):
         "tone": "orange",
         "href": page,
         "linkLabel": "Open Client Requests",
-        "headline": {"value": sum(counts.values()), "label": "open requests", "href": page},
+        "headline": {
+            "value": open_total,
+            "label": "open request" if open_total == 1 else "open requests",
+            "href": page,
+        },
         "stats": stats,
     }
     return {"section": section, "attention": attention}

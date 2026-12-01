@@ -16,6 +16,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.stock import services
@@ -23,6 +24,7 @@ from apps.stock.models import (
     Brand,
     Category,
     Client,
+    ClientRequest,
     ClientReturnRecord,
     DeliveryRecord,
     IssueRecord,
@@ -215,6 +217,13 @@ class Command(BaseCommand):
             ).distinct().delete()
 
         ProductUnit.objects.filter(product__category__name__in=SEED_CATEGORY_NAMES).delete()
+        # Requests made against demo data protect its products, clients and
+        # suppliers; their linked record lines are gone by now.
+        ClientRequest.objects.filter(
+            Q(client__name__in=SEED_CLIENT_NAMES)
+            | Q(supplier__name__in=SEED_SUPPLIER_NAMES)
+            | Q(lines__product__category__name__in=SEED_CATEGORY_NAMES)
+        ).delete()
         Product.objects.filter(category__name__in=SEED_CATEGORY_NAMES).delete()
         ProductModel.objects.filter(brand__brandname__in=SEED_BRAND_NAMES).delete()
         Brand.objects.filter(brandname__in=SEED_BRAND_NAMES).delete()

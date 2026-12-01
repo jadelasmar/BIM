@@ -3,6 +3,7 @@ from django.contrib.auth.models import Group, Permission, User
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core import mail
+from django.core.management import call_command
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, models
@@ -13,7 +14,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 import base64
-from io import BytesIO
+from io import BytesIO, StringIO
 from datetime import date, time, timedelta
 from pathlib import Path
 from PIL import Image
@@ -47,6 +48,7 @@ def _admin_user_change_data(user, **overrides):
     return data
 
 from .admin import ProductAdmin, ProductUnitAdmin, ProductUnitPurchaseForm
+from .management.commands.seed_demo_data import SEED_CATEGORY_NAMES
 from apps.core.dashboard import build_dashboard
 from .selectors import delivery_record_count
 from .services import (
@@ -57,6 +59,7 @@ from .services import (
     client_request_line_progress,
     client_request_progress_label,
     create_client_request,
+    create_client_return_record,
     create_delivery_record,
     create_issue_record,
     create_receiving_record,
@@ -10709,6 +10712,44 @@ class ClientRequestStockTests(ClientRequestTestCase):
             self._movements(self._unit_by_serial("DEL-R")),
             ["received", "reserved", "delivered", "delivery_cancelled"],
         )
+
+    def test_a_later_client_return_does_not_undo_delivered(self):
+        unit = self._unit("RET-1")
+        request = self._request()
+        self._deliver(self._reserve(request, [unit]))
+
+        create_client_return_record(
+            unit_ids=[unit.pk], resolution="available", received_from="Rami", reason="Wrong model"
+        )
+
+        self.assertEqual(self._status(request), "delivered")
+        self.assertEqual(self._progress(self._line(request))["delivered"], 1)
+
+    def test_a_repeated_receipt_submit_fills_the_request_once(self):
+        request = self._order(self._request())
+        line = self._line(request)
+
+        first = self._receive((line, ["TWICE-1"]), idempotency_key="twice")
+        second = self._receive((line, ["TWICE-1"]), idempotency_key="twice")
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(ReservationRecord.objects.count(), 1)
+        self.assertEqual(self._movements(self._unit_by_serial("TWICE-1")), ["received", "reserved"])
+
+    def test_clearing_demo_data_removes_requests_made_against_it(self):
+        category = Category.objects.create(name=SEED_CATEGORY_NAMES[0])
+        model = ProductModel.objects.create(
+            brand=Brand.objects.create(brandname="Own brand"), modelname="Demo"
+        )
+        demo = Product.objects.create(descript="Demo product", category=category, model=model)
+        unit = ProductUnit.objects.create(product=demo, serial_number="DEMO-1")
+        against_demo = self._request(lines=[(demo, 1)])
+        self._reserve(against_demo, [unit], line=self._line(against_demo, demo))
+        unrelated = self._request(client=self.beta)
+
+        call_command("seed_demo_data", "--clear", stdout=StringIO())
+
+        self.assertEqual(list(ClientRequest.objects.all()), [unrelated])
 
     def test_editing_the_delivery_date_moves_the_delivered_date(self):
         request = self._request()

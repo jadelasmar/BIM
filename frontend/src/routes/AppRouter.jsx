@@ -2006,7 +2006,7 @@ function ClientRequestLinesTable({ lines, canReserve, onReserve }) {
 }
 
 // One kind of record linked to the request. rows is null without permission.
-function ClientRequestLinkedTable({ title, rows, numberKey, path, emptyText, action }) {
+function ClientRequestLinkedTable({ title, rows, numberKey, path, statusFor, emptyText, action }) {
   return (
     <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
       <PanelHeader title={title} />
@@ -2031,7 +2031,7 @@ function ClientRequestLinkedTable({ title, rows, numberKey, path, emptyText, act
                     <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{formatDate(row.date)}</td>
                     <td className="px-4 py-3 text-zinc-300">{formatCount(row.units)}</td>
                     <td className="px-4 py-3">
-                      <Status status={row.status_label} statusClass={row.status === "completed" || row.status === "recorded" ? "received" : row.status === "active" ? "reserved" : row.status} />
+                      <Status {...statusFor(row)} />
                     </td>
                     {action ? <td className="px-4 py-3 text-right">{action(row)}</td> : null}
                   </ClickableRow>
@@ -2061,9 +2061,8 @@ function ClientRequestTimeline({ data, id, refreshKey }) {
   for (const change of [...(value || [])].reverse()) {
     const at = new Date(change.changed_at).getTime();
     const last = events[events.length - 1];
-    if (last && last.by === change.changed_by_name && at - last.at < 2000) {
+    if (last && last.by === change.changed_by_name && at - last.at < 1000) {
       last.changes.push(change);
-      last.at = at;
     } else {
       events.push({ key: change.id, at, by: change.changed_by_name, changes: [change] });
     }
@@ -2466,6 +2465,7 @@ function ClientRequestDetailPage({ data }) {
               rows={record.reservations}
               numberKey="reservation_number"
               path="/operations/reservations/"
+              statusFor={(row) => ({ status: reservationStatusLabel(row), statusClass: reservationStatusClass(row) })}
               emptyText="Nothing reserved for this request yet."
               action={
                 data.permissions?.canCreateDelivery
@@ -2484,6 +2484,7 @@ function ClientRequestDetailPage({ data }) {
               rows={record.receivings}
               numberKey="receiving_number"
               path="/operations/receiving/"
+              statusFor={(row) => receivingStatus({ status: row.status, isactive: true })}
               emptyText="Nothing received for this request."
             />
             <ClientRequestLinkedTable
@@ -2491,11 +2492,13 @@ function ClientRequestDetailPage({ data }) {
               rows={record.deliveries}
               numberKey="delivery_number"
               path="/operations/deliveries/"
+              statusFor={(row) => ({ status: deliveryStatusLabel(row), statusClass: deliveryStatusClass(row) })}
               emptyText="Nothing delivered yet."
             />
           </div>
 
-          <aside className="space-y-4">
+          {/* The next step comes first when the columns stack on narrow screens. */}
+          <aside className="order-first space-y-4 xl:order-none">
             <ClientRequestNextStep
               data={data}
               record={record}
@@ -13237,7 +13240,9 @@ function StockEntryPage({ data, mode = "add-unit" }) {
   }, [preselectedRequestId, openRequests, refsLoading]);
 
   useEffect(() => {
-    const chosen = openRequests.filter((request) => selectedRequestIds.includes(request.id));
+    const chosen = openRequests
+      .filter((request) => selectedRequestIds.includes(request.id))
+      .sort((a, b) => a.request_number.localeCompare(b.request_number));
     const supplierIds = [...new Set(chosen.map((request) => request.supplier).filter(Boolean))];
     const next = {
       supplier: supplierIds.length === 1 ? String(supplierIds[0]) : "",
