@@ -1,7 +1,7 @@
 # BIM Nexus production rollback script (lives in the repo at deploy\rollback.ps1).
 # Stops the service, shows recent commits and DB backups side by side, lets
 # you pick a commit to check out and/or a backup to restore, offers to restore
-# backend\media from the share, then restarts.
+# backend\media from the share after a database restore, then restarts.
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -43,6 +43,8 @@ Write-Host ""
 $commitHash   = Read-Host "Enter commit hash to check out (blank = skip code rollback)"
 $backupChoice = Read-Host "Enter backup filename to restore (blank = skip DB restore)"
 
+$mediaFailed = $false
+
 if ($commitHash) {
     Write-Host "`n--- git checkout $commitHash ---"
     git checkout $commitHash
@@ -73,20 +75,20 @@ if ($backupChoice) {
     Write-Host "`n--- restoring DB from $backupChoice ---"
     Copy-Item $backupPath $DbFile -Force
     Write-Host "Restored: $DbFile"
-}
 
-# Optional: uploaded files (backend\media) are not in git or the database. A failed
-# media copy does not keep the service down; it is reported at the end.
-$mediaFailed = $false
-Write-Host ""
-Write-Host "Media restore copies $MediaShareDir over backend\media (files with the same name are overwritten, nothing is deleted)."
-$mediaAnswer = Read-Host "Restore backend\media from the share? (yes/no, blank = no)"
-if ($mediaAnswer -match "^\s*(y|yes)\s*$") {
-    Write-Host "`n--- restoring media ---"
-    if (Restore-BimMedia -ShareMediaDir $MediaShareDir -MediaDir $MediaDir) {
-        Write-Host "Restored: $MediaDir"
-    } else {
-        $mediaFailed = $true
+    # Optional, and only after a database restore: uploaded files (backend\media)
+    # are not in git or the database. A failed media copy does not keep the
+    # service down; it is reported at the end.
+    Write-Host ""
+    Write-Host "Media restore copies $MediaShareDir over backend\media (files with the same name are overwritten, nothing is deleted)."
+    $mediaAnswer = Read-Host "Restore backend\media from the share? (yes/no, blank = no)"
+    if ($mediaAnswer -match "^\s*(y|yes)\s*$") {
+        Write-Host "`n--- restoring media ---"
+        if (Restore-BimMedia -ShareMediaDir $MediaShareDir -MediaDir $MediaDir) {
+            Write-Host "Restored: $MediaDir"
+        } else {
+            $mediaFailed = $true
+        }
     }
 }
 
