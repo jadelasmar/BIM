@@ -9,7 +9,12 @@
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.*)",
-      "Read(**/db*.sqlite3)"
+      "Read(**/db*.sqlite3)",
+      "Read(/backend/static/frontend/**)",
+      "Read(/backend/staticfiles/**)",
+      "Read(/frontend/node_modules/**)",
+      "Read(/frontend/package-lock.json)",
+      "Read(/.playwright-mcp/**)"
     ],
     "ask": [
       "Bash(*manage.py flush*)",
