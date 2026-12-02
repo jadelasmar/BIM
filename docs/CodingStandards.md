@@ -36,7 +36,7 @@ Views should be thin. Serializers may validate API payloads. Services should own
 
 - Keep editable frontend source under `frontend/src/`.
 - Keep `App.jsx` lightweight.
-- Add page logic under `routes/` or `pages/`.
+- Add page logic under `pages/<area>/`; `routes/AppRouter.jsx` holds only the route table ([layout rules](Frontend.md#file-layout-rules-and-duplicated-tokens)).
 - Extract reusable components only when reused or clearly feature-specific.
 - Put reusable visual primitives in `frontend/src/components/ui/`.
 - Do not import `lucide-react` directly in pages; use `constants/icons.js`.

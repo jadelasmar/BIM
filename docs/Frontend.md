@@ -10,20 +10,23 @@ frontend/src/
   main.jsx
   styles.css
   assets/
-    brand/
-  components/
-    common/
+  components/    shared by more than one area
   constants/
   hooks/
-  pages/
-    auth/
-  routes/
-  utils/
+  pages/         one folder per area
+  routes/        AppRouter.jsx: route table and page lookup only
+  utils/         shared plain helpers
 ```
 
-## Single-file router and duplicated tokens
+## File layout rules and duplicated tokens
 
-- `routes/AppRouter.jsx` (about 7,600 lines, about 90 components) holds every page of the app. It is functionally complete; splitting it into per-module files is a planned refactor and a known maintainability risk. The stock tests read its source (`REACT_APP_SOURCE` in `backend/apps/stock/tests/`) to assert UI wiring, so the split happens deliberately, with those assertions updated, never as a side effect of another change.
+- `routes/AppRouter.jsx` holds only the route table and the page lookup. Do not add components or helpers to it.
+- A page goes in `pages/<area>/`, one page or a few closely related pages (with their own tables and panels) per file.
+- What more than one area uses goes in `components/`, `utils/` or `hooks/`, and those never import from `pages/`. Pages may import from another page file when they show the same thing (Pending Actions reuses the record tables).
+- No file over about 60 KB. No `frontend/src/lib/`: `.gitignore` ignores `lib/` folders.
+- Exports are named; only `AppRouter.jsx` and a few older leaf components use a default export.
+- The stock tests read the source by top-level function or constant name (`react_declarations` and `react_app_source` in `backend/apps/stock/tests/helpers.py`), so moving code does not break them, and renaming or splitting a declaration means updating the tests that name it. A top-level name must be unique across `frontend/src` for those tests.
+- Every page is in one bundle; there is no lazy loading yet.
 - `pages/auth/AuthPages.jsx` (login and password setup) posts server-rendered form actions; it is not API-driven.
 - UI tokens are duplicated by design: `backend/apps/core/ui_config.py` (icon, label and tone per feature key) mirrors `constants/uiRegistry.js` and `constants/statusStyles.js`. The backend sends rendering hints in `initial_data`; the frontend keeps its own copy for client-rendered pages that get no fresh server data.
 - Assets and Knowledge Base are stubbed everywhere on purpose (`disabled_ui_item(...)`, `enabled: False`, `href: None`). They are future modules, not missing features.
@@ -86,11 +89,16 @@ Important rendered routes:
 
 ## Pages
 
-Current dedicated page folder:
-
-- `pages/auth/AuthPages.jsx`
-
-Most operational pages currently live in `routes/AppRouter.jsx`. Split pages gradually when feature work touches them.
+| Folder under `pages/` | Pages |
+|---|---|
+| `auth/` | Login, password setup |
+| `command-center/` | Command Center, its module cards and Recent Activity |
+| `inventory/` | Inventory (products and stock units), product details, add/edit product, product groups |
+| `stock-entry/` | Receive Stock and Add Unit (one page, two modes) |
+| `operations/` | Operations hub, Pending Actions, and one folder per workflow: `receiving/`, `deliveries/`, `reservations/`, `issues/`, `repairs/`, `removals/`, `client-returns/`, `upgrades/`, `updaters/`, `client-requests/` |
+| `master-data/` | Supplier and client list and detail (one generic pair) |
+| `admin/` | Settings |
+| `system/` | "Coming later" placeholder, not found |
 
 The login page keeps Django form authentication authoritative while providing client-side required-field feedback for the email/username and password fields. Failed authentication restores only the trimmed email/username through Django initial data; passwords are never restored. The password visibility control uses state-aware `Eye` and `EyeOff` icons, and the account-access mail link uses the backend-configured `BIM_ADMIN_EMAIL` value.
 
@@ -99,16 +107,6 @@ The password setup page preserves submitted username, first name, and last name 
 The Command Center dashboard focuses on stock KPIs, system overview shortcuts, recent activity, recent deliveries, and recent receiving. Module navigation belongs in the sidebar rather than a duplicate dashboard modules section. Topbar Quick Add is limited to the common fast actions: Add Product, Add Unit, Receive Stock, and Create Delivery. Reservations, issues, repairs, client returns, receiving records, delivery records, and future movement history belong in the Operations hub. Supplier and Client cards show real active master-data counts and open the simple master-data modules.
 
 A Needs Attention row or module-card stat with no `href` renders as plain text, without hover or chevron (the administrators' backup status has no page to open).
-
-Good future page split targets:
-
-- `pages/dashboard/CommandCenter.jsx`
-- `pages/inventory/InventoryPage.jsx`
-- `pages/inventory/ProductDetailsPage.jsx`
-- `pages/inventory/AddProductPage.jsx`
-- `pages/inventory/StockEntryPage.jsx`
-- `pages/inventory/CreateDeliveryPage.jsx`
-- `pages/operations/ReceivingRecordsPage.jsx`
 
 ## Components
 
@@ -121,6 +119,14 @@ Reusable components:
 - `components/ui/Input.jsx`
 - `components/ui/SearchBar.jsx`
 - `components/ui/EmptyState.jsx`
+
+Shared building blocks:
+
+- `components/layout/Shell.jsx` (sidebar, topbar, theme toggle, account menu); `components/search/GlobalSearch.jsx`.
+- `components/common/`: `display.jsx` (`Status`, `PanelHeader`, `SectionTitle`, `DetailRow`, `TableMessage`), `forms.jsx` (`FormSection`, `Field`, inputs, `SavingOverlay`), `links.jsx` (clickable rows and references), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
+- `components/dashboard/` (`KpiGrid`, `NeedsAttention`), `components/stock/` (generic units, unit pickers), `components/party/` (party pickers and payloads), `components/product/` (quick add product, product group field).
+- `components/upgrades/UpgradeTable.jsx` and `components/client-requests/ClientRequestTable.jsx`, also used on the client page.
+- `components/print/`, `components/signature/`.
 
 Keep components small and extract only when reused or clearly feature-specific.
 
@@ -136,9 +142,13 @@ Inventory stock status filters and badges use the office-ready ProductUnit set: 
 
 - `hooks/useTheme.js`: theme storage key, current theme, and theme application.
 
+- `hooks/useUpgradeResource.js`: load one URL with loading and error state (used well beyond upgrades; the name is older than its use).
+
 ## Utilities
 
 - `utils/formatters.js`: count, date, and currency display helpers.
+- `utils/recordStatus.js`: status labels and classes for every record type.
+- `utils/apiErrors.js` (`firstApiError`), `utils/navigation.js` (`navigateAfterDelay`), `utils/clientRequests.js`, `utils/upgrades.js`, `utils/clipboard.js`.
 
 ## Assets
 
@@ -157,7 +167,7 @@ Add context only when state is genuinely shared across separate feature areas.
 
 ## API Access
 
-API URLs are provided through Django `initial_data.api`. Current fetch calls are inline in `AppRouter.jsx`.
+API URLs are provided through Django `initial_data.api`. Current fetch calls are inline in the page and component files.
 
 Create a service layer when fetch logic becomes shared across multiple pages.
 
@@ -168,7 +178,7 @@ Current Receiving Records integration:
 - **Destination** (after Supplier, and in the Summary panel): Keep in stock (default), Reserve for... (Client or Employee) or Assign to employee. Each choice shows only with the matching create permission; ticked product lines go to the destination and unticked lines stay available. Add Unit has no Destination.
 - On success, Receive Stock redirects to `/operations/receiving/<id>/` when the API returns an id, otherwise back to the receiving records list.
 - `/inventory/stock-units/new/` remains the manual Add Unit flow and still creates `ProductUnit` rows directly.
-- `/operations/receiving/` renders a real list screen from `AppRouter.jsx`.
+- `/operations/receiving/` renders a real list screen (`pages/operations/receiving/`).
 - The screen fetches `/api/stock/receiving-records/` through `initial_data.api.receivingRecords`.
 - It shows operational receiving numbers, supplier/manual source, received date, reference number, item totals, and recorded status.
 - Loading, empty, and error states reuse the existing table and empty-state patterns.
@@ -208,7 +218,7 @@ Current Reservation Records integration:
 - `/operations/reservations/new/` submits Create Reservation through `initial_data.api.reservations`.
 - The create screen loads active available stock units only and prevents selecting units that are already reserved, sold, inactive, or otherwise unavailable.
 - On success, Create Reservation redirects to `/operations/reservations/<id>/` when the API returns an id, otherwise back to the reservation records list.
-- `/operations/reservations/` renders a real list screen from `AppRouter.jsx`.
+- `/operations/reservations/` renders a real list screen (`pages/operations/reservations/`).
 - The screen fetches `/api/stock/reservations/` through `initial_data.api.reservations`.
 - It shows reservation number, reserved-for text, reason, expected release date, unit totals, and status.
 - `/operations/reservations/<id>/` fetches one record through `initial_data.api.reservationDetail`.
@@ -243,7 +253,7 @@ Current Repair Records integration:
 - `/operations/repairs/new/` submits Create Repair through `initial_data.api.repairs`.
 - The create screen loads active available stock units only and prevents selecting units that are reserved, issued, sold, inactive, repair, or otherwise unavailable.
 - On success, Create Repair redirects to `/operations/repairs/<id>/` when the API returns an id, otherwise back to the repair records list.
-- `/operations/repairs/` renders a real list screen from `AppRouter.jsx`.
+- `/operations/repairs/` renders a real list screen (`pages/operations/repairs/`).
 - The screen fetches `/api/stock/repairs/` through `initial_data.api.repairs`.
 - It shows repair number, reason, location/technician, expected resolution date, unit totals, and status.
 - `/operations/repairs/<id>/` fetches one record through `initial_data.api.repairDetail`.
@@ -257,7 +267,7 @@ Current Client Return integration:
 - The create screen loads active sold stock units and lets the user choose either Return to available or Send to repair.
 - The backend still requires selected units to be linked to active items on completed delivery records.
 - On success, Create Client Return redirects to `/operations/client-returns/<id>/` when the API returns an id, otherwise back to the client return records list.
-- `/operations/client-returns/` renders a real list screen from `AppRouter.jsx`.
+- `/operations/client-returns/` renders a real list screen (`pages/operations/client-returns/`).
 - The screen fetches `/api/stock/client-returns/` through `initial_data.api.clientReturns`.
 - It shows return number, original delivery number when available, client, received-from text, return date, unit totals, and resolution.
 - `/operations/client-returns/<id>/` fetches one record through `initial_data.api.clientReturnDetail`.
@@ -269,7 +279,7 @@ Current Delivery Records integration:
 
 - `/operations/deliveries/new/` submits Create Delivery through `initial_data.api.deliveries`.
 - On success, Create Delivery redirects to `/operations/deliveries/<id>/` when the API returns an id, otherwise back to the delivery records list.
-- `/operations/deliveries/` renders a real list screen from `AppRouter.jsx`.
+- `/operations/deliveries/` renders a real list screen (`pages/operations/deliveries/`).
 - The screen fetches `/api/stock/deliveries/` through `initial_data.api.deliveries`.
 - It shows delivery number, client, receiver, delivery date, unit totals, and status.
 - Loading, empty, and error states reuse the existing table and empty-state patterns.
@@ -283,7 +293,7 @@ Current Delivery Records integration:
 
 ## Client versions and upgrades
 
-All in `AppRouter.jsx`; the grouping comes from the server's `due_group`, never the browser clock.
+In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/upgrades/`; the grouping comes from the server's `due_group`, never the browser clock.
 
 - `UpgradeTable` is the one upgrade table (upgrades list, updater page, client page): grouped headings with counts, clickable rows, **Add to calendar** (`AddToCalendarLink`) on open upgrades with a planned date, **Mark Upgraded** with edit permission.
 - Upgrades list: groups Overdue, Today, This week, Later, Upgraded (empty ones shown under All); Cancelled has its own chip. KPI cards, chips and a **My upgrades** toggle. `q`, `filter`, `client`, `updater` and `mine` live in the URL, so the Command Center links land on their rows. Chip counts follow the client, updater and My upgrades choices.
@@ -295,7 +305,7 @@ All in `AppRouter.jsx`; the grouping comes from the server's `due_group`, never 
 
 ## Client requests
 
-All in `AppRouter.jsx`, above `ReceivingRecordsPage`. Stage, progress and attention come from the server.
+In `pages/operations/client-requests/`, `components/client-requests/` and `utils/clientRequests.js`. Stage, progress and attention come from the server.
 
 - List: `ClientRequestTable` grouped by stage with counts. Chips Open (default, five stages shown even when empty), each stage, All; Mine; Handled by and Client pick lists. `q`, `stage`, `handled_by`, `client`, `mine` and `attention` live in the URL, so the Command Center links land on their rows.
 - New request: Request Date, Client, Reference, Handled By, Notes (summary in the same order). Product lines show `AvailableCount`.
@@ -306,13 +316,13 @@ All in `AppRouter.jsx`, above `ReceivingRecordsPage`. Stage, progress and attent
 
 ## Clickable rows and references
 
-Shared helpers in `AppRouter.jsx` (next to `PartyLink`): `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, client request lists and the records linked on a request, the Updaters list and rollout results, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
+Shared helpers in `components/common/links.jsx`: `ClickableRow` (a `<tr>` by default, or any element via `as`, e.g. `as="li"`; opens `href` on click, Enter, middle-click; clicks on links/buttons/fields inside, or ending a text selection, are ignored), `RecordNumberLink` (the real link inside a row), `EntityLink` (product, serial, supplier, client or record link; plain text when there is no id) and `productHref`. Rows using `ClickableRow`: all record lists, client request lists and the records linked on a request, the Updaters list and rollout results, Supplier and Client lists, Stock Units (table rows and the narrow-screen unit cards), Recent Activity.
 
 References that link: product name and serial in every record item table (serial opens the product page filtered to that unit, generic serials excluded), supplier/client names in lists and details, Original Delivery on Client Return, movement history serial and record references (`MovementReference`), Stock Units and unit register product/supplier, global search results (real anchors), Unit Journey steps and Stock Units "Where" (backend href). Not linked, no page exists: users, employees, Edit History values.
 
 ## Available counts
 
-`AvailableCount` (`AppRouter.jsx`, above `GlobalSearch`) is the one way a product's stock shows where it is chosen from a list: "N available", plus " · M in stock" when the in-stock total differs; zero is muted, never hidden. Used by:
+`AvailableCount` (`components/common/AvailableCount.jsx`) is the one way a product's stock shows where it is chosen from a list: "N available", plus " · M in stock" when the in-stock total differs; zero is muted, never hidden. Used by:
 
 - Global search product and product group results (`available_units`, `total_units`). The count links to the result's `units_href` (Stock Units filtered to that product or group, status Available); it is plain text without stock-unit view permission.
 - Receive Stock / Add Unit product search results and the Create Repair client-item Product dropdown (`SearchableCreatableSelect` `renderOptionMeta`, shown under the option name).
@@ -337,7 +347,7 @@ References that link: product name and serial in every record item table (serial
 
 - Receive Stock sends only typed/scanned serials plus `auto_serial_count`; Add Unit omits `serial_number` when none was typed. The backend makes and flags the serials. A blank serial box means "generic unit".
 - Movement History (product page), the overview's Recent Activity, the Unit Journey pick list and global search unit results read "No serial" (with the product) for a generic unit; the link still carries the stored serial. Journey options are "No serial · product · where · #unit id" so identical units can be told apart. Following such a link shows only that unit in the register ("Showing one unit with no serial") without putting the made-up serial in the search box.
-- The unit pickers (Create Delivery, Reservation, Assignment, Repair, Removal, Client Return) share `buildUnitPickerRows`, `UnitPickerResults`, `GenericUnitRow` and `groupSelectedUnits` in `AppRouter.jsx`. Per product (and status), generic units are one row: "No serial - N available" with a quantity input and Add. The quantity takes the oldest units first (`oldestGenericUnits`: receiving/entry date, undated last, then id). Real-serial units stay one row each, and mixing both in one record is allowed. A generic unit is found by product text, not by its made-up serial; scanning an exact serial (generated or real) still selects that unit.
+- The unit pickers (Create Delivery, Reservation, Assignment, Repair, Removal, Client Return) share `buildUnitPickerRows`, `UnitPickerResults`, `GenericUnitRow` and `groupSelectedUnits` in `components/stock/` (`unitPickers.jsx`, `genericUnits.jsx`). Per product (and status), generic units are one row: "No serial - N available" with a quantity input and Add. The quantity takes the oldest units first (`oldestGenericUnits`: receiving/entry date, undated last, then id). Real-serial units stay one row each, and mixing both in one record is allowed. A generic unit is found by product text, not by its made-up serial; scanning an exact serial (generated or real) still selects that unit.
 - Selected lists show generic units of one product as one row with a count and one remove button. Create Delivery's reference sale price is one input per merged row, applied to each unit in it.
 - Client Return takes generic units from `returnable-generic-groups/`: one row per product and client ("N returnable"), oldest delivery first; once a unit is picked only that client's rows are offered.
 - Record detail item tables (Receiving, Delivery, Reservation, Issue, Repair, Removal, Client Return) merge identical generic lines through `groupGenericItems` into "No serial / N units"; real serials list individually. The Receiving and Delivery edit panels edit a merged line for every item in it.
@@ -347,16 +357,16 @@ References that link: product name and serial in every record item table (serial
 ## Signatures and printable notes
 
 - `components/signature/SignaturePad.jsx`: drawing pad (canvas + pointer events, `touch-action: none`, Clear, Undo per stroke, no library). Always a white canvas with dark ink, in both themes; fills the container width, so it works at phone width.
-- `SignatureSection` (`AppRouter.jsx`, above `RecordHistory` on the Receiving, Delivery, Assignment and Client Return detail pages): lists signatures read-only and, with `permissions.canAddSignature`, offers "Collect signature" (name, role preset per type, pad, Save). The name is required (the API refuses a blank one too); on a delivery it is prefilled with the receiver when one is set, and stays editable. Cancelled records still show and accept signatures. Opening a detail page with `#signature` in the URL opens the pad; the create pages' redirects are unchanged.
+- `SignatureSection` (`components/signature/SignatureSection.jsx`, above `RecordHistory` on the Receiving, Delivery, Assignment and Client Return detail pages): lists signatures read-only and, with `permissions.canAddSignature`, offers "Collect signature" (name, role preset per type, pad, Save). The name is required (the API refuses a blank one too); on a delivery it is prefilled with the receiver when one is set, and stays editable. Cancelled records still show and accept signatures. Opening a detail page with `#signature` in the URL opens the pad; the create pages' redirects are unchanged.
 - Print: the Print button on those four detail pages (`PrintNoteButton`) opens `PrintPreview` (full-screen white overlay with Print / Close; Print calls `window.print()`). `@media print` in `styles.css` shows only the sheet: A4, 12mm margin, white background and black text even in dark theme, repeating table header.
 - The layout is ONE component, `components/print/RecordNote.jsx` (header with `logo-primary.svg`, party block, items, notes, signature block, "Built for BIMPOS" footer). Per-type titles and party fields are the small config in `components/print/noteTypes.js`. To restyle, edit `RecordNote.jsx`; to add a type, add one `NOTE_TYPES` entry and a Print button.
 - The party block also shows Status (and the cancel reason), the delivery Receiver (`receiver_name`, editable on Create Delivery and the delivery Edit Details panel) with its source reservation/repair, the assignment party kind and return details, and the client return Resolution. In print, `:root` is forced to `color-scheme: light` so the page margin is white even from the dark theme.
 - These are operational notes, not invoices: no cost, price, sale price, invoice or PO number is ever read by the note.
-- The note components are separate leaf files because the stock tests (`backend/apps/stock/tests/`) slice `AppRouter.jsx` by function name; only thin wiring was added there.
+- `PrintNoteButton` is in `components/print/PrintNoteButton.jsx`.
 
 ## Inventory CSV Export
 
-The Inventory page Export button (`exportCurrentView` in `AppRouter.jsx`) downloads the current view through `downloadCsv` (UTF-8 BOM so Excel opens it directly). It is the only product-level stock export in the app.
+The Inventory page Export button (`exportCurrentView` in `pages/inventory/InventoryPage.jsx`) downloads the current view through `downloadCsv` (UTF-8 BOM so Excel opens it directly). It is the only product-level stock export in the app.
 
 Products view (`inventory-<date>.csv`): one row per ungrouped product and one row per product group, in the on-screen sort order. A group's row uses the group name and its merged stock numbers; its member products are not listed, and its Category/Brand/Model are empty. Columns, in order:
 

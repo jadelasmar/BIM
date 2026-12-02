@@ -111,7 +111,7 @@ Inventory business app:
 - `ics.py`: calendar file for one planned client upgrade (standard library only)
 - `constants.py`: app label and permission strings
 - `roles.py`: prepared Administrator, IT Support, and Viewer stock permissions; removes the legacy Operations Manager group
-- `tests/`: backend and source-inspection tests, one `test_<area>.py` module per area; shared paths, fixtures and base classes in `tests/helpers.py`; `test_frontend_source.py` holds most `AppRouter.jsx` source assertions (a few sit in area modules, found by searching for `REACT_APP_SOURCE`)
+- `tests/`: backend and source-inspection tests, one `test_<area>.py` module per area; shared paths, fixtures and base classes in `tests/helpers.py`; `test_frontend_source.py` holds most React source assertions (a few sit in area modules, found by searching for `react_declarations` and `react_app_source`)
 - `migrations/`: preserved migration history
 
 Important API routes:
@@ -186,42 +186,34 @@ Lightweight app entry. Delegates rendering to `routes/AppRouter.jsx`.
 
 ### `frontend/src/routes/AppRouter.jsx`
 
-Current main operational UI implementation:
+The route table (`appRoutes`) and the page lookup, nothing else. First match wins, so order matters.
 
-- route table
-- app shell
-- sidebar/topbar
-- Command Center
-- Inventory
-- Product Details
-- Add Product
-- Receive Stock through receiving records
-- Add Unit through direct stock unit entry
-- Receiving Records list
-- Create Delivery
-- Delivery Records list
-- Delivery Record detail
-- Reservation Records list
-- Reservation Record detail
-- Create Reservation
-- Issue Records list
-- Issue Record detail
-- Create Issue
-- Repair Records list
-- Repair Record detail
-- Create Repair
-- Client Return Records list
-- Client Return Record detail
-- Create Client Return
-- Client Upgrades list/detail/create, Updaters list/detail/create, Plan Rollout, client version section (`UpgradeTable`)
-- Client Requests list/detail/create (`ClientRequestTable`, `ClientRequestStageTrack`, `ClientRequestTimeline`), Receive Stock's From Request, client page open requests
-- Supplier list/detail/create/edit
-- Client list/detail/create/edit
-- placeholder pages
-- shared UI pieces not yet split out
-- clickable-row and reference helpers (`ClickableRow`, `RecordNumberLink`, `EntityLink`, `MovementReference`)
+### `frontend/src/pages/`
 
-This file is the main remaining frontend split target.
+| Path | Contents |
+|---|---|
+| `command-center/` | `CommandCenter.jsx`, `ModuleSummaryCards.jsx`, `RecentActivity.jsx` |
+| `inventory/` | `InventoryPage.jsx` (products view, CSV export), `InventoryTable.jsx`, `InventoryUnitsView.jsx`, `stockUnitFilters.jsx`, `ProductDetail.jsx` (side panel), `ProductDetailsPage.jsx`, `productActivity.jsx` (record tabs, unit journey, movements), `ProductUnitRegister.jsx`, `EditUnitModal.jsx`, `productDisplay.jsx`, `AddProductPage.jsx`, `InventoryGroupsPage.jsx` |
+| `stock-entry/` | `StockEntryPage.jsx`: Receive Stock (with From Request) and Add Unit |
+| `operations/` | `OperationsPage.jsx`, `PendingActionsPage.jsx` |
+| `operations/receiving/` | list, detail (no create page here: see `stock-entry/`) |
+| `operations/deliveries/`, `reservations/`, `issues/`, `repairs/`, `removals/`, `client-returns/` | `<Name>RecordsPage.jsx` (page and table), `<Name>RecordDetailPage.jsx` (detail, edit panel, item table), `Create<Name>Page.jsx` |
+| `operations/upgrades/` | list, detail, create, `upgradeForm.jsx` |
+| `operations/updaters/` | list, create, detail, Plan Rollout |
+| `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
+| `master-data/` | supplier and client list and detail, `masterDataConfig.js` |
+| `admin/`, `system/` | Settings; placeholder and not-found pages |
+
+### Shared frontend code
+
+- `components/layout/Shell.jsx`: app shell, sidebar, topbar, theme toggle, account menu.
+- `components/search/GlobalSearch.jsx`.
+- `components/common/`: `display.jsx`, `forms.jsx`, `links.jsx` (`ClickableRow`, `RecordNumberLink`, `EntityLink`, `PartyLink`), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
+- `components/dashboard/`: `KpiGrid.jsx`, `NeedsAttention.jsx`.
+- `components/stock/`: `genericUnits.jsx`, `unitPickers.jsx`.
+- `components/party/partyPickers.jsx`; `components/product/` (`QuickAddProductModal.jsx`, `ProductGroupField.jsx`).
+- `components/upgrades/UpgradeTable.jsx` (with the client page's upgrade section); `components/client-requests/ClientRequestTable.jsx` (with the client page's open requests).
+- `hooks/useUpgradeResource.js`; `utils/` (see below).
 
 ### `frontend/src/pages/auth/AuthPages.jsx`
 
@@ -273,6 +265,12 @@ Display formatting helpers for counts, dates, and currency.
 
 `copyText`: clipboard write with a fallback for plain-HTTP addresses.
 
+### Other `frontend/src/utils/`
+
+- `recordStatus.js`: status labels and classes per record type.
+- `apiErrors.js` (`firstApiError`), `navigation.js` (`navigateAfterDelay`).
+- `clientRequests.js` (stages, filters, links), `upgrades.js`.
+
 ### `frontend/src/assets/brand/`
 
 Editable logos:
@@ -290,7 +288,7 @@ Tailwind directives, theme CSS variables, and light-theme overrides.
 - `RecordSignature` in `models.py`; API views in `api_views.py` (`/api/stock/signatures/`, `signatures/<id>/image/`).
 - `frontend/src/components/signature/SignaturePad.jsx`: drawing pad.
 - `frontend/src/components/print/RecordNote.jsx` (the one note layout), `noteTypes.js` (per-type fields), `PrintPreview.jsx` (overlay + `window.print()`).
-- `SignatureSection` and `PrintNoteButton` in `AppRouter.jsx`; print CSS in `styles.css`.
+- `components/signature/SignatureSection.jsx` and `components/print/PrintNoteButton.jsx`; print CSS in `styles.css`.
 
 ## Important Flows
 
@@ -690,7 +688,7 @@ GET /operations/receiving/<id>/
 
 ## Main Technical Debt
 
-- `frontend/src/routes/AppRouter.jsx` is still large.
+- The frontend is one bundle; pages are not lazy-loaded.
 - Frontend API calls are inline.
 - More UI patterns should move into `components/ui/` only when repeated by current screens.
 - Receiving edit/cancel is intentionally limited to office-safe correction fields.

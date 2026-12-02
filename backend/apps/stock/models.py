@@ -420,7 +420,7 @@ class ReceivingRecord(models.Model):
         null=True,
         related_name="stock_receiving_records",
     )
-    # Client-generated, one-per-form-load token (see AppRouter.jsx's
+    # Client-generated, one-per-form-load token (see the frontend's
     # StockEntryPage). Lets create_receiving_record() detect a retried/
     # double-submitted request and return the original record instead of
     # creating a duplicate -- see services.create_receiving_record().

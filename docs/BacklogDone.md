@@ -6,6 +6,7 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Frontend | Split AppRouter.jsx into page and shared component files | refactor | done
 - Deployment | rollback.ps1 asks the media restore question only after a database restore | small fix | done (not yet run on the server)
 - Deployment | Backup status row on the Command Center goes red after 15 hours without an OK instead of 14 | small fix | done
 - Operations | A reservation, receiving or delivery linked to a client request shows a link back to the request on its detail page | small fix | done

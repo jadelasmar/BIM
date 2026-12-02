@@ -30,6 +30,7 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 ## Items
 
 - Operations | Signature and printed note for Reservation and Repair | feature | open
+- Frontend | Lazy-load pages (React.lazy) to cut the large bundle warning | small fix | open
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open
 - UI | Glass restyle on the shell and KPI cards only, both themes | UI | open
 - Deployment | Remove the untracked backend\backup_db.ps1 and old root-level script copies from BIM-Release now that the new backup tasks are proven | small fix | open

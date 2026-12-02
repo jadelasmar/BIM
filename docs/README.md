@@ -11,7 +11,7 @@ Find your task and read only the docs on that row, going to the named section wh
 | Task | Read |
 |---|---|
 | Backend workflow: services, API, permissions, record history | [Backend](Backend.md) |
-| UI page or component | [Frontend](Frontend.md), [Design System](DesignSystem.md) |
+| UI page or component | [Frontend](Frontend.md), [Design System](DesignSystem.md); to find the file, [Code Map: Frontend](CodeMap.md#frontend) |
 | Schema change or migration | [Database](Database.md), [Backend: Domain model](Backend.md#domain-model) |
 | New module or record type | [Backend: Extending the stock app](Backend.md#extending-the-stock-app), [Code Map](CodeMap.md) |
 | Global search | [Backend: Extending the stock app](Backend.md#extending-the-stock-app), [Frontend: Clickable rows](Frontend.md#clickable-rows-and-references) |
