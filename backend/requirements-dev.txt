@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Development only; never install this file on the production server.
+# Lets `manage.py test --parallel` pass tracebacks back from worker processes.
+tblib==3.2.2

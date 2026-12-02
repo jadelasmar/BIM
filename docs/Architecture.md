@@ -71,6 +71,7 @@ BIM/
   backend/
     manage.py
     requirements.txt
+    requirements-dev.txt
     bim/
     apps/
       accounts/

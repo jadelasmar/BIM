@@ -46,11 +46,13 @@ VS Code terminals open in `backend/` and use the project `.venv` through termina
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
+pip install -r backend\requirements-dev.txt
 cd backend
 python manage.py migrate
 python manage.py runserver
 ```
+
+`backend/requirements-dev.txt` includes `requirements.txt` and adds the development-only packages (`tblib`, so `test --parallel` can show tracebacks from its worker processes). Production installs only `backend/requirements.txt`; `deploy\deploy.ps1` runs no `pip install`, so new production packages are installed there by hand.
 
 Open:
 
@@ -124,7 +126,7 @@ git diff --check
 For coding agents. Agents run tests by default, without being asked ([CLAUDE.md](../CLAUDE.md#testing)); this says when and how, keeping output and token use small.
 
 - Before each commit that changes backend or frontend code, run the affected test module(s), from `backend/`: `python manage.py test apps.stock.tests.test_receiving` (any `test_<area>` module in `backend/apps/stock/tests/`, or the owning app's tests).
-- Before pushing commits that change backend or frontend code, run the full suite (`python manage.py test --parallel`) once, not before every commit. It takes about 4 minutes on 4 logical processors (about 13 serially), so run it in the background and push after it passes. If a parallel failure shows no usable traceback, rerun that module without `--parallel` (`tblib`, which Django needs to pass tracebacks between processes, is not installed).
+- Before pushing commits that change backend or frontend code, run the full suite (`python manage.py test --parallel`) once, not before every commit. It takes about 4 minutes on 4 logical processors (about 13 serially), so run it in the background and push after it passes. Parallel failures show their tracebacks through `tblib` (in `backend/requirements-dev.txt`); if one is still unusable, rerun that module without `--parallel`.
 - Docs-only or config-only changes need no tests.
 - After `npm run build`, run `python manage.py collectstatic --noinput` before tests: page-render tests use the static manifest.
 - For UI checks, prefer screenshots over full page snapshots, and check only the pages that changed.
