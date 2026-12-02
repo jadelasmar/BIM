@@ -103,7 +103,7 @@ Backend checks:
 cd backend
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python manage.py test
+python manage.py test --parallel
 ```
 
 Frontend build:
@@ -123,8 +123,8 @@ git diff --check
 
 For coding agents. Agents run tests by default, without being asked ([CLAUDE.md](../CLAUDE.md#testing)); this says when and how, keeping output and token use small.
 
-- After any code change, run the affected test module(s), from `backend/`: `python manage.py test apps.stock.tests.test_receiving` (any `test_<area>` module in `backend/apps/stock/tests/`, or the owning app's tests).
-- Before every commit that changes backend or frontend code, run the full suite (`python manage.py test`) once. It takes over 10 minutes, so run it in the background and commit after it passes.
+- Before each commit that changes backend or frontend code, run the affected test module(s), from `backend/`: `python manage.py test apps.stock.tests.test_receiving` (any `test_<area>` module in `backend/apps/stock/tests/`, or the owning app's tests).
+- Before pushing commits that change backend or frontend code, run the full suite (`python manage.py test --parallel`) once, not before every commit. It takes about 4 minutes on 4 logical processors (about 13 serially), so run it in the background and push after it passes. If a parallel failure shows no usable traceback, rerun that module without `--parallel` (`tblib`, which Django needs to pass tracebacks between processes, is not installed).
 - Docs-only or config-only changes need no tests.
 - After `npm run build`, run `python manage.py collectstatic --noinput` before tests: page-render tests use the static manifest.
 - For UI checks, prefer screenshots over full page snapshots, and check only the pages that changed.

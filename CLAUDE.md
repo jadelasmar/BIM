@@ -44,7 +44,7 @@ All Django page URLs intentionally render one React shell; React routes; data go
 ## Testing
 
 - Run the relevant backend check or `npm run build`.
-- Run tests by default, without being asked: after any code change, the affected test module(s); before every commit that changes backend or frontend code, the full suite once. Docs-only or config-only changes need no tests. How: [Agent verification](docs/Development.md#agent-verification).
+- Run tests by default, without being asked: before each commit that changes backend or frontend code, the affected test module(s); before pushing such commits, the full suite once (not before every commit). Docs-only or config-only changes need no tests. How: [Agent verification](docs/Development.md#agent-verification).
 - Match test effort to the change; no new test for every one-line fix. Focused tests go in `backend/apps/stock/tests/test_<area>.py` (or the owning app).
 - After creating a migration, `migrate` the dev database yourself before finishing.
 

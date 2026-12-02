@@ -19,7 +19,7 @@ python manage.py migrate
 python manage.py runserver
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python manage.py test
+python manage.py test --parallel
 ```
 
 Frontend commands from `frontend/`:
