@@ -121,10 +121,11 @@ git diff --check
 
 ## Agent verification
 
-For coding agents. [CLAUDE.md](../CLAUDE.md) says when tests run (only when asked); this says how, keeping output and token use small.
+For coding agents. Agents run tests by default, without being asked ([CLAUDE.md](../CLAUDE.md#testing)); this says when and how, keeping output and token use small.
 
-- During work, run only the affected test module, from `backend/`: `python manage.py test apps.stock.tests.test_receiving` (any `test_<area>` module in `backend/apps/stock/tests/`).
-- Run the full suite (`python manage.py test`) once, at the end. It takes over 10 minutes, so run it in the background.
+- After any code change, run the affected test module(s), from `backend/`: `python manage.py test apps.stock.tests.test_receiving` (any `test_<area>` module in `backend/apps/stock/tests/`, or the owning app's tests).
+- Before every commit that changes backend or frontend code, run the full suite (`python manage.py test`) once. It takes over 10 minutes, so run it in the background and commit after it passes.
+- Docs-only or config-only changes need no tests.
 - After `npm run build`, run `python manage.py collectstatic --noinput` before tests: page-render tests use the static manifest.
 - For UI checks, prefer screenshots over full page snapshots, and check only the pages that changed.
 
