@@ -20,7 +20,6 @@ import {
   Sun,
   X
 } from "../constants/icons";
-
 import Icon from "../components/common/Icon";
 import {
   Badge,
@@ -43,12 +42,41 @@ import { STOCK_STATUS_COLORS } from "../constants/stockStatusColors";
 import { toneClasses, workflowMeta } from "../constants/uiRegistry";
 import { DEFAULT_THEME_STORAGE_KEY, applyTheme, currentTheme } from "../hooks/useTheme";
 import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
-import { assignmentStatusLabel, formatCount, formatCurrency, formatDate, todayLocal } from "../utils/formatters";
+import { formatCount, formatCurrency, formatDate, todayLocal } from "../utils/formatters";
 import { copyText } from "../utils/clipboard";
 import SignaturePad from "../components/signature/SignaturePad";
 import PrintPreview from "../components/print/PrintPreview";
 import logoPrimary from "../assets/brand/logo-primary.svg";
 import logoWhite from "../assets/brand/logo-white.svg";
+import { useUpgradeResource } from "../hooks/useUpgradeResource";
+import { firstApiError } from "../utils/apiErrors";
+import {
+  CLIENT_REQUEST_STAGES,
+  CLIENT_REQUEST_ALL_STAGES,
+  CLIENT_REQUEST_OPEN_STAGES,
+  CLIENT_REQUEST_FILTERS,
+  CLIENT_REQUEST_ATTENTION_LABELS,
+  CLIENT_REQUEST_NEXT_STEPS,
+  clientRequestHref,
+  clientRequestMatchesStage,
+  clientRequestStanding,
+  sendClientRequest
+} from "../utils/clientRequests";
+import { SUCCESS_NAVIGATE_DELAY_MS, navigateAfterDelay } from "../utils/navigation";
+import {
+  receivingStatus,
+  isTemporaryAssignment,
+  repairStatusLabel,
+  issueStatusLabel,
+  reservationStatusLabel,
+  reservationStatusClass,
+  clientReturnStatusLabel,
+  clientReturnStatusClass,
+  clientReturnResolutionLabel,
+  deliveryStatusLabel,
+  deliveryStatusClass
+} from "../utils/recordStatus";
+import { compareUpdaterNumbers, clientUpgradeClientPayload } from "../utils/upgrades";
 
 function Shell({ data, children }) {
   const secondaryNavigation = data.navigation.secondary || [];
@@ -1068,79 +1096,6 @@ function OperationsPage({ data }) {
       })}
     </Shell>
   );
-}
-
-// Client requests: one request tracked from the client's email to delivery. The
-// stages up to Ordered are moved by hand; Received and Delivered are set by the
-// server from the reservation, receiving and delivery records, which these pages
-// only link to. No prices, costs or approvals appear here.
-const CLIENT_REQUEST_STAGES = [
-  ["requested", "Requested"],
-  ["waiting_po", "Waiting for PO"],
-  ["po_approved", "PO approved"],
-  ["ordered", "Ordered"],
-  ["received", "Received"],
-  ["delivered", "Delivered"]
-];
-const CLIENT_REQUEST_ALL_STAGES = [...CLIENT_REQUEST_STAGES, ["cancelled", "Cancelled"]];
-const CLIENT_REQUEST_OPEN_STAGES = ["requested", "waiting_po", "po_approved", "ordered", "received"];
-const CLIENT_REQUEST_FILTERS = [["open", "Open"], ...CLIENT_REQUEST_ALL_STAGES, ["all", "All"]];
-// The server decides which of these apply (selectors.CLIENT_REQUEST_ATTENTION),
-// the same rule the Command Center counts with.
-const CLIENT_REQUEST_ATTENTION_LABELS = {
-  waiting_po: "PO overdue",
-  overdue_order: "Order overdue",
-  undelivered: "Delivery overdue"
-};
-// The next manual stage, what its button says and what it asks for.
-const CLIENT_REQUEST_NEXT_STEPS = {
-  requested: { toStage: "waiting_po", title: "Send for a PO", action: "Mark Waiting for PO" },
-  waiting_po: { toStage: "po_approved", title: "Record the approved PO", action: "Mark PO Approved" },
-  po_approved: { toStage: "ordered", title: "Record the supplier order", action: "Mark Ordered" }
-};
-
-function clientRequestHref(id) {
-  return `/operations/client-requests/${id}/`;
-}
-
-function clientRequestMatchesStage(record, stage) {
-  if (stage === "all") return true;
-  if (stage === "open") return CLIENT_REQUEST_OPEN_STAGES.includes(record.status);
-  return record.status === stage;
-}
-
-// One line saying where an open request is, for lists.
-function clientRequestStanding(record) {
-  switch (record.status) {
-    case "requested":
-      return `Requested ${formatDate(record.request_date)}`;
-    case "waiting_po":
-      return `PO sent ${formatDate(record.po_sent_date)}`;
-    case "po_approved":
-      return `PO ${record.po_number}, approved ${formatDate(record.po_approved_date)}`;
-    case "ordered":
-      return `${record.supplier_name || "Supplier"}, expected ${formatDate(record.expected_date)}`;
-    case "received":
-      return `${record.filled_from_stock ? "Ready from stock" : "Received"} ${formatDate(record.received_date)}`;
-    case "delivered":
-      return `Delivered ${formatDate(record.delivered_date)}`;
-    default:
-      return record.cancel_reason || "Cancelled";
-  }
-}
-
-// POST or PATCH JSON; throws with the API's own message.
-async function sendClientRequest(data, url, body, failureMessage, method = "POST") {
-  const response = await fetch(url, {
-    method,
-    headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
-    body: JSON.stringify(body)
-  });
-  if (!response.ok) {
-    const details = await response.json().catch(() => ({}));
-    throw new Error(firstApiError(details) || failureMessage);
-  }
-  return response.json();
 }
 
 function ClientRequestTable({ records, groups, showClient = true, loading = false, error = "", empty }) {
@@ -2682,12 +2637,6 @@ function ReceivingRecordsPage({ data }) {
   );
 }
 
-// A receiving record's status badge: the list and the product page share it.
-function receivingStatus(record) {
-  const cancelled = record.status === "cancelled" || !record.isactive;
-  return { status: cancelled ? "Cancelled" : "Recorded", statusClass: cancelled ? "inactive" : "received" };
-}
-
 function ReceivingRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
@@ -3358,12 +3307,6 @@ function ReservationRecordsPage({ data }) {
       <ReservationRecordsTable records={records} loading={loading} error={error} />
     </Shell>
   );
-}
-
-// An assignment that is pending work: active with an expected return date. One
-// with no date is permanent; it only shows as Assigned on units and products.
-function isTemporaryAssignment(record) {
-  return record.status === "active" && Boolean(record.expected_return_date);
 }
 
 // Everything on the Command Center "Pending Actions" card, in one place: the
@@ -6255,34 +6198,6 @@ function CreateRepairPage({ data }) {
   );
 }
 
-function repairStatusLabel(record) {
-  if (!record?.status) return "-";
-  if (record.status === "resolved" && record.resolution) {
-    return `Resolved to ${record.resolution}`;
-  }
-  return record.status.charAt(0).toUpperCase() + record.status.slice(1);
-}
-
-function issueStatusLabel(record) {
-  return assignmentStatusLabel(record);
-}
-
-// A reservation released by assigning it reads "Assigned", the way a delivered
-// one reads "Delivered".
-function wasAssigned(record) {
-  return record?.status === "released" && Boolean(record.assignment);
-}
-
-function reservationStatusLabel(record) {
-  if (!record?.status) return "-";
-  if (wasAssigned(record)) return "Assigned";
-  return record.status.charAt(0).toUpperCase() + record.status.slice(1);
-}
-
-function reservationStatusClass(record) {
-  return wasAssigned(record) ? "issued" : record.status;
-}
-
 const REMOVAL_REASON_OPTIONS = [
   ["damaged", "Damaged"],
   ["lost", "Lost"],
@@ -6349,10 +6264,6 @@ function sortUpgradeRows(records) {
     const second = `${b.upgrade_date || "9999-12-31"} ${b.upgrade_time || "99"}`;
     return first.localeCompare(second) || a.client_name.localeCompare(b.client_name);
   });
-}
-
-function compareUpdaterNumbers(a, b) {
-  return b.number.localeCompare(a.number, undefined, { numeric: true });
 }
 
 function canAddToCalendar(record) {
@@ -6478,34 +6389,6 @@ function UpgradeTable({ data, groups, showClient = true, showUpdater = true, loa
       </table>
     </div>
   );
-}
-
-// Fetches a JSON list or object; reloads when the URL or reloadKey changes.
-function useUpgradeResource(url, failureMessage, reloadKey = 0) {
-  const [state, setState] = useState({ value: null, loading: Boolean(url), error: "" });
-
-  useEffect(() => {
-    if (!url) {
-      setState({ value: null, loading: false, error: "" });
-      return undefined;
-    }
-    const controller = new AbortController();
-    setState((current) => ({ ...current, loading: true, error: "" }));
-    fetch(url, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(failureMessage);
-        return response.json();
-      })
-      .then((value) => setState({ value, loading: false, error: "" }))
-      .catch((loadError) => {
-        if (loadError.name !== "AbortError") {
-          setState({ value: null, loading: false, error: loadError.message });
-        }
-      });
-    return () => controller.abort();
-  }, [url, failureMessage, reloadKey]);
-
-  return state;
 }
 
 function ClientUpgradeRecordsPage({ data }) {
@@ -6700,16 +6583,6 @@ function ClientUpgradeRecordsPage({ data }) {
       </section>
     </Shell>
   );
-}
-
-// A client typed into a picker's "create" option is held locally (not saved to
-// the server) until the record itself saves, same as a new Client on
-// CreateDeliveryPage.
-function clientUpgradeClientPayload(value, clients) {
-  if (!value) return {};
-  const selected = clients.find((client) => String(client.id) === String(value));
-  if (!selected) return {};
-  return selected.__pending ? { client_name_input: selected.name } : { client: selected.id };
 }
 
 function clientUpgradePayload(form, clients) {
@@ -8633,14 +8506,6 @@ function ClientReturnRecordsTable({ records, loading, error }) {
   );
 }
 
-function clientReturnStatusLabel(record) {
-  return record.status === "cancelled" || record.isactive === false ? "Cancelled" : "Recorded";
-}
-
-function clientReturnStatusClass(record) {
-  return record.status === "cancelled" || record.isactive === false ? "inactive" : "received";
-}
-
 function ClientReturnRecordDetailPage({ data }) {
   const returnId = (data.currentPath || window.location.pathname).match(/\/operations\/client-returns\/(\d+)\//)?.[1];
   const [record, setRecord] = useState(null);
@@ -9368,12 +9233,6 @@ function CreateClientReturnPage({ data }) {
   );
 }
 
-function clientReturnResolutionLabel(resolution) {
-  if (resolution === "repair") return "Send to repair";
-  if (resolution === "available") return "Return to available";
-  return resolution || "-";
-}
-
 function DeliveryRecordsPage({ data }) {
   const canCreateDelivery = Boolean(data.permissions?.canCreateDelivery);
   const [records, setRecords] = useState([]);
@@ -10071,18 +9930,6 @@ function DeliveryItemsTable({ items }) {
       </div>
     </section>
   );
-}
-
-function deliveryStatusLabel(record) {
-  if (record.status === "cancelled" || record.isactive === false) return "Cancelled";
-  if (record.status === "draft") return "Draft";
-  return "Delivered";
-}
-
-function deliveryStatusClass(record) {
-  if (record.status === "cancelled" || record.isactive === false) return "inactive";
-  if (record.status === "draft") return "reserved";
-  return "delivered";
 }
 
 // Whether an Inventory URL opens the Stock Units view: ?view=units, or a
@@ -15707,59 +15554,6 @@ function AddProductPreview({
       </section>
     </aside>
   );
-}
-
-const API_FIELD_LABELS = {
-  descript: "Product Name",
-  model_name_input: "Model",
-  reorder_stock_level: "Low Stock Alert",
-  group_name_input: "Group",
-  group_low_stock_alert_input: "Group Low Stock Alert"
-};
-
-function humanizeFieldName(field) {
-  if (API_FIELD_LABELS[field]) {
-    return API_FIELD_LABELS[field];
-  }
-  return field
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function firstApiError(details) {
-  if (typeof details === "string") {
-    return details;
-  }
-  if (Array.isArray(details)) {
-    return details[0] || "";
-  }
-  if (!details || typeof details !== "object") {
-    return "";
-  }
-  const firstKey = Object.keys(details)[0];
-  if (!firstKey) {
-    return "";
-  }
-  const firstValue = details[firstKey];
-  const message = Array.isArray(firstValue) ? firstValue[0] : typeof firstValue === "string" ? firstValue : "";
-  if (!message) {
-    return "";
-  }
-  if (firstKey === "non_field_errors" || firstKey === "detail" || /^\d+$/.test(firstKey)) {
-    return message;
-  }
-  if (/^this field /i.test(message)) {
-    return `${humanizeFieldName(firstKey)} ${message.replace(/^this field /i, "")}`;
-  }
-  return message;
-}
-
-// Give the success toast its full 1s display window before a full-page
-// navigation unmounts it -- otherwise it's shown and torn down early.
-const SUCCESS_NAVIGATE_DELAY_MS = 1000;
-
-function navigateAfterDelay(path) {
-  setTimeout(() => window.location.assign(path), SUCCESS_NAVIGATE_DELAY_MS);
 }
 
 // Blocks all page interaction (Save button, Cancel link, sidebar nav,
