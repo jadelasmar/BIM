@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { Plus, Search } from "../../constants/icons";
+
+export function SearchableCreatableSelect({
+  label,
+  required = false,
+  value,
+  onChange,
+  options,
+  getOptionLabel = (option) => option.name,
+  getOptionValue = (option) => option.id,
+  renderOptionMeta,
+  onCreate,
+  placeholder,
+  helperText,
+  loading = false,
+  disabled = false
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const selected = options.find((option) => String(getOptionValue(option)) === String(value));
+  const trimmedQuery = query.trim();
+  const normalizedQuery = trimmedQuery.toLowerCase();
+  const filteredOptions = normalizedQuery
+    ? options.filter((option) => getOptionLabel(option).toLowerCase().includes(normalizedQuery))
+    : options;
+  const visibleOptions = filteredOptions.slice(0, 8);
+  const hasExactMatch = options.some((option) => getOptionLabel(option).trim().toLowerCase() === normalizedQuery);
+  const canCreate = Boolean(onCreate && trimmedQuery && !hasExactMatch && !creating && !disabled);
+
+  function selectOption(option) {
+    onChange(String(getOptionValue(option)));
+    setQuery("");
+    setOpen(false);
+    setCreateError("");
+  }
+
+  async function createOption() {
+    if (!canCreate) return;
+
+    setCreating(true);
+    setCreateError("");
+    try {
+      const created = await onCreate(trimmedQuery);
+      selectOption(created);
+    } catch (error) {
+      setCreateError(error.message || "Could not create lookup value.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <div className="relative">
+      <label className="block">
+        <span className="text-sm font-semibold text-white">
+          {label}
+          {required ? <span className="text-[var(--bim-orange-text)]">*</span> : null}
+        </span>
+        <span className="relative mt-2 block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600" />
+          <input
+            disabled={disabled}
+            value={open ? query : selected ? getOptionLabel(selected) : ""}
+            onFocus={() => {
+              if (disabled) return;
+              setOpen(true);
+              setQuery("");
+            }}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+              setCreateError("");
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && canCreate) {
+                event.preventDefault();
+                createOption();
+              }
+              if (event.key === "Escape") {
+                setOpen(false);
+                setQuery("");
+              }
+            }}
+            onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+            placeholder={loading ? "Loading..." : placeholder}
+            className="h-10 w-full rounded-md border border-nexus-line bg-black py-2 pl-9 pr-3 text-sm text-zinc-200 outline-none placeholder:text-zinc-600 disabled:bg-zinc-800/80 disabled:text-zinc-500"
+          />
+        </span>
+      </label>
+      {helperText ? <p className="mt-2 text-xs text-zinc-400">{helperText}</p> : null}
+      {createError ? <p className="mt-2 text-xs font-semibold text-[var(--tone-red-text)]">{createError}</p> : null}
+      {open && !disabled ? (
+        <div className="absolute z-30 mt-2 max-h-72 w-full overflow-auto rounded-md border border-nexus-line bg-nexus-panel p-1 shadow-panel">
+          {loading ? <div className="px-3 py-2 text-sm text-zinc-400">Loading...</div> : null}
+          {!loading && visibleOptions.length ? (
+            visibleOptions.map((option) => (
+              <button
+                key={getOptionValue(option)}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => selectOption(option)}
+                className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm text-zinc-200 hover:bg-nexus-panel2"
+              >
+                {renderOptionMeta ? (
+                  // The name wraps, with its detail on the line below, so neither is cut off.
+                  <span className="min-w-0">
+                    <span className="block break-words">{getOptionLabel(option)}</span>
+                    <span className="block">{renderOptionMeta(option)}</span>
+                  </span>
+                ) : (
+                  <span className="min-w-0 truncate">{getOptionLabel(option)}</span>
+                )}
+                {String(getOptionValue(option)) === String(value) ? <span className="text-xs text-[var(--bim-orange-text)]">Selected</span> : null}
+              </button>
+            ))
+          ) : null}
+          {!loading && !visibleOptions.length ? (
+            <div className="px-3 py-2 text-sm text-zinc-400">No matches found.</div>
+          ) : null}
+          {!loading && canCreate ? (
+            <button
+              type="button"
+              disabled={creating}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={createOption}
+              className="mt-1 flex w-full items-center gap-2 rounded border border-dashed border-nexus-line px-3 py-2 text-left text-sm font-semibold text-[var(--bim-orange-text)] hover:border-[var(--bim-orange-focus)] hover:bg-nexus-panel disabled:text-zinc-600"
+            >
+              <Plus className="h-4 w-4" />
+              {creating ? "Creating..." : `Create "${trimmedQuery}"`}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
