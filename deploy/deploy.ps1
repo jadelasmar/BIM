@@ -1,7 +1,8 @@
 # BIM Nexus production deploy script (lives in the repo at deploy\deploy.ps1).
-# Checks the production config, backs up db_prod.sqlite3, pulls latest code, checks
-# the config again, rebuilds the frontend, applies migrations/static, restarts the
-# BIMNexus service and checks the site is serving the new build. Stops on first failure.
+# Checks the production config, backs up db_prod.sqlite3, pulls latest code, installs
+# Python packages if requirements.txt changed, checks the config again, rebuilds the
+# frontend, applies migrations/static, restarts the BIMNexus service and checks the
+# site is serving the new build. Stops on first failure.
 #
 # Restarting the service needs permission to control it: run
 # deploy\grant-restart-permission.ps1 once as Administrator so this works without
@@ -94,8 +95,32 @@ foreach ($dir in @($BackupDir, $ShareDir)) {
 
 # 2. git pull (fast-forward only: never creates a merge on the server)
 Write-Host "`n--- git pull ---"
+$beforePull = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { Fail "git rev-parse failed - nothing was pulled" }
 git pull --ff-only
 if ($LASTEXITCODE -ne 0) { Fail "git pull failed" }
+
+# Python packages: install only when this pull changed requirements.txt (never
+# requirements-dev.txt). Runs before the second config check, which loads the new
+# launcher and so may already need a new package.
+git diff --quiet $beforePull HEAD -- backend/requirements.txt
+$requirementsDiff = $LASTEXITCODE   # 0 = unchanged, 1 = changed, anything else = error
+if ($requirementsDiff -eq 1) {
+    Write-Host "`n--- pip install ---"
+    $requirementsFile = Join-Path $RepoRoot "backend\requirements.txt"
+    & $PythonExe -m pip install -r $requirementsFile
+    if ($LASTEXITCODE -ne 0) {
+        # A rerun pulls nothing new and so skips this step: it must be done by hand first.
+        Fail ("pip install failed - the new code is on disk, but nothing was built or migrated and the service " +
+              "was not restarted. Do NOT just run the deploy again, it would skip this step. First run:`n" +
+              "  & `"$PythonExe`" -m pip install -r `"$requirementsFile`"`n" +
+              "and run the deploy again once that succeeds.")
+    }
+} elseif ($requirementsDiff -ne 0) {
+    Fail "could not compare backend\requirements.txt with the previous commit - nothing was built or migrated and the service was not restarted"
+} else {
+    Write-Host "requirements.txt unchanged - skipping pip install."
+}
 
 # The pull can change the rules, so check again with the new launcher before
 # building, migrating or restarting.
