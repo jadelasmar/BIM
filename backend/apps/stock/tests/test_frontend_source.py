@@ -506,8 +506,10 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("function CreateClientReturnPage", app_source)
         self.assertIn("data.api.clientReturns", app_source)
         self.assertIn("data.api.clientReturnDetail", app_source)
-        self.assertIn("Return to available", app_source)
-        self.assertIn("Send to repair", app_source)
+        # Read from the create screen: the printed note has the same two labels.
+        create_source = react_declarations("CreateClientReturnPage")
+        self.assertIn("Return to available", create_source)
+        self.assertIn("Send to repair", create_source)
         self.assertIn("not a delivery cancellation", app_source)
         self.assertIn("not a financial refund or credit", app_source)
 
