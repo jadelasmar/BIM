@@ -17,6 +17,8 @@ from .helpers import (
     REACT_REGISTRY_SOURCE,
     UpgradeTrackingTestCase,
     InventoryApiTestCase,
+    react_app_source,
+    react_declarations,
 )
 
 
@@ -946,8 +948,8 @@ class UpgradeCountWordingTests(UpgradeTrackingTestCase):
         dashboard = build_dashboard(self.viewer)
         clients = next(s for s in dashboard["sections"] if s["key"] == "clients")
         stat = next(s for s in clients["stats"] if s["key"] == "upgrades_needed")
-        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        page = source[source.index("function ClientUpgradeRecordsPage"):source.index("function clientUpgradeClientPayload")]
+        source = react_app_source()
+        page = react_declarations("ClientUpgradeRecordsPage")
 
         # One client, two upgrades.
         self.assertEqual((stat["label"], stat["value"]), ("Open upgrades", 2))

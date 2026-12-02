@@ -3,16 +3,20 @@ from django.test import SimpleTestCase
 from apps.core.ui_config import UI_TOKENS, ui_item
 
 from .helpers import (
+    DELIVERY_RECORD_DETAIL_DECLARATIONS,
+    PRODUCT_DETAILS_DECLARATIONS,
     REACT_APP_SOURCE,
     REACT_REGISTRY_SOURCE,
     REACT_STATUS_STYLES_SOURCE,
     REACT_SHELL_TEMPLATE,
+    react_app_source,
+    react_declarations,
 )
 
 
 class ViewerControlsSourceTests(SimpleTestCase):
     def test_frontend_hides_viewer_write_controls(self):
-        routes_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        routes_source = react_app_source()
 
         self.assertIn('disabled={!canSave}', routes_source)
         self.assertIn(
@@ -93,29 +97,27 @@ class UIRegistryTests(SimpleTestCase):
         self.assertEqual(create_client_return["tone"], "yellow")
 
     def test_frontend_uses_registry_for_workflow_icons(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertNotIn("<Download", app_source)
         self.assertNotIn("<Truck", app_source)
         self.assertIn("workflowMeta", REACT_REGISTRY_SOURCE.read_text(encoding="utf-8"))
 
     def test_command_center_layout_removes_duplicate_panels(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-
-        command_center_source = app_source[
-            app_source.index("function CommandCenter"):
-            app_source.index("function SettingsPage")
-        ]
+        command_center_source = react_declarations("CommandCenter")
 
         self.assertNotIn("<QuickActions", command_center_source)
         self.assertNotIn("<LowStockPanel", command_center_source)
 
     def test_topbar_has_theme_toggle_and_account_menu_without_refresh_or_quick_add(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        topbar_source = app_source[
-            app_source.index("function Topbar"):
-            app_source.index("function ThemeToggle")
-        ]
+        topbar_source = react_declarations(
+            "Topbar",
+            "stockCountText",
+            "AvailableCount",
+            "GLOBAL_SEARCH_MIN_QUERY_LENGTH",
+            "GLOBAL_SEARCH_DEBOUNCE_MS",
+            "GlobalSearch",
+        )
 
         self.assertIn("<ThemeToggle", topbar_source)
         self.assertIn("<AccountMenu", topbar_source)
@@ -123,20 +125,14 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("<LogoutForm", topbar_source)
         self.assertNotIn("Refresh", topbar_source)
 
-        account_menu_source = app_source[
-            app_source.index("function AccountMenu"):
-            app_source.index("function CommandCenter")
-        ]
+        account_menu_source = react_declarations("AccountMenu")
         self.assertIn("data.user?.displayName || data.user?.username", account_menu_source)
         self.assertIn("action={data.logoutHref}", account_menu_source)
         self.assertIn("Log out", account_menu_source)
 
     def test_product_details_page_renders_stock_units_and_permission_aware_actions(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        product_details_source = app_source[
-            app_source.index("function ProductDetailsPage"):
-            app_source.index("function ProductDetailMetric")
-        ]
+        app_source = react_app_source()
+        product_details_source = react_declarations(*PRODUCT_DETAILS_DECLARATIONS)
 
         self.assertIn("function ProductUnitRegister", app_source)
         self.assertIn("<ProductUnitRegister", product_details_source)
@@ -157,15 +153,10 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("/admin/bim_stock/productunit/${unit.id}/change/", app_source)
 
     def test_inventory_product_rows_select_inline_detail_without_navigation(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        inventory_table_source = app_source[
-            app_source.index("function InventoryTable"):
-            app_source.index("function TableMessage")
-        ]
-        inline_detail_source = app_source[
-            app_source.index("function ProductDetail"):
-            app_source.index("function ProductDetailsPage")
-        ]
+        inventory_table_source = react_declarations(
+            "InventoryTable", "InventoryProductRow", "InventoryGroupRows"
+        )
+        inline_detail_source = react_declarations("ProductDetail", "ProductGroupPanel")
 
         self.assertIn("onSelect(product.id)", inventory_table_source)
         self.assertNotIn("window.location.assign", inventory_table_source)
@@ -176,11 +167,24 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("Full View", inline_detail_source)
 
     def test_inventory_page_reuses_command_center_kpi_cards(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        inventory_page_source = app_source[
-            app_source.index("function InventoryPage"):
-            app_source.index("function InventoryHeader")
-        ]
+        app_source = react_app_source()
+        inventory_page_source = react_declarations(
+            "InventoryPage",
+            "downloadCsv",
+            "inventoryHolders",
+            "INVENTORY_UNIT_ROW_LIMIT",
+            "unitProductHref",
+            "UnitWhere",
+            "UnitSerial",
+            "STOCK_UNIT_CHIPS",
+            "filterStockUnits",
+            "stockFilterLabel",
+            "StockStatusChips",
+            "NoUnitsUnderFilter",
+            "readStockUnitParams",
+            "writeStockUnitParams",
+            "InventoryUnitsView",
+        )
 
         self.assertIn("const inventoryKpis = [", inventory_page_source)
         self.assertIn("<KpiGrid items={inventoryKpis}", inventory_page_source)
@@ -188,16 +192,29 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("function InventoryMetric", app_source)
 
     def test_visible_future_actions_are_disabled_or_marked_coming_later(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-
-        inventory_header_source = app_source[
-            app_source.index("function InventoryHeader"):
-            app_source.index("function ProductDetail")
-        ]
-        stock_entry_source = app_source[
-            app_source.index("function StockEntryPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        inventory_header_source = react_declarations(
+            "InventoryHeader",
+            "Select",
+            "SortableHeader",
+            "groupIdOf",
+            "buildInventoryRows",
+            "inventoryRowStock",
+            "inventoryRowName",
+            "isEmptyMember",
+            "InventoryTable",
+            "InventoryProductRow",
+            "InventoryGroupRows",
+            "TableMessage",
+            "Avatar",
+            "STOCK_COLUMN_STATUS_FIELD",
+            "STOCK_COLUMN_STATUS_LABEL",
+            "STOCK_COLUMN_NO_TOTAL_STATUSES",
+            "STOCK_COLUMN_STATUS_ACCENT",
+            "StockBar",
+            "productStatusInfo",
+            "ProductStatus",
+        )
+        stock_entry_source = react_declarations("StockEntryPage", "QuickAddProductModal")
 
         # Export works now: it downloads the listed products or units as CSV.
         self.assertIn("onClick={onExport}", inventory_header_source)
@@ -205,11 +222,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("onScan={handleProductScan}", stock_entry_source)
 
     def test_add_product_page_can_create_catalogue_lookups_inline(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        add_product_source = app_source[
-            app_source.index("function AddProductPage"):
-            app_source.index("function StockEntryPage")
-        ]
+        app_source = react_app_source()
+        add_product_source = react_declarations("AddProductPage")
 
         self.assertIn("function SearchableCreatableSelect", app_source)
         self.assertNotIn("function LookupCreateControl", app_source)
@@ -226,11 +240,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("minimum_stock_level", add_product_source)
 
     def test_add_product_header_does_not_show_breadcrumb_trail(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        header_source = app_source[
-            app_source.index("function AddProductHeader"):
-            app_source.index("function FormSection")
-        ]
+        header_source = react_declarations("AddProductHeader")
 
         self.assertIn("Add Product", header_source)
         self.assertNotIn("BIM Nexus", header_source)
@@ -239,11 +249,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('className="font-mono text-white">05', header_source)
 
     def test_add_product_page_supports_click_drop_and_upload_for_product_images(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        add_product_source = app_source[
-            app_source.index("function AddProductPage"):
-            app_source.index("function StockEntryPage")
-        ]
+        add_product_source = react_declarations("AddProductPage")
         save_product_start = add_product_source.index("async function saveProduct")
         save_product_source = add_product_source[
             save_product_start:
@@ -265,11 +271,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('"Content-Type": "application/json"', save_product_source)
 
     def test_receive_stock_page_can_search_and_create_suppliers(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        stock_entry_source = app_source[
-            app_source.index("function StockEntryPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        app_source = react_app_source()
+        stock_entry_source = react_declarations("StockEntryPage", "QuickAddProductModal")
 
         self.assertIn("function SearchableCreatableSelect", app_source)
         self.assertIn("function createSupplierOption", stock_entry_source)
@@ -280,11 +283,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("options={suppliers.map((item) => [item.id, item.name])}", stock_entry_source)
 
     def test_receive_stock_date_defaults_to_today_and_uses_calendar_input(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        stock_entry_source = app_source[
-            app_source.index("function StockEntryPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        stock_entry_source = react_declarations("StockEntryPage", "QuickAddProductModal")
 
         self.assertIn('todayLocal()', stock_entry_source)
         self.assertIn("entryDate: today", stock_entry_source)
@@ -292,11 +291,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn('<DateInput value={form.entryDate}', stock_entry_source)
 
     def test_receive_stock_received_by_uses_logged_in_user_without_selector(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        stock_entry_source = app_source[
-            app_source.index("function StockEntryPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        stock_entry_source = react_declarations("StockEntryPage", "QuickAddProductModal")
 
         self.assertIn('const handledByName = data.user?.displayName || data.user?.username || "-"', stock_entry_source)
         self.assertIn('value={handledByName}', stock_entry_source)
@@ -307,11 +302,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('placeholder="Select active user"', stock_entry_source)
 
     def test_receive_stock_submits_one_receiving_record_and_preserves_add_unit_api(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        stock_entry_source = app_source[
-            app_source.index("function StockEntryPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        stock_entry_source = react_declarations("StockEntryPage", "QuickAddProductModal")
 
         self.assertIn("async function createReceivingRecord()", stock_entry_source)
         self.assertIn("async function createProductUnits()", stock_entry_source)
@@ -336,11 +327,10 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("invoiceReference", stock_entry_source)
 
     def test_receiving_records_route_uses_real_api_screen(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        receiving_source = app_source[
-            app_source.index("function ReceivingRecordsPage"):
-            app_source.index("function ReceivingRecordDetailPage")
-        ]
+        app_source = react_app_source()
+        receiving_source = react_declarations(
+            "ReceivingRecordsPage", "receivingStatus", "ReceivingRecordsTable"
+        )
 
         self.assertIn("data.api.receivingRecords", receiving_source)
         self.assertIn("fetch(endpoint", receiving_source)
@@ -354,11 +344,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('<PlaceholderPage data={data} title="Receiving Records"', app_source)
 
     def test_receiving_record_detail_route_uses_real_api_screen(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        detail_source = app_source[
-            app_source.index("function ReceivingRecordDetailPage"):
-            app_source.index("function ReceivingItemsTable")
-        ]
+        app_source = react_app_source()
+        detail_source = react_declarations("ReceivingRecordDetailPage", "ReceivingCorrectionPanel")
 
         self.assertIn("data.api.receivingRecordDetail", detail_source)
         self.assertIn("receivingId", detail_source)
@@ -370,11 +357,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('<PlaceholderPage data={data} title="Receiving Record"', app_source)
 
     def test_delivery_records_route_uses_real_api_screen(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        delivery_source = app_source[
-            app_source.index("function DeliveryRecordsPage"):
-            app_source.index("function DeliveryRecordDetailPage")
-        ]
+        app_source = react_app_source()
+        delivery_source = react_declarations("DeliveryRecordsPage", "DeliveryRecordsTable")
 
         self.assertIn("data.api.deliveries", delivery_source)
         self.assertIn("fetch(endpoint", delivery_source)
@@ -386,11 +370,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('<PlaceholderPage data={data} title="Delivery Records"', app_source)
 
     def test_delivery_record_detail_route_uses_real_api_screen(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        detail_source = app_source[
-            app_source.index("function DeliveryRecordDetailPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        app_source = react_app_source()
+        detail_source = react_declarations(*DELIVERY_RECORD_DETAIL_DECLARATIONS)
 
         self.assertIn("data.api.deliveryDetail", detail_source)
         self.assertIn("deliveryId", detail_source)
@@ -401,11 +382,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('<PlaceholderPage data={data} title="Delivery Record"', app_source)
 
     def test_delivery_record_detail_has_office_safe_correction_actions(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        detail_source = app_source[
-            app_source.index("function DeliveryRecordDetailPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        detail_source = react_declarations(*DELIVERY_RECORD_DETAIL_DECLARATIONS)
 
         self.assertIn("Edit Details", detail_source)
         self.assertIn("Cancel Record", detail_source)
@@ -415,15 +392,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("Wrong unit, product, or serial entries should be cancelled and recreated when safe.", detail_source)
 
     def test_client_return_action_is_only_on_delivery_detail(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        receiving_detail_source = app_source[
-            app_source.index("function ReceivingRecordDetailPage"):
-            app_source.index("function ReceivingCorrectionPanel")
-        ]
-        delivery_detail_source = app_source[
-            app_source.index("function DeliveryRecordDetailPage"):
-            app_source.index("function CreateDeliveryPage")
-        ]
+        receiving_detail_source = react_declarations("ReceivingRecordDetailPage")
+        delivery_detail_source = react_declarations(*DELIVERY_RECORD_DETAIL_DECLARATIONS)
 
         self.assertNotIn("Create Client Return", receiving_detail_source)
         self.assertNotIn("client-returns/new", receiving_detail_source)
@@ -431,11 +401,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("client-returns/new", delivery_detail_source)
 
     def test_create_delivery_redirects_to_delivery_detail(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        delivery_source = app_source[
-            app_source.index("function CreateDeliveryPage"):
-            app_source.index("function AddProductHeader")
-        ]
+        delivery_source = react_declarations("CreateDeliveryPage")
 
         self.assertIn(
             "navigateAfterDelay(created.id ? `/operations/deliveries/${created.id}/` : data.routes.deliveryRecords)",
@@ -444,8 +410,8 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("window.location.assign(data.routes.inventory)", delivery_source)
 
     def test_operations_record_routes_separate_list_and_detail_matches(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        routes_source = app_source[app_source.index("const appRoutes = ["):]
+        router_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        routes_source = router_source[router_source.index("const appRoutes = ["):]
 
         self.assertIn('match: (path) => path === "/operations/receiving/"', routes_source)
         self.assertIn('match: (path) => path.startsWith("/operations/receiving/new")', routes_source)
@@ -488,7 +454,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn('path.startsWith("/operations/deliveries")', routes_source)
 
     def test_frontend_has_reservation_list_detail_and_create_screens(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertIn("function ReservationRecordsPage", app_source)
         self.assertIn("function ReservationRecordDetailPage", app_source)
@@ -500,7 +466,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("/operations/deliveries/new/?reservation=", app_source)
 
     def test_frontend_has_issue_list_detail_and_create_screens(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertIn("function IssueRecordsPage", app_source)
         self.assertIn("function IssueRecordDetailPage", app_source)
@@ -511,7 +477,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("Assigned units must be returned before delivery.", app_source)
 
     def test_frontend_has_repair_list_detail_and_create_screens(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertIn("function RepairRecordsPage", app_source)
         self.assertIn("function RepairRecordDetailPage", app_source)
@@ -522,7 +488,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("Reserved, issued, and sold units must use their own workflows before repair.", app_source)
 
     def test_frontend_has_removal_list_detail_and_create_screens(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertIn("function RemovalRecordsPage", app_source)
         self.assertIn("function RemovalRecordDetailPage", app_source)
@@ -533,7 +499,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("This removal is permanent. Units do not return to active stock.", app_source)
 
     def test_frontend_has_client_return_list_detail_and_create_screens(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
 
         self.assertIn("function ClientReturnRecordsPage", app_source)
         self.assertIn("function ClientReturnRecordDetailPage", app_source)
@@ -546,7 +512,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertIn("not a financial refund or credit", app_source)
 
     def test_frontend_inventory_status_vocabulary_matches_product_unit_statuses(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
         status_source = REACT_STATUS_STYLES_SOURCE.read_text(encoding="utf-8")
 
         for status in ("available", "reserved", "issued", "sold", "repair", "inactive"):
@@ -558,7 +524,7 @@ class UIRegistryTests(SimpleTestCase):
         self.assertNotIn("damaged:", status_source)
 
     def test_legacy_stock_template_routes_are_not_exposed(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
+        app_source = react_app_source()
         react_shell_source = REACT_SHELL_TEMPLATE.read_text(encoding="utf-8")
 
         response = self.client.get("/stock/")
@@ -574,20 +540,35 @@ class GenericUnitPickerSourceTests(SimpleTestCase):
     the behaviour itself is covered by the API tests above)."""
 
     PICKER_PAGES = (
-        ("CreateReservationPage", "IssueRecordsPage"),
-        ("CreateIssuePage", "RepairRecordsPage"),
-        ("CreateRepairPage", "ClientUpgradeRecordsPage"),
-        ("CreateRemovalPage", "ClientReturnRecordsPage"),
-        ("CreateClientReturnPage", "clientReturnResolutionLabel"),
-        ("CreateDeliveryPage", "AddProductHeader"),
+        "CreateReservationPage",
+        "CreateIssuePage",
+        "CreateRepairPage",
+        "CreateRemovalPage",
+        "CreateClientReturnPage",
+        "CreateDeliveryPage",
+    )
+    # The helpers the pickers share: none of them filters units on its own either.
+    PICKER_HELPERS = (
+        "findUnitBySerial",
+        "SERIAL_TYPE_LABELS",
+        "serialTypeLabel",
+        "genericGroupKey",
+        "oldestGenericUnits",
+        "buildUnitPickerRows",
+        "genericCountLabel",
+        "GenericUnitRow",
+        "UnitPickerResults",
+        "groupSelectedUnits",
+        "groupGenericItems",
+        "ItemSerialText",
+        "SelectedUnitsTable",
     )
 
     def _source(self):
-        return REACT_APP_SOURCE.read_text(encoding="utf-8")
+        return react_app_source()
 
     def test_receiving_sends_only_typed_serials_and_an_auto_count(self):
-        source = self._source()
-        entry = source[source.index("function StockEntryPage"):source.index("function CreateDeliveryPage")]
+        entry = react_declarations("StockEntryPage", "QuickAddProductModal")
         self.assertIn("auto_serial_count: quantity - typedSerials.length", entry)
         self.assertIn("serial_numbers: typedSerials", entry)
         self.assertNotIn("buildGeneratedSerial", entry)
@@ -596,16 +577,14 @@ class GenericUnitPickerSourceTests(SimpleTestCase):
         self.assertIn("...(serialNumber ? { serial_number: serialNumber } : {})", entry)
 
     def test_every_picker_uses_the_shared_generic_helpers(self):
-        source = self._source()
-        for page, next_symbol in self.PICKER_PAGES:
+        for page in self.PICKER_PAGES:
             with self.subTest(page=page):
-                body = source[source.index(f"function {page}("):]
-                body = body[:body.index(next_symbol)]
+                body = react_declarations(page)
                 self.assertIn("buildUnitPickerRows(", body)
                 self.assertIn("<UnitPickerResults", body)
                 self.assertIn("onAddGeneric={addUnits}", body)
                 self.assertIn("findUnitBySerial(", body)  # scanning still picks one unit
-                self.assertNotIn("filteredUnits", body)
+                self.assertNotIn("filteredUnits", react_declarations(page, *self.PICKER_HELPERS))
                 self.assertIn("unit_ids:", body)  # payload shape unchanged
 
     def test_helpers_pick_oldest_first_and_merge_per_product_and_status(self):
@@ -617,8 +596,7 @@ class GenericUnitPickerSourceTests(SimpleTestCase):
         self.assertIn("function groupSelectedUnits(units)", source)
 
     def test_client_return_loads_generic_groups_from_the_server(self):
-        source = self._source()
-        page = source[source.index("function CreateClientReturnPage"):source.index("function clientReturnResolutionLabel")]
+        page = react_declarations("CreateClientReturnPage")
         self.assertIn("returnable-generic-groups/", page)
         self.assertIn("rank", page)  # server order = oldest delivery first
         self.assertIn("group.client.id === returnClient.id", page)
@@ -632,36 +610,33 @@ class GenericDisplaySourceTests(SimpleTestCase):
     """Record pages merge generic units; Stock Units keeps every unit."""
 
     def _source(self):
-        return REACT_APP_SOURCE.read_text(encoding="utf-8")
+        return react_app_source()
 
     def test_all_item_tables_merge_generic_lines(self):
-        source = self._source()
-        for table, next_symbol in (
-            ("ReceivingItemsTable", "ReservationRecordsPage"),
-            ("DeliveryItemsTable", "deliveryStatusLabel"),
-            ("ReservationItemsTable", "CreateReservationPage"),
-            ("IssueItemsTable", "CreateIssuePage"),
-            ("RepairItemsTable", "CreateRepairPage"),
-            ("RemovalItemsTable", "CreateRemovalPage"),
-            ("ClientReturnItemsTable", "CreateClientReturnPage"),
+        for table in (
+            "ReceivingItemsTable",
+            "DeliveryItemsTable",
+            "ReservationItemsTable",
+            "IssueItemsTable",
+            "RepairItemsTable",
+            "RemovalItemsTable",
+            "ClientReturnItemsTable",
         ):
             with self.subTest(table=table):
-                body = source[source.index(f"function {table}("):]
-                body = body[:body.index(next_symbol)]
+                body = react_declarations(table)
                 self.assertIn("groupGenericItems(items)", body)
                 self.assertIn("<ItemSerialText", body)
 
     def test_edit_panels_apply_a_merged_line_edit_to_every_item(self):
-        source = self._source()
-        receiving = source[source.index("function ReceivingCorrectionPanel"):source.index("function ReceivingItemsTable")]
-        delivery = source[source.index("function DeliveryCorrectionPanel"):source.index("function DeliveryItemsTable")]
+        receiving = react_declarations("ReceivingCorrectionPanel")
+        delivery = react_declarations("DeliveryCorrectionPanel")
         self.assertIn("group.items.forEach((member) => onItemChange(member.id, field, value))", receiving)
         self.assertIn("group.items.forEach((member) => onItemChange(member.id, value))", delivery)
 
     def test_generic_item_lines_show_no_serial_and_a_count(self):
         source = self._source()
         self.assertIn("function groupGenericItems(items)", source)
-        self.assertIn("No serial", source[source.index("function ItemSerialText"):])
+        self.assertIn("No serial", react_declarations("ItemSerialText"))
 
     def test_stock_units_view_and_csv_show_generated_or_real(self):
         source = self._source()
@@ -672,7 +647,7 @@ class GenericDisplaySourceTests(SimpleTestCase):
             source,
         )
         # Still every unit: the view has no generic merging.
-        units_view = source[source.index("function InventoryUnitsView"):source.index("function InventoryHeader")]
+        units_view = react_declarations("InventoryUnitsView")
         self.assertNotIn("groupGenericItems", units_view)
         self.assertNotIn("groupSelectedUnits", units_view)
 

@@ -32,7 +32,12 @@ from ..models import (
     StockMovement,
     Supplier,
 )
-from .helpers import REACT_APP_SOURCE, StaffStockTestMixin, InventoryApiTestCase
+from .helpers import (
+    PRODUCT_DETAILS_DECLARATIONS,
+    StaffStockTestMixin,
+    InventoryApiTestCase,
+    react_declarations,
+)
 
 
 class ProductApiTests(InventoryApiTestCase):
@@ -864,8 +869,7 @@ class ProductPageRecordTabsTests(StaffStockTestMixin, TestCase):
                 self.assertEqual(response.status_code, 403)
 
     def test_product_page_tabs_are_real(self):
-        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        page = source[source.index("function ProductDetailsPage"):source.index("function ProductDetailMetric")]
+        page = react_declarations(*PRODUCT_DETAILS_DECLARATIONS)
 
         self.assertIn('["Receiving", receivingRecords.count]', page)
         self.assertIn('["Deliveries", deliveryRecords.count]', page)

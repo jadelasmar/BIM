@@ -23,7 +23,7 @@ from ..models import (
     ReservationRecord,
     Supplier,
 )
-from .helpers import REACT_APP_SOURCE
+from .helpers import react_declarations
 
 
 class CommandCenterTests(TestCase):
@@ -921,11 +921,7 @@ class ModuleDashboardTests(TestCase):
         self.assertEqual(dashboard["attention"][0]["module"], "operations")
 
     def test_command_center_renders_the_module_dashboard(self):
-        app_source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        command_center_source = app_source[
-            app_source.index("function CommandCenter"):
-            app_source.index("function SettingsPage")
-        ]
+        command_center_source = react_declarations("CommandCenter")
 
         self.assertIn("<NeedsAttention", command_center_source)
         self.assertIn("<ModuleSummaryCards", command_center_source)

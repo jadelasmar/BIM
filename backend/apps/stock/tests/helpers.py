@@ -1,5 +1,7 @@
 """Shared paths, fixtures and base classes for the stock tests."""
 
+import re
+from functools import lru_cache
 from pathlib import Path
 
 from django.contrib.auth.models import Group, Permission, User
@@ -41,6 +43,75 @@ REACT_APP_SOURCE = FRONTEND_SRC / "routes" / "AppRouter.jsx"
 REACT_REGISTRY_SOURCE = FRONTEND_SRC / "constants" / "uiRegistry.js"
 REACT_STATUS_STYLES_SOURCE = FRONTEND_SRC / "constants" / "statusStyles.js"
 REACT_SHELL_TEMPLATE = BACKEND_ROOT / "templates" / "bim" / "react_app.html"
+
+# A top-level declaration starts at column 0; nested ones are indented.
+_TOP_LEVEL_DECLARATION = re.compile(
+    r"^(?:export (?:default )?)?((?:async )?(?:function|const) (\w+))", re.MULTILINE
+)
+_TOP_LEVEL_BOUNDARY = re.compile(r"^(?:import|export|function|async function|const) ", re.MULTILINE)
+
+
+def _react_files():
+    return sorted(path for path in FRONTEND_SRC.rglob("*") if path.suffix in (".js", ".jsx"))
+
+
+def react_app_source():
+    """Every .js/.jsx file under frontend/src as one string, for whole-app assertions."""
+    return "\n".join(path.read_text(encoding="utf-8-sig") for path in _react_files())
+
+
+@lru_cache(maxsize=1)
+def _react_declaration_index():
+    index = {}
+    for path in _react_files():
+        source = path.read_text(encoding="utf-8-sig")
+        for match in _TOP_LEVEL_DECLARATION.finditer(source):
+            boundary = _TOP_LEVEL_BOUNDARY.search(source, source.index("\n", match.start()))
+            end = boundary.start() if boundary else len(source)
+            index.setdefault(match.group(2), []).append(source[match.start(1):end])
+    return index
+
+
+def react_declarations(*names):
+    """Source of the named top-level functions and constants, wherever they live.
+
+    Joined in the order given. A name that is missing or declared twice is an
+    error, so a moved or renamed declaration cannot silently drop out of a check.
+    """
+    index = _react_declaration_index()
+    chunks = []
+    for name in names:
+        found = index.get(name, [])
+        if len(found) != 1:
+            raise LookupError(f"{name!r} is declared {len(found)} times under frontend/src")
+        chunks.append(found[0])
+    return "\n".join(chunks)
+
+
+# Declaration sets that more than one test module reads.
+PRODUCT_DETAILS_DECLARATIONS = (
+    "ProductDetailsPage",
+    "useProductRecords",
+    "PRODUCT_RECORD_TABS",
+    "ProductRecordsPanel",
+    "journeyUnitLabel",
+    "UnitJourneyPanel",
+    "MOVEMENT_RECORD_LINKS",
+    "MovementReference",
+    "MOVEMENTS_PAGE_SIZE",
+    "ProductMovementHistory",
+    "PRODUCT_DETAIL_ACTION_LABELS",
+    "ProductDetailActionLink",
+    "ProductUnitRegister",
+    "EditUnitModal",
+)
+DELIVERY_RECORD_DETAIL_DECLARATIONS = (
+    "DeliveryRecordDetailPage",
+    "DeliveryCorrectionPanel",
+    "DeliveryItemsTable",
+    "deliveryStatusLabel",
+    "deliveryStatusClass",
+)
 
 
 def _admin_user_change_data(user, **overrides):

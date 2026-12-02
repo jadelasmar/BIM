@@ -17,7 +17,7 @@ from ..services import (
     return_issue_record,
 )
 from ..models import IssueItem, IssueRecord, ProductUnit, ReservationRecord, StockMovement
-from .helpers import REACT_APP_SOURCE, StaffStockTestMixin, InventoryApiTestCase
+from .helpers import StaffStockTestMixin, InventoryApiTestCase, react_declarations
 
 
 class IssueApiTests(InventoryApiTestCase):
@@ -543,9 +543,8 @@ class AssignedWordingTests(StaffStockTestMixin, TestCase):
         self.assertEqual(self._units()["AWT-KEPT"]["status_label"], "Assigned")
 
     def test_pending_page_and_assignment_card_count_only_dated_assignments(self):
-        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        pending = source[source.index("function PendingActionsPage"):source.index("function ReservationRecordsTable")]
-        listing = source[source.index("function IssueRecordsPage"):source.index("function IssueRecordsTable")]
+        pending = react_declarations("PendingActionsPage")
+        listing = react_declarations("IssueRecordsPage")
 
         self.assertIn('["issues", data.api.issues, "assignment records", isTemporaryAssignment]', pending)
         self.assertIn("records.filter(isTemporaryAssignment).length", listing)

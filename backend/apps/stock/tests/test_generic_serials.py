@@ -22,7 +22,7 @@ from ..models import (
     StockMovement,
     Supplier,
 )
-from .helpers import REACT_APP_SOURCE, StaffStockTestMixin
+from .helpers import StaffStockTestMixin, react_declarations
 
 
 # ---------------------------------------------------------------------------
@@ -558,10 +558,15 @@ class GenericUnitHistoryDisplayTests(StaffStockTestMixin, TestCase):
         self.assertIn("unit=GEN-MADE-UP-001", result["href"])
 
     def test_product_page_never_prints_a_made_up_serial(self):
-        source = REACT_APP_SOURCE.read_text(encoding="utf-8")
-        journey = source[source.index("function UnitJourneyPanel"):source.index("const MOVEMENT_RECORD_LINKS")]
-        history = source[source.index("function ProductMovementHistory"):source.index("const PRODUCT_DETAIL_ACTION_LABELS")]
-        page = source[source.index("function ProductDetailsPage"):source.index("function UnitJourneyPanel")]
+        journey = react_declarations("UnitJourneyPanel")
+        history = react_declarations("ProductMovementHistory")
+        page = react_declarations(
+            "ProductDetailsPage",
+            "useProductRecords",
+            "PRODUCT_RECORD_TABS",
+            "ProductRecordsPanel",
+            "journeyUnitLabel",
+        )
 
         self.assertIn("units.map((unit) => [String(unit.id), journeyUnitLabel(unit)])", journey)
         self.assertIn("movement.serial_is_generated", history)
