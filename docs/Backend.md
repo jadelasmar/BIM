@@ -173,7 +173,7 @@ Delivery correction is intentionally limited:
 - Safe header updates may change client name, receiver name, delivery date, and notes.
 - Safe line updates may change delivery item notes only.
 - Product-unit links, products, delivered units, serial numbers, and delivered quantity are not editable through the delivery correction API.
-- Changing the delivery date is blocked unless every linked stock unit is still active, sold, and linked to this delivery item.
+- Changing the delivery date is blocked unless every linked stock unit is still active, sold, and linked to this delivery item. Sending the current date back (the edit form always does) is not a change, so other fields stay editable after a unit is returned.
 - Cancellation requires the delivery record change permission and product-unit change permission.
 - Cancellation is blocked when any linked product unit is no longer an untouched sold unit for that delivery.
 - Successful cancellation marks the delivery record cancelled, stores cancellation audit fields, marks delivery items inactive, and returns linked product units to available stock.

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
@@ -413,6 +415,40 @@ class DeliveryApiTests(InventoryApiTestCase):
         self.assertEqual(item.notes, "Updated item note")
         self.assertEqual(unit.status, ProductUnit.STATUS_SOLD)
         self.assertEqual(str(unit.sold_date), "2026-07-05")
+
+    def test_delivery_api_edits_after_a_unit_was_returned_unless_the_date_changes(self):
+        user = self._user_with_permissions(
+            "view_deliveryrecord",
+            "change_deliveryrecord",
+        )
+        # A unit that came back from the client is no longer an untouched sold unit.
+        unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")
+        delivery = DeliveryRecord.objects.create(
+            customer_name="Returned Customer",
+            delivery_date=date(2026, 7, 5),
+            created_by=user,
+        )
+        DeliveryItem.objects.create(delivery=delivery, product=self.product, product_unit=unit)
+        self.client.force_login(user)
+        url = f"/api/stock/deliveries/{delivery.pk}/"
+
+        # The detail page always sends the date, changed or not.
+        unchanged = self.client.patch(
+            url,
+            {"delivery_date": "2026-07-05", "notes": "Updated notes"},
+            content_type="application/json",
+        )
+        moved = self.client.patch(
+            url,
+            {"delivery_date": "2026-07-01"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(unchanged.status_code, 200, unchanged.content)
+        self.assertEqual(moved.status_code, 400, moved.content)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.notes, "Updated notes")
+        self.assertEqual(str(delivery.delivery_date), "2026-07-05")
 
     def test_delivery_api_cancels_when_linked_units_are_untouched_sold_units(self):
         user = self._user_with_permissions(

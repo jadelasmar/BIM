@@ -2187,6 +2187,9 @@ def update_delivery_record_header(
     before = _snapshot(delivery, DELIVERY_HISTORY_FIELDS)
 
     item_rows = list(delivery.items.select_related("product_unit"))
+    # The edit form always sends the date; only an actual change is a date correction.
+    if delivery_date == delivery.delivery_date:
+        delivery_date = None
     if delivery_date is not None:
         blocked_units = [
             item.product_unit.serial_number
