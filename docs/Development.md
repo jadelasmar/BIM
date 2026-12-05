@@ -200,6 +200,46 @@ For first office testing, take a copy of `db.sqlite3` before entering real test 
 
 `/media/` (uploaded product images) requires a logged-in session: `backend/bim/urls.py` wraps the media view in `login_required`, so anonymous requests are redirected to the login page. Images in the app still load because the browser sends the session cookie with each image request.
 
+## Refreshing dev data from production
+
+`deploy\refresh-dev.ps1` replaces the development data with a copy of production's, so a change can be tried on real data before release. It only reads from `C:\Projects\BIM-Release`; everything it writes is inside the development checkout. It refuses to run from the release checkout (which receives the script through `git pull`).
+
+Stop the dev server (port 8001, Ctrl+C in its terminal), then from `C:\Projects\BIM`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\refresh-dev.ps1
+```
+
+It:
+
+1. Stops without changing anything if something is listening on port 8001.
+2. Saves the current `db.sqlite3` to `backend\backups\dev\db_dev_YYYYMMDD_HHMMSS.sqlite3` (SQLite online backup, integrity checked) and keeps the newest 5 of those.
+3. Copies the newest `db_prod_daily_*.sqlite3` from `BIM-Release\backend\backups\` to `db_incoming.sqlite3`, runs `PRAGMA integrity_check` on the copy and only then moves it over `db.sqlite3`. A bad copy is removed and the dev database is left as it was.
+4. Copies production's `backend\media` into `backend\media` with `robocopy /E`: production files are added or overwrite same-named ones, dev-only files stay (never `/MIR`). Exit codes 0-7 are success.
+5. Runs `migrate` on the dev database, so it matches the current code.
+6. Prints which backup was used and its age, where the dev database was saved, units per status, clients, products, each record type, and the migrations applied.
+
+The data is as old as the backup (at most about half a day on working days, see [Scheduled daily backup](#scheduled-daily-backup)). Parameters (`-RepoRoot`, `-ReleaseRoot`, `-PythonExe`, `-DevPort`, `-KeepDev`) exist for testing against throwaway folders.
+
+**After a refresh, dev holds real company data.**
+
+- Do not share screenshots, exports or copies of it, including in bug reports and chats.
+- User accounts and passwords are production's: log in with your production login. Dev-only users are gone until you restore.
+- Real people's email addresses are in it. Keep `BIM_EMAIL_BACKEND` in `backend\.env` unset or on the console backend, so dev never emails them.
+- `db.sqlite3`, `backend\backups\` and `backend\media\` are ignored by git. Keep it that way.
+
+### Going back to the saved dev database
+
+Stop the dev server, then copy the saved file back (pick the one the summary printed, or by its timestamp):
+
+```powershell
+cd C:\Projects\BIM
+Get-ChildItem backend\backups\dev
+Copy-Item backend\backups\dev\db_dev_YYYYMMDD_HHMMSS.sqlite3 db.sqlite3 -Force
+```
+
+Then run `python manage.py migrate` from `backend\` if the code has moved on since it was saved. Each refresh saves whatever `db.sqlite3` holds at that moment, so after 5 more refreshes your own test data is pruned: copy it somewhere else under `backend\backups\` first if you want to keep it. Production media copied into `backend\media` stays after a restore; the restored database does not refer to it.
+
 ## UI smoke testing (Playwright)
 
 The project `.mcp.json` registers a Playwright MCP server so Claude Code can drive the app in a browser. `db.sqlite3` is the local development database, so Playwright may run against the normal dev server at `http://127.0.0.1:8000/` and create or edit records there. Log in yourself in the Playwright browser window; Claude does not create users or store credentials. Never point it at production (`db_prod.sqlite3`); production changes only go out through a build and release.
