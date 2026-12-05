@@ -69,6 +69,8 @@ backend/media/
 # Database backups (deploy\backup.ps1, deploy\refresh-dev.ps1): real data
 backend/backups/
 db_incoming.sqlite3
+# Company data exports to import (real client data)
+imports/
 staticfiles/
 backend/staticfiles/
 
