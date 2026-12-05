@@ -14,6 +14,7 @@ from apps.stock.selectors import (
     active_product_count,
     available_unit_count,
     client_count,
+    client_markers,
     delivery_record_count,
     low_stock_alerts,
     low_stock_counts,
@@ -738,6 +739,9 @@ def _build_command_center_initial_data(request, current_path=None):
         overdue_issues=overdue_issues,
         repairs_no_vendor=repairs_no_vendor,
         current_path=current_path,
+    )
+    initial_data["clientMarkers"] = (
+        client_markers() if user.has_perm(stock_constants.VIEW_CLIENT) else {}
     )
 
     return initial_data

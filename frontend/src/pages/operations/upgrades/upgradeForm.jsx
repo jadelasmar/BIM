@@ -1,9 +1,9 @@
 import { DateInput } from "../../../components/ui";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { Field, TextInput, SelectInput } from "../../../components/common/forms";
 import { pendingNamedPartyCreator } from "../../../components/party/partyPickers";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { compareUpdaterNumbers, clientUpgradeClientPayload } from "../../../utils/upgrades";
+import { ClientPicker } from "../../../components/party/ClientPicker";
 
 // Client version and upgrade tracking: which clients still need an upgrade (with
 // an optional planned date, time and assigned user) and which have been
@@ -79,14 +79,11 @@ export function UpgradeFormFields({ data, form, onField, onStatus, partyLookups,
             <TextInput type="time" value={form.upgradeTime} onChange={(value) => onField("upgradeTime", value)} />
           </Field>
         )}
-        <SearchableCreatableSelect
-          label="Client"
-          required
+        <ClientPicker
           value={form.client}
           onChange={(value) => onField("client", value)}
           options={partyLookups.clients}
           onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-          placeholder="Search or create client..."
         />
         <Field label="Status" required>
           <SelectInput value={form.status} onChange={onStatus} options={UPGRADE_STATUS_OPTIONS} placeholder="Select status" />

@@ -3,6 +3,7 @@ import { ChevronRight } from "../../constants/icons";
 import { formatDate } from "../../utils/formatters";
 import { Status } from "../../components/common/display";
 import { RecordNumberLink, ClickableRow } from "../../components/common/links";
+import { ClientMarkers } from "../../components/common/ClientMarkers";
 
 const RECENT_ACTIVITY_PAGE_SIZE = 8;
 // Scroll-near-bottom threshold, in pixels, that triggers fetching the next
@@ -115,7 +116,7 @@ export function RecentActivity({ items, endpoint }) {
                     </td>
                     <td className="px-4 py-4 font-semibold text-white">{item.type || "-"}</td>
                     <td className="px-4 py-4 text-zinc-400">{item.related || "-"}</td>
-                    <td className="px-4 py-4 text-zinc-400">{item.party || "-"}</td>
+                    <td className="px-4 py-4 text-zinc-400">{item.party || "-"} <ClientMarkers id={item.client_id} /></td>
                     <td className="px-4 py-4 text-zinc-400">{item.user || "-"}</td>
                     <td className="px-4 py-4 text-zinc-400">{formatDate(item.date)}</td>
                     <td className="px-4 py-4">

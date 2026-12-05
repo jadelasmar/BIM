@@ -215,9 +215,7 @@ export function RepairRecordDetailPage({ data }) {
       {record.client_return && record.source_party ? (
         <div className="mb-4 rounded-lg border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-300">
           Warranty repair for{" "}
-          <a href={`/clients/${record.source_party.id}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-            {record.source_party.name}
-          </a>
+          <EntityLink href={`/clients/${record.source_party.id}/`}>{record.source_party.name}</EntityLink>
           , returned under{" "}
           <a href={`/operations/client-returns/${record.client_return}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
             {record.client_return_number}

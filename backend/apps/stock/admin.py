@@ -213,9 +213,12 @@ class SupplierAdmin(admin.ModelAdmin):
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ("name", "contact_person", "phone", "email", "isactive")
-    list_filter = ("isactive",)
-    search_fields = ("name", "contact_person", "phone", "email")
+    list_display = (
+        "name", "client_code", "contact_person", "phone", "email",
+        "is_silverlight", "is_closed", "is_blacklisted", "isactive",
+    )
+    list_filter = ("isactive", "is_closed", "is_silverlight", "is_blacklisted")
+    search_fields = ("name", "client_code", "contact_person", "phone", "email")
     readonly_fields = ("crdate",)
     ordering = ("name",)
 

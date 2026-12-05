@@ -12,6 +12,7 @@ import {
   StockStatusChips,
   NoUnitsUnderFilter
 } from "./stockUnitFilters";
+import { ClientMarkers } from "../../components/common/ClientMarkers";
 
 export function ProductUnitRegister({ data, units, accessDenied, initialQuery = "", onUnitSaved }) {
   // A link to a generic unit shows just that unit, without putting its made-up
@@ -111,6 +112,7 @@ export function ProductUnitRegister({ data, units, accessDenied, initialQuery = 
                           Client item
                         </span>
                       ) : null}
+                      <ClientMarkers id={unit.owner_client} className="ml-2" />
                     </td>
                     <td className="px-4 py-3">
                       <Status status={unit.status_label || unit.status} statusClass={unit.status} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Search } from "../../constants/icons";
 import { ScanButton } from "../ui";
 import { stockCountText, AvailableCount } from "../common/AvailableCount";
+import { ClientMarkers } from "../common/ClientMarkers";
 
 const GLOBAL_SEARCH_MIN_QUERY_LENGTH = 2;
 const GLOBAL_SEARCH_DEBOUNCE_MS = 300;
@@ -112,6 +113,7 @@ export function GlobalSearch({ data }) {
                         {result.subtitle ? (
                           <span className="max-w-full truncate text-xs text-zinc-400">{result.subtitle}</span>
                         ) : null}
+                        <ClientMarkers id={result.client_id} />
                       </a>
                       {result.available_units === undefined ? null : result.units_href ? (
                         <a

@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { setClientMarkers } from "./utils/clientMarkers";
 import "./styles.css";
 
 function readInitialData() {
@@ -17,8 +18,11 @@ function readInitialData() {
   }
 }
 
+const initialData = readInitialData();
+setClientMarkers(initialData?.clientMarkers);
+
 createRoot(document.getElementById("bim-nexus-root")).render(
   <React.StrictMode>
-    <App initialData={readInitialData()} />
+    <App initialData={initialData} />
   </React.StrictMode>
 );

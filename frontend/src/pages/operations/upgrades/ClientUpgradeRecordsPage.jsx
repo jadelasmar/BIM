@@ -8,6 +8,7 @@ import { KpiGrid } from "../../../components/dashboard/KpiGrid";
 import { Shell } from "../../../components/layout/Shell";
 import { UpgradeTable } from "../../../components/upgrades/UpgradeTable";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
+import { clientNameWithMarkers } from "../../../utils/clientMarkers";
 
 // The server puts each record in a due_group by its own date, the same rule the
 // Command Center counts with (selectors.upgrade_due_group).
@@ -127,7 +128,10 @@ export function ClientUpgradeRecordsPage({ data }) {
     [...new Set([...values, selected].filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
       .map((name) => [name, name]);
-  const clientOptions = optionsFor(records.map((record) => record.client_name), clientFilter);
+  const clientOptions = optionsFor(records.map((record) => record.client_name), clientFilter).map(([name]) => [
+    name,
+    clientNameWithMarkers(name, records.find((record) => record.client_name === name)?.client)
+  ]);
   const updaterOptions = optionsFor(records.map((record) => record.updater_number), updaterFilter).reverse();
   const hasActiveFilters =
     filter !== "all" || mineOnly || Boolean(clientFilter) || Boolean(updaterFilter) || Boolean(query.trim());

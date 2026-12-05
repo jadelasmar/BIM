@@ -10,6 +10,10 @@ export function SearchableCreatableSelect({
   getOptionLabel = (option) => option.name,
   getOptionValue = (option) => option.id,
   renderOptionMeta,
+  // Options left out of the list (still shown when selected, still counted as
+  // existing so they are never offered for creation again).
+  isOptionHidden,
+  hiddenMatchText,
   onCreate,
   placeholder,
   helperText,
@@ -23,9 +27,13 @@ export function SearchableCreatableSelect({
   const selected = options.find((option) => String(getOptionValue(option)) === String(value));
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
+  const listedOptions = isOptionHidden ? options.filter((option) => !isOptionHidden(option)) : options;
   const filteredOptions = normalizedQuery
-    ? options.filter((option) => getOptionLabel(option).toLowerCase().includes(normalizedQuery))
-    : options;
+    ? listedOptions.filter((option) => getOptionLabel(option).toLowerCase().includes(normalizedQuery))
+    : listedOptions;
+  const hiddenMatch = isOptionHidden && normalizedQuery
+    ? options.find((option) => isOptionHidden(option) && getOptionLabel(option).trim().toLowerCase() === normalizedQuery)
+    : null;
   const visibleOptions = filteredOptions.slice(0, 8);
   const hasExactMatch = options.some((option) => getOptionLabel(option).trim().toLowerCase() === normalizedQuery);
   const canCreate = Boolean(onCreate && trimmedQuery && !hasExactMatch && !creating && !disabled);
@@ -117,7 +125,10 @@ export function SearchableCreatableSelect({
               </button>
             ))
           ) : null}
-          {!loading && !visibleOptions.length ? (
+          {!loading && hiddenMatch && hiddenMatchText ? (
+            <div className="px-3 py-2 text-sm text-zinc-400">{hiddenMatchText(hiddenMatch)}</div>
+          ) : null}
+          {!loading && !visibleOptions.length && !hiddenMatch ? (
             <div className="px-3 py-2 text-sm text-zinc-400">No matches found.</div>
           ) : null}
           {!loading && canCreate ? (

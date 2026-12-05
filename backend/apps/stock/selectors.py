@@ -402,7 +402,20 @@ def supplier_count():
 
 
 def client_count():
-    return Client.objects.filter(isactive=True).count()
+    """Open clients: what the Clients page shows first."""
+    return Client.objects.filter(isactive=True, is_closed=False).count()
+
+
+def client_markers():
+    """{client id: letters} for every client carrying a marker (s Silverlight,
+    c Closed, b Blacklisted), so any page can badge a client it only has the id
+    of."""
+    markers = {}
+    for pk, silverlight, closed, blacklisted in Client.objects.filter(
+        Q(is_silverlight=True) | Q(is_closed=True) | Q(is_blacklisted=True)
+    ).values_list("pk", "is_silverlight", "is_closed", "is_blacklisted"):
+        markers[str(pk)] = ("s" if silverlight else "") + ("c" if closed else "") + ("b" if blacklisted else "")
+    return markers
 
 
 def group_stock_totals():
@@ -897,6 +910,7 @@ def recent_stock_activity(user, limit=RECENT_ACTIVITY_LIMIT, offset=0):
                     "reference": delivery.delivery_number,
                     "related": delivery_record_summary(delivery),
                     "party": delivery.client.name if delivery.client_id else delivery.customer_name,
+                    "client_id": delivery.client_id,
                     "user": _user_display_name(delivery.created_by)
                     if delivery.created_by
                     else "",
@@ -945,6 +959,7 @@ def recent_stock_activity(user, limit=RECENT_ACTIVITY_LIMIT, offset=0):
                     "reference": reservation.reservation_number,
                     "related": _items_summary(reservation, "Reservation record"),
                     "party": reservation.reserved_for,
+                    "client_id": reservation.reserved_for_client_id,
                     "user": _user_display_name(reservation.reserved_by)
                     if reservation.reserved_by
                     else "",
@@ -1015,6 +1030,7 @@ def recent_stock_activity(user, limit=RECENT_ACTIVITY_LIMIT, offset=0):
                     "party": client_return.client.name
                     if client_return.client_id
                     else client_return.customer_name,
+                    "client_id": client_return.client_id,
                     "user": _user_display_name(client_return.received_by)
                     if client_return.received_by
                     else "",
@@ -1294,8 +1310,11 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             groups.append(group)
 
     if user.has_perm(stock_constants.VIEW_CLIENT):
-        matches = Client.objects.filter(isactive=True).filter(
-            Q(name__icontains=query) | Q(contact_person__icontains=query)
+        # Closed clients are always findable, whatever their active flag.
+        matches = Client.objects.filter(Q(isactive=True) | Q(is_closed=True)).filter(
+            Q(name__icontains=query)
+            | Q(client_code__icontains=query)
+            | Q(contact_person__icontains=query)
         ).order_by("name")
         group = _search_group(
             "clients",
@@ -1304,7 +1323,10 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda client: {
                 "id": client.pk,
                 "title": client.name,
-                "subtitle": client.contact_person or client.phone or "",
+                "subtitle": " - ".join(
+                    part for part in (client.client_code, client.contact_person or client.phone) if part
+                ),
+                "client_id": client.pk,
                 "href": reverse("client_detail", kwargs={"pk": client.pk}),
             },
             limit,
@@ -1327,6 +1349,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda client_request: {
                 "id": client_request.pk,
                 "title": client_request.request_number,
+                "client_id": client_request.client_id,
                 "subtitle": f"{client_request.client.name} - {client_request.get_status_display()}",
                 "href": reverse("operations_client_request_detail", kwargs={"pk": client_request.pk}),
             },
@@ -1372,6 +1395,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda delivery: {
                 "id": delivery.pk,
                 "title": delivery.delivery_number,
+                "client_id": delivery.client_id,
                 "subtitle": delivery.client.name if delivery.client_id else delivery.customer_name,
                 "href": reverse("operations_delivery_detail", kwargs={"pk": delivery.pk}),
             },
@@ -1396,6 +1420,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda reservation: {
                 "id": reservation.pk,
                 "title": reservation.reservation_number,
+                "client_id": reservation.reserved_for_client_id,
                 "subtitle": reservation.reserved_for,
                 "href": reverse("operations_reservation_detail", kwargs={"pk": reservation.pk}),
             },
@@ -1437,6 +1462,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda upgrade: {
                 "id": upgrade.pk,
                 "title": upgrade.upgrade_number,
+                "client_id": upgrade.client_id,
                 "subtitle": f"{upgrade.client_name} - {upgrade.get_status_display()}",
                 "href": reverse("operations_client_upgrade_detail", kwargs={"pk": upgrade.pk}),
             },
@@ -1526,6 +1552,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             lambda client_return: {
                 "id": client_return.pk,
                 "title": client_return.return_number,
+                "client_id": client_return.client_id,
                 "subtitle": client_return.client.name if client_return.client_id else client_return.customer_name,
                 "href": reverse("operations_client_return_detail", kwargs={"pk": client_return.pk}),
             },
@@ -1557,6 +1584,7 @@ def unit_locations(units):
         locations[item.product_unit_id] = {
             "text": f"Reserved for {item.reservation.reserved_for}",
             "holder": item.reservation.reserved_for,
+            "client_id": item.reservation.reserved_for_client_id,
             "href": reverse("operations_reservation_detail", kwargs={"pk": item.reservation_id}),
         }
 
@@ -1585,6 +1613,7 @@ def unit_locations(units):
         if owner is not None:
             location["text"] += f", for {owner.name}"
             location["for"] = owner.name
+            location["client_id"] = repair.source_client_id
         locations[item.product_unit_id] = location
 
     # Oldest first, so the latest completed delivery of a unit wins.
@@ -1603,6 +1632,7 @@ def unit_locations(units):
         locations[item.product_unit_id] = {
             "text": f"Delivered to {client_name}",
             "holder": client_name,
+            "client_id": delivery.client_id,
             "href": reverse("operations_delivery_detail", kwargs={"pk": item.delivery_id}),
         }
 

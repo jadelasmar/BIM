@@ -3,6 +3,7 @@ import { Plus, X } from "../../constants/icons";
 import { formatCount } from "../../utils/formatters";
 import { Status } from "../common/display";
 import { genericGroupKey, oldestGenericUnits, groupSelectedUnits } from "./genericUnits";
+import { ClientMarkers } from "../common/ClientMarkers";
 
 // Scanning a label in a unit picker: a code that is exactly one offered unit's
 // serial number adds that unit straight away; anything else (a product barcode, a
@@ -90,7 +91,7 @@ function GenericUnitRow({ row, onAdd }) {
         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{row.product_sku}</span>
         <span className="mt-1 block text-xs text-zinc-500">
           No serial &middot; {formatCount(available)} {genericCountLabel(row)}
-          {row.client ? ` · ${row.client.name}` : ""}
+          {row.client ? <> &middot; {row.client.name} <ClientMarkers id={row.client.id} /></> : ""}
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">

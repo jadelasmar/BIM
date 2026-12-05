@@ -21,6 +21,7 @@ import {
 import { firstApiError } from "../../../utils/apiErrors";
 import { navigateAfterDelay } from "../../../utils/navigation";
 import { clientReturnResolutionLabel } from "../../../utils/recordStatus";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 export function CreateClientReturnPage({ data }) {
   const today = todayLocal();
@@ -302,7 +303,7 @@ export function CreateClientReturnPage({ data }) {
                         <span className="block text-sm font-bold text-white">{unit.product_name}</span>
                         <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial_number}</span>
                         <span className="mt-1 block text-xs text-zinc-500">
-                          {unit.blocked_reason || `${unit.client?.name || ""} - ${unit.delivery_number}`}
+                          {unit.blocked_reason || <>{unit.client?.name || ""} <ClientMarkers id={unit.client?.id} /> - {unit.delivery_number}</>}
                         </span>
                       </span>
                       <Plus className="h-4 w-4 text-zinc-500" />

@@ -24,7 +24,7 @@ export const MASTER_DATA_CONFIG = {
     createPermission: "canCreateClient",
     editPermission: "canEditClient",
     path: "/clients/",
-    searchPlaceholder: "Search clients by name, contact, phone, or email...",
+    searchPlaceholder: "Search clients by name, Client ID, contact, phone, or email...",
     description: "Maintain client details used by delivery and return records."
   }
 };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { SearchableCreatableSelect } from "../common/SearchableCreatableSelect";
 import { Field, SelectInput } from "../common/forms";
+import { ClientPicker } from "./ClientPicker";
 
 const RESERVED_FOR_TYPE_OPTIONS = [
   ["client", "Client"],
@@ -182,14 +183,13 @@ export function ReservedForPicker({ type, onTypeChange, value, onValueChange, cl
         />
       </Field>
       {type === "client" ? (
-        <SearchableCreatableSelect
-          label="Client"
-          required
+        // Every use of this picker makes or edits a reservation.
+        <ClientPicker
+          warnBlacklisted
           value={value}
           onChange={onValueChange}
           options={clients}
           onCreate={setClients ? pendingNamedPartyCreator(clients, setClients) : undefined}
-          placeholder="Search or create client..."
         />
       ) : null}
       {type === "supplier" ? (
@@ -255,14 +255,11 @@ export function RepairSourcePicker({ source, onSourceChange, clientValue, onClie
         />
       </Field>
       {source === "client_return" || source === "client_item" ? (
-        <SearchableCreatableSelect
-          label="Client"
-          required
+        <ClientPicker
           value={clientValue}
           onChange={onClientChange}
           options={lookups.clients}
           onCreate={pendingNamedPartyCreator(lookups.clients, lookups.setClients)}
-          placeholder="Search or create client..."
         />
       ) : null}
       {source === "client_item" ? (

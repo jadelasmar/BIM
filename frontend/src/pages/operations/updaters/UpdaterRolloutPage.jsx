@@ -7,6 +7,8 @@ import { FormSection, Field, SavingOverlay } from "../../../components/common/fo
 import { EntityLink, RecordNumberLink, ClickableRow } from "../../../components/common/links";
 import { Shell } from "../../../components/layout/Shell";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
+import { clientFlags, clientNameWithMarkers } from "../../../utils/clientMarkers";
 import { firstApiError } from "../../../utils/apiErrors";
 import { updaterIdFromPath } from "./UpdaterDetailPage";
 
@@ -104,6 +106,7 @@ export function UpdaterRolloutPage({ data }) {
   const [perClient, setPerClient] = useState(false);
   const [clientDates, setClientDates] = useState({});
   const [search, setSearch] = useState("");
+  const [includeClosed, setIncludeClosed] = useState(false);
   const [selected, setSelected] = useState([]);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
@@ -125,8 +128,10 @@ export function UpdaterRolloutPage({ data }) {
   const clients = candidates.value || [];
   const byId = new Map(clients.map((client) => [client.id, client]));
   const term = search.trim().toLowerCase();
-  const matches = term ? clients.filter((client) => client.name.toLowerCase().includes(term)) : clients;
-  const notYet = clients.filter((client) => !client.existing);
+  // Closed clients are listed only on request; one already ticked stays ticked.
+  const offered = includeClosed ? clients : clients.filter((client) => !clientFlags(client.id).is_closed);
+  const matches = term ? offered.filter((client) => client.name.toLowerCase().includes(term)) : offered;
+  const notYet = offered.filter((client) => !client.existing);
   const chosen = selected.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   const skipCount = chosen.filter((client) => client.existing).length;
   // A client's own date starts from the shared one until it is changed.
@@ -223,6 +228,15 @@ export function UpdaterRolloutPage({ data }) {
                 </Button>
               </div>
             </div>
+            <label className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-zinc-300">
+              <input
+                type="checkbox"
+                checked={includeClosed}
+                onChange={(event) => setIncludeClosed(event.target.checked)}
+                className="h-4 w-4 rounded border-nexus-line bg-black"
+              />
+              Include closed
+            </label>
             <ul className="mt-4 max-h-96 divide-y divide-nexus-line overflow-auto rounded-md border border-nexus-line">
               {matches.map((client) => (
                 <li key={client.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 hover:bg-nexus-panel2">
@@ -234,6 +248,7 @@ export function UpdaterRolloutPage({ data }) {
                       className="h-4 w-4 rounded border-nexus-line bg-black"
                     />
                     <span className="min-w-0 break-words font-semibold text-zinc-200">{client.name}</span>
+                    <ClientMarkers id={client.id} />
                     <span className="whitespace-nowrap text-xs text-zinc-400">
                       {client.current_version ? `on ${client.current_version}` : "no version recorded"}
                     </span>
@@ -258,7 +273,7 @@ export function UpdaterRolloutPage({ data }) {
             <FormSection icon="clock-3" title="Planned Dates" subtitle="One date per selected client; leave empty for no date.">
               <div className="grid gap-4 md:grid-cols-2">
                 {chosen.map((client) => (
-                  <Field key={client.id} label={client.existing ? `${client.name} (will be skipped)` : client.name}>
+                  <Field key={client.id} label={clientNameWithMarkers(client.existing ? `${client.name} (will be skipped)` : client.name, client.id)}>
                     <DateInput
                       value={dateFor(client.id)}
                       disabled={Boolean(client.existing)}

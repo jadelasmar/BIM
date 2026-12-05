@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.conf import settings
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -229,15 +230,29 @@ class Supplier(models.Model):
 
 class Client(models.Model):
     name = models.CharField(max_length=150, unique=True)
+    # "Client ID": the company's code outside this system. Optional, unique when set.
+    client_code = models.CharField("Client ID", max_length=30, blank=True, default="")
     contact_person = models.CharField(max_length=150, blank=True)
     phone = models.CharField(max_length=60, blank=True)
     email = models.EmailField(blank=True)
     notes = models.TextField(blank=True)
     crdate = models.DateTimeField(default=timezone.now)
     isactive = models.BooleanField(default=True)
+    # Markers, independent of isactive. A closed company is no longer a client
+    # but stays pickable (it can still return or repair units).
+    is_silverlight = models.BooleanField("Silverlight", default=False)
+    is_closed = models.BooleanField("Closed", default=False)
+    is_blacklisted = models.BooleanField("Blacklisted", default=False)
 
     class Meta:
         ordering = ("name",)
+        constraints = [
+            models.UniqueConstraint(
+                Lower("client_code"),
+                condition=~models.Q(client_code=""),
+                name="unique_client_code_when_set",
+            )
+        ]
 
     def __str__(self):
         return self.name

@@ -1,3 +1,4 @@
+import { ClientMarkers } from "./ClientMarkers";
 import { DetailRow } from "./display";
 
 // Clickable references. EntityLink is the one link style for a product, unit,
@@ -16,10 +17,18 @@ export function productHref(productId) {
 
 export function EntityLink({ href, children, className = "" }) {
   if (!href) return <>{children}</>;
-  return (
+  const link = (
     <a href={href} className={`font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)] ${className}`}>
       {children}
     </a>
+  );
+  // A link to a client always shows its Silverlight / Closed / Blacklisted badges.
+  const clientId = /^\/clients\/(\d+)\/$/.exec(href)?.[1];
+  if (!clientId) return link;
+  return (
+    <>
+      {link} <ClientMarkers id={clientId} />
+    </>
   );
 }
 
@@ -119,6 +128,7 @@ export function PartyLink({ party, fallback = "-" }) {
       ) : (
         <span>{party.name}</span>
       )}
+      {party.type === "client" ? <ClientMarkers id={party.id} /> : null}
       <span className="rounded border border-nexus-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
         {partyTypeLabel(party)}
       </span>

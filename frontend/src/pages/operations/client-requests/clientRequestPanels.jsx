@@ -22,6 +22,7 @@ import {
 } from "../../../components/stock/unitPickers";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { CLIENT_REQUEST_STAGES, CLIENT_REQUEST_NEXT_STEPS } from "../../../utils/clientRequests";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 // The request's journey: where it is, and what each stage recorded.
 export function ClientRequestStageTrack({ record }) {
@@ -143,7 +144,7 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
       <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
         <h2 className="bim-section-title">Waiting for the Items</h2>
         <p className="mt-2 mb-4 text-sm text-zinc-400">
-          Receive them in Receive Stock. They are reserved for {record.client_name} automatically.
+          Receive them in Receive Stock. They are reserved for {record.client_name} <ClientMarkers id={record.client} /> automatically.
         </p>
         {receiveLink}
       </section>

@@ -23,6 +23,7 @@ import {
   UpgradeFormFields,
   EMPTY_UPGRADE_FORM
 } from "./upgradeForm";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 export function ClientUpgradeRecordDetailPage({ data }) {
   const upgradeId = (data.currentPath || window.location.pathname).match(/\/operations\/upgrades\/(\d+)\//)?.[1];
@@ -205,7 +206,7 @@ export function ClientUpgradeRecordDetailPage({ data }) {
             Back to client upgrades
           </a>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="bim-page-title">{record.client_name}</h1>
+            <h1 className="bim-page-title">{record.client_name} <ClientMarkers id={record.client} /></h1>
             <Status status={upgradeStatusLabel(record)} statusClass={record.status} />
             {record.due_group === "overdue" ? <Status status="Overdue" statusClass="overdue" /> : null}
           </div>

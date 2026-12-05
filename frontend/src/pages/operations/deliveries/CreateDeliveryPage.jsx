@@ -5,7 +5,8 @@ import { DateInput, SearchBar, useToast } from "../../../components/ui";
 import { workflowMeta } from "../../../constants/uiRegistry";
 import { formatCount, formatDate, todayLocal } from "../../../utils/formatters";
 import { AvailableCount } from "../../../components/common/AvailableCount";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
+import { ClientPicker } from "../../../components/party/ClientPicker";
 import { DetailRow } from "../../../components/common/display";
 import { FormSection, Field, TextInput, CompactField, SavingOverlay } from "../../../components/common/forms";
 import { Shell } from "../../../components/layout/Shell";
@@ -256,9 +257,8 @@ export function CreateDeliveryPage({ data }) {
                 <Field label="Delivery Date" required>
                   <DateInput value={form.deliveryDate} onChange={(value) => updateField("deliveryDate", value)} />
                 </Field>
-                <SearchableCreatableSelect
-                  label="Client"
-                  required
+                <ClientPicker
+                  warnBlacklisted
                   value={form.client}
                   onChange={(value) => {
                     const selected = clients.find((client) => String(client.id) === String(value));
@@ -267,7 +267,6 @@ export function CreateDeliveryPage({ data }) {
                   }}
                   options={clients}
                   onCreate={createClientOption}
-                  placeholder="Search or create client..."
                 />
                 <Field label="Receiver">
                   <TextInput value={form.receiverName} onChange={(value) => updateField("receiverName", value)} placeholder="Person receiving the delivery (optional)" />
@@ -384,7 +383,7 @@ export function CreateDeliveryPage({ data }) {
             </div>
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Date" value={formatDate(form.deliveryDate)} />
-              <DetailRow label="Client" value={clients.find((client) => String(client.id) === String(form.client))?.name || "-"} />
+              <DetailRow label="Client" value={<>{clients.find((client) => String(client.id) === String(form.client))?.name || "-"} <ClientMarkers id={form.client} /></>} />
               <DetailRow label="Receiver" value={form.receiverName || "-"} />
               <DetailRow label="Invoice Number" value={form.invoiceNumber || "-"} />
               <DetailRow label="Units" value={selectedUnits.length} strong />

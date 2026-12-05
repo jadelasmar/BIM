@@ -429,6 +429,18 @@ class ProductStockMovementListAPIView(generics.ListAPIView):
         )
 
 
+def _filter_records_by_client(queryset, request, field):
+    """?client=<id> keeps that client's records (the client page's record
+    lists), cancelled and closed ones included. A value that is no id matches
+    nothing."""
+    value = request.query_params.get("client", "").strip()
+    if not value:
+        return queryset
+    if not value.isdecimal() or len(value) > 18:
+        return queryset.none()
+    return queryset.filter(**{field: int(value)})
+
+
 def _filter_records_by_product(queryset, request):
     """?product=<id> keeps the records with a line for that product (the product
     page's Receiving and Deliveries tabs). A value that is no id matches nothing."""
@@ -482,7 +494,7 @@ class ClientReturnRecordListCreateAPIView(WritePermissionRequiredMixin, generics
                 | Q(items__product__sku__icontains=query)
             ).distinct()
 
-        return queryset
+        return _filter_records_by_client(queryset, self.request, "client_id")
 
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_CLIENT_RETURN_RECORD)
@@ -585,6 +597,7 @@ class DeliveryRecordListCreateAPIView(WritePermissionRequiredMixin, generics.Lis
                 | Q(items__product__sku__icontains=query)
             ).distinct()
 
+        queryset = _filter_records_by_client(queryset, self.request, "client_id")
         return _filter_records_by_product(queryset, self.request)
 
     def perform_create(self, serializer):
@@ -692,7 +705,7 @@ class ReservationRecordListCreateAPIView(WritePermissionRequiredMixin, generics.
                 | Q(items__product__sku__icontains=query)
             ).distinct()
 
-        return queryset
+        return _filter_records_by_client(queryset, self.request, "reserved_for_client_id")
 
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_RESERVATION_RECORD)
@@ -919,7 +932,7 @@ class RepairRecordListCreateAPIView(WritePermissionRequiredMixin, generics.ListC
                 | Q(items__product__sku__icontains=query)
             ).distinct()
 
-        return queryset
+        return _filter_records_by_client(queryset, self.request, "source_client_id")
 
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_REPAIR_RECORD)
@@ -1342,6 +1355,7 @@ class ClientListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateA
         if query:
             queryset = queryset.filter(
                 Q(name__icontains=query)
+                | Q(client_code__icontains=query)
                 | Q(contact_person__icontains=query)
                 | Q(phone__icontains=query)
                 | Q(email__icontains=query)
@@ -1817,6 +1831,7 @@ class RecordHistoryAPIView(APIView):
         "repair": stock_constants.VIEW_REPAIR_RECORD,
         "client_return": stock_constants.VIEW_CLIENT_RETURN_RECORD,
         "client_request": stock_constants.VIEW_CLIENT_REQUEST,
+        "client": stock_constants.VIEW_CLIENT,
         "client_upgrade": stock_constants.VIEW_CLIENT_UPGRADE_RECORD,
         "updater": stock_constants.VIEW_UPDATER,
         "product_unit": stock_constants.VIEW_PRODUCT_UNIT,

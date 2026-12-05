@@ -20,6 +20,7 @@ import {
 } from "../../../components/stock/unitPickers";
 import { firstApiError } from "../../../utils/apiErrors";
 import { navigateAfterDelay } from "../../../utils/navigation";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 export function CreateReservationPage({ data }) {
   const [form, setForm] = useState({
@@ -216,7 +217,12 @@ export function CreateReservationPage({ data }) {
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow
                 label="Reserved For"
-                value={reservedForSummary(form.reservedForType, form.reservedForValue, partyLookups) || "-"}
+                value={
+                  <>
+                    {reservedForSummary(form.reservedForType, form.reservedForValue, partyLookups) || "-"}{" "}
+                    {form.reservedForType === "client" ? <ClientMarkers id={form.reservedForValue} /> : null}
+                  </>
+                }
               />
               <DetailRow label="Selected Units" value={selectedUnits.length} strong />
             </dl>

@@ -12,6 +12,7 @@ import {
 import { QuickAddProductModal } from "../../../components/product/QuickAddProductModal";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
+import { ClientPicker } from "../../../components/party/ClientPicker";
 
 // Users a request can be handled by, plus whoever the record already has.
 export function useClientRequestHandlers(data, record) {
@@ -281,15 +282,13 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
         <Field label="Request Date" required>
           <DateInput value={form.requestDate} onChange={(value) => updateField("requestDate", value)} />
         </Field>
-        <SearchableCreatableSelect
-          label="Client"
-          required
+        <ClientPicker
+          warnBlacklisted
           disabled={isDelivered}
           value={form.client}
           onChange={(value) => updateField("client", value)}
           options={clients}
           onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-          placeholder="Search or create client..."
         />
         <Field label="Reference">
           <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} />

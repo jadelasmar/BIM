@@ -272,9 +272,7 @@ export function ClientReturnRecordDetailPage({ data }) {
                     label="Client"
                     value={
                       record.client_id ? (
-                        <a href={`/clients/${record.client_id}/`} className="font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-                          {record.client_name}
-                        </a>
+                        <EntityLink href={`/clients/${record.client_id}/`}>{record.client_name}</EntityLink>
                       ) : (
                         record.client_name || record.customer_name || "-"
                       )

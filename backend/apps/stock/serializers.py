@@ -59,6 +59,7 @@ from .services import (
     create_updater,
     plan_client_upgrade_rollout,
     update_client_upgrade_record,
+    update_client,
     update_updater,
     cancel_client_return_record,
     cancel_delivery_record,
@@ -156,11 +157,20 @@ class SupplierSerializer(serializers.ModelSerializer):
 
 
 class ClientSerializer(serializers.ModelSerializer):
+    client_code = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
     class Meta:
         model = Client
+        # Uniqueness of client_code is checked in validate_client_code: the
+        # automatic validator for a conditional constraint would make it required.
+        validators = []
         fields = (
             "id",
             "name",
+            "client_code",
+            "is_silverlight",
+            "is_closed",
+            "is_blacklisted",
             "contact_person",
             "phone",
             "email",
@@ -180,6 +190,24 @@ class ClientSerializer(serializers.ModelSerializer):
         if queryset.exists():
             raise serializers.ValidationError("Client already exists.")
         return name
+
+    def validate_client_code(self, value):
+        code = value.strip()
+        if code:
+            queryset = Client.objects.filter(client_code__iexact=code)
+            if self.instance:
+                queryset = queryset.exclude(pk=self.instance.pk)
+            other = queryset.first()
+            if other:
+                raise serializers.ValidationError(f"Client ID {code} already belongs to {other.name}.")
+        return code
+
+    def update(self, instance, validated_data):
+        return update_client(
+            instance,
+            changed_by=getattr(self.context.get("request"), "user", None),
+            **validated_data,
+        )
 
 
 class InternalPartySerializer(serializers.ModelSerializer):

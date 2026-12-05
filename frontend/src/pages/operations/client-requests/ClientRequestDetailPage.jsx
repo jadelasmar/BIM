@@ -30,6 +30,7 @@ import {
   ClientRequestTimeline,
   ClientRequestReasonPanel
 } from "./clientRequestPanels";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 export function ClientRequestDetailPage({ data }) {
   const requestId = (data.currentPath || window.location.pathname).match(/\/operations\/client-requests\/(\d+)\//)?.[1];
@@ -97,7 +98,7 @@ export function ClientRequestDetailPage({ data }) {
             ))}
           </div>
           <p className="bim-page-description">
-            {record.client_name}
+            {record.client_name} <ClientMarkers id={record.client} />
             {record.reference ? `: ${record.reference}` : ""}
           </p>
         </div>

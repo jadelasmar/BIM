@@ -4,6 +4,9 @@ import { Button, EmptyState, SearchBar } from "../../components/ui";
 import { TableMessage, Status } from "../../components/common/display";
 import { ClickableRow } from "../../components/common/links";
 import { Shell } from "../../components/layout/Shell";
+import { ClientMarkers } from "../../components/common/ClientMarkers";
+import { formatCount } from "../../utils/formatters";
+import { CLIENT_FILTERS, clientFilterFromUrl, writeClientFilterToUrl } from "./clientFilters";
 import { MASTER_DATA_CONFIG } from "./masterDataConfig";
 
 export function MasterDataListPage({ data, type }) {
@@ -13,6 +16,15 @@ export function MasterDataListPage({ data, type }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const isClients = type === "clients";
+  const [filter, setFilter] = useState(clientFilterFromUrl);
+  const matchesFilter = CLIENT_FILTERS.find(([key]) => key === filter)[2];
+  const shown = isClients ? records.filter(matchesFilter) : records;
+
+  function chooseFilter(key) {
+    setFilter(key);
+    writeClientFilterToUrl(key);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,16 +80,42 @@ export function MasterDataListPage({ data, type }) {
             onChange={(event) => setQuery(event.target.value)}
             placeholder={config.searchPlaceholder}
           />
-          <span className="text-xs text-zinc-500">{records.length} active</span>
+          <span className="text-xs text-zinc-500">{formatCount(shown.length)} {isClients ? "shown" : "active"}</span>
         </div>
+        {isClients ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {CLIENT_FILTERS.map(([key, label, matches]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => chooseFilter(key)}
+                className={`rounded-control border px-3 py-1.5 text-xs font-semibold ${
+                  filter === key
+                    ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
+                    : "border-nexus-line text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {label} ({loading ? "-" : formatCount(records.filter(matches).length)})
+              </button>
+            ))}
+          </div>
+        ) : null}
       </section>
 
-      <MasterDataTable config={config} records={records} loading={loading} error={error} />
+      <MasterDataTable
+        config={config}
+        records={shown}
+        loading={loading}
+        error={error}
+        isClients={isClients}
+        filtered={shown.length !== records.length}
+      />
     </Shell>
   );
 }
 
-function MasterDataTable({ config, records, loading, error }) {
+function MasterDataTable({ config, records, loading, error, isClients, filtered }) {
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
@@ -85,6 +123,7 @@ function MasterDataTable({ config, records, loading, error }) {
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">{config.singular}</th>
+              {isClients ? <th className="px-4 py-3 font-medium">Client ID</th> : null}
               <th className="px-4 py-3 font-medium">Contact</th>
               <th className="px-4 py-3 font-medium">Phone</th>
               <th className="px-4 py-3 font-medium">Email</th>
@@ -103,8 +142,10 @@ function MasterDataTable({ config, records, loading, error }) {
                     <a href={`${config.path}${record.id}/`} className="font-semibold text-white hover:text-[var(--bim-orange-hover)]">
                       {record.name}
                     </a>
+                    {isClients ? <ClientMarkers client={record} className="ml-2" /> : null}
                     <p className="mt-1 text-xs text-zinc-500">{record.notes || "Operational master data"}</p>
                   </td>
+                  {isClients ? <td className="px-4 py-4 font-mono text-xs text-zinc-300">{record.client_code || "-"}</td> : null}
                   <td className="px-4 py-4 text-zinc-300">{record.contact_person || "-"}</td>
                   <td className="px-4 py-4 text-zinc-300">{record.phone || "-"}</td>
                   <td className="px-4 py-4 text-zinc-300">{record.email || "-"}</td>
@@ -115,11 +156,11 @@ function MasterDataTable({ config, records, loading, error }) {
               ))
             ) : (
               <tr>
-                <td colSpan="5">
+                <td colSpan={isClients ? 6 : 5}>
                   <EmptyState
                     className="border-t border-nexus-line"
-                    title={`No ${config.title.toLowerCase()} yet.`}
-                    description={`Add a ${config.singular.toLowerCase()} to use it in stock workflows.`}
+                    title={filtered ? "No clients match this filter." : `No ${config.title.toLowerCase()} yet.`}
+                    description={filtered ? "Choose another filter." : `Add a ${config.singular.toLowerCase()} to use it in stock workflows.`}
                   />
                 </td>
               </tr>

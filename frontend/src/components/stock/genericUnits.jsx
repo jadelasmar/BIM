@@ -2,6 +2,7 @@ import Icon from "../common/Icon";
 import { useToast } from "../ui";
 import { formatCount } from "../../utils/formatters";
 import { copyText } from "../../utils/clipboard";
+import { ClientMarkers } from "../common/ClientMarkers";
 
 // Generic (no-serial) units. A unit received without a typed serial carries an
 // auto-made one and `serial_is_generated: true`. The unit pickers offer such
@@ -117,12 +118,18 @@ export function unitProductHref(unit) {
 // Where a unit is now, linking to the record that holds it when there is one.
 export function UnitWhere({ location }) {
   if (!location) return <span>-</span>;
-  return location.href ? (
+  const text = location.href ? (
     <a href={location.href} className="min-w-0 hover:text-[var(--bim-orange-text)]">
       {location.text}
     </a>
   ) : (
     <span className="min-w-0">{location.text}</span>
+  );
+  if (!location.client_id) return text;
+  return (
+    <>
+      {text} <ClientMarkers id={location.client_id} />
+    </>
   );
 }
 

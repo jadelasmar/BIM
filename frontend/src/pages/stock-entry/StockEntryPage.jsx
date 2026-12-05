@@ -27,6 +27,7 @@ import { useUpgradeResource } from "../../hooks/useUpgradeResource";
 import { firstApiError } from "../../utils/apiErrors";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { navigateAfterDelay } from "../../utils/navigation";
+import { ClientMarkers } from "../../components/common/ClientMarkers";
 
 // Receive Stock > From request: open requests that are waiting for stock.
 function ReceiveFromRequests({ requests, selectedIds, onToggle }) {
@@ -47,7 +48,7 @@ function ReceiveFromRequests({ requests, selectedIds, onToggle }) {
               />
               <span className="min-w-0 text-sm">
                 <span className="font-mono text-xs font-bold text-[var(--bim-orange-text)]">{request.request_number}</span>
-                <span className="ml-2 font-semibold text-white">{request.client_name}</span>
+                <span className="ml-2 font-semibold text-white">{request.client_name} <ClientMarkers id={request.client} /></span>
                 <span className="block text-xs text-zinc-400">
                   {request.lines
                     .filter((line) => line.outstanding > 0)
@@ -191,6 +192,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
               requestId: request.id,
               requestNumber: request.request_number,
               clientName: request.client_name,
+              clientId: request.client,
               outstanding: requested.outstanding
             }
           }))
@@ -710,7 +712,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                               <RecordNumberLink href={clientRequestHref(line.requestLine.requestId)}>
                                 {line.requestLine.requestNumber}
                               </RecordNumberLink>{" "}
-                              {line.requestLine.clientName}, needs {formatCount(line.requestLine.outstanding)}
+                              {line.requestLine.clientName} <ClientMarkers id={line.requestLine.clientId} />, needs {formatCount(line.requestLine.outstanding)}
                             </p>
                           ) : destinationParty ? (
                             <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-300">

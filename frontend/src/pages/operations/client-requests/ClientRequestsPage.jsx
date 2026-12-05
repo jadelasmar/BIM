@@ -13,6 +13,7 @@ import {
   CLIENT_REQUEST_ATTENTION_LABELS,
   clientRequestMatchesStage
 } from "../../../utils/clientRequests";
+import { clientNameWithMarkers } from "../../../utils/clientMarkers";
 
 export function ClientRequestsPage({ data }) {
   const canCreate = Boolean(data.permissions?.canCreateClientRequest);
@@ -119,7 +120,7 @@ export function ClientRequestsPage({ data }) {
             />
             <div className="grid gap-3 sm:grid-cols-2 md:w-96">
               <SelectInput value={handledBy} onChange={setHandledBy} options={optionsFor("handled_by", "handled_by_name", handledBy, "Selected user")} placeholder="Handled by anyone" />
-              <SelectInput value={clientFilter} onChange={setClientFilter} options={optionsFor("client", "client_name", clientFilter, "Selected client")} placeholder="All clients" />
+              <SelectInput value={clientFilter} onChange={setClientFilter} options={optionsFor("client", "client_name", clientFilter, "Selected client").map(([id, name]) => [id, clientNameWithMarkers(name, id)])} placeholder="All clients" />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

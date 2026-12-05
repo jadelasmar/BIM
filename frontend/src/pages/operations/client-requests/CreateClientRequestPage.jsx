@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Save, X } from "../../../constants/icons";
 import { Button, DateInput, useToast } from "../../../components/ui";
 import { formatDate, todayLocal } from "../../../utils/formatters";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { DetailRow, PanelHeader } from "../../../components/common/display";
 import { FormSection, Field, TextInput, SelectInput, SavingOverlay } from "../../../components/common/forms";
 import { Shell } from "../../../components/layout/Shell";
@@ -16,6 +15,8 @@ import {
   clientRequestLinePayload,
   ClientRequestLinesEditor
 } from "./clientRequestForm";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
+import { ClientPicker } from "../../../components/party/ClientPicker";
 
 export function CreateClientRequestPage({ data }) {
   const [form, setForm] = useState(() => ({
@@ -92,14 +93,12 @@ export function CreateClientRequestPage({ data }) {
                 <Field label="Request Date" required>
                   <DateInput value={form.requestDate} onChange={(value) => updateField("requestDate", value)} />
                 </Field>
-                <SearchableCreatableSelect
-                  label="Client"
-                  required
+                <ClientPicker
+                  warnBlacklisted
                   value={form.client}
                   onChange={(value) => updateField("client", value)}
                   options={partyLookups.clients}
                   onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-                  placeholder="Search or create client..."
                 />
                 <Field label="Reference">
                   <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} placeholder="For example the email subject" />
@@ -124,7 +123,7 @@ export function CreateClientRequestPage({ data }) {
             <PanelHeader title="Request Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Request Date" value={form.requestDate ? formatDate(form.requestDate) : "-"} />
-              <DetailRow label="Client" value={clientName || "-"} strong />
+              <DetailRow label="Client" value={<>{clientName || "-"} <ClientMarkers id={form.client} /></>} strong />
               <DetailRow label="Reference" value={form.reference || "-"} />
               <DetailRow label="Handled By" value={handlerOptions.find(([id]) => id === form.handledBy)?.[1] || "-"} />
               <DetailRow label="Notes" value={form.notes || "-"} />

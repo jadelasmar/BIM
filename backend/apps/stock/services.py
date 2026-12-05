@@ -221,6 +221,20 @@ PRODUCT_GROUP_HISTORY_FIELDS = (
 )
 
 
+CLIENT_HISTORY_FIELDS = (
+    ("name", "Name"),
+    ("client_code", "Client ID"),
+    ("contact_person", "Contact person"),
+    ("phone", "Phone"),
+    ("email", "Email"),
+    ("notes", "Notes"),
+    ("is_silverlight", "Silverlight"),
+    ("is_closed", "Closed"),
+    ("is_blacklisted", "Blacklisted"),
+    ("isactive", "Active"),
+)
+
+
 def _snapshot(obj, fields):
     """{label: readable text} for the given (attribute, label) pairs."""
     values = {}
@@ -257,6 +271,22 @@ def log_record_changes(record_type, record, number, before, after, changed_by=No
     ]
     if rows:
         RecordChange.objects.bulk_create(rows)
+
+
+@transaction.atomic
+def update_client(client, changed_by=None, **changes):
+    """Edit a client's details and markers, logging what changed. Never touches a
+    stock unit or a record of the client."""
+    client = Client.objects.select_for_update().get(pk=client.pk)
+    before = _snapshot(client, CLIENT_HISTORY_FIELDS)
+    for field, value in changes.items():
+        setattr(client, field, value)
+    client.save()
+    log_record_changes(
+        "client", client, client.client_code, before,
+        _snapshot(client, CLIENT_HISTORY_FIELDS), changed_by,
+    )
+    return client
 
 
 def create_stock_movement(

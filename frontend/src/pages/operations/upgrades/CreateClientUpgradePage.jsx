@@ -16,6 +16,7 @@ import {
   UpgradeFormFields,
   EMPTY_UPGRADE_FORM
 } from "./upgradeForm";
+import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 export function CreateClientUpgradePage({ data }) {
   const [form, setForm] = useState(EMPTY_UPGRADE_FORM);
@@ -104,7 +105,7 @@ export function CreateClientUpgradePage({ data }) {
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label={isUpgraded ? "Upgrade Date" : "Planned Date"} value={form.upgradeDate ? formatDate(form.upgradeDate) : "-"} />
               {isUpgraded ? null : <DetailRow label="Planned Time" value={form.upgradeTime || "-"} />}
-              <DetailRow label="Client" value={clientName || "-"} strong />
+              <DetailRow label="Client" value={<>{clientName || "-"} <ClientMarkers id={form.client} /></>} strong />
               <DetailRow label="Status" value={isUpgraded ? "Upgraded" : "Needs Upgrade"} highlight />
               <DetailRow label="Updater" value={optionLabel(choices.updaterOptions, form.updater) || "-"} />
               <DetailRow label="Assigned To" value={optionLabel(choices.assigneeOptions, form.assignedTo) || "-"} />
