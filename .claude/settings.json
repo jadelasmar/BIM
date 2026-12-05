@@ -48,6 +48,8 @@
       "PowerShell(*schedule-backup.bat*)",
       "Bash(*schtasks*)",
       "PowerShell(*schtasks*)",
+      "Bash(*refresh-dev*)",
+      "PowerShell(*refresh-dev*)",
       "Bash(rm -rf*)",
       "Bash(git reset --hard*)",
       "PowerShell(git reset --hard*)",

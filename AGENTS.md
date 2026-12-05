@@ -16,7 +16,7 @@ Backend commands from `backend/`:
 
 ```powershell
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 8001  # dev; 8000 is production
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test --parallel

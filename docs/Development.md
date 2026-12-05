@@ -30,7 +30,7 @@ Purpose:
 - SQLite Viewer supports inspection of the local development database.
 - Tailwind CSS IntelliSense is used for Tailwind class autocomplete and validation.
 - Claude Code and Codex are used as coding assistants. Claude Code project tooling (plugins, MCP servers, hooks) is configured in `.claude/settings.json`, `.mcp.json` and `.claude/hooks/`.
-- Claude Code permissions (`permissions` in `.claude/settings.json`): every Bash and PowerShell command runs without asking, except what is listed under `permissions.ask`: database deletion (`manage.py flush`, `migrate ... zero`, `dropdb`, deleting, moving or copying over any `*.sqlite3` file, plus `manage.py dbshell` and `shell`), anything mentioning `db_prod` or `C:\Projects\BIM-Release` (production), deploy and rollback scripts (`deploy.bat/.ps1`, `rollback.bat/.ps1`, `grant-restart-permission.ps1`), scheduled tasks (`schedule-backup.bat`, `schtasks`), and destructive delete or git commands (`rm -rf`, `Remove-Item -Recurse/-Force`, `git reset --hard`, `git clean`, force push, `git checkout --`, `git branch -D`). A normal `git push` does not ask. Ask rules win over the allow rule, and reads of `.env` files and `db*.sqlite3` stay denied. Edits to generated files are still blocked or confirmed by `.claude/hooks/guard.mjs`.
+- Claude Code permissions (`permissions` in `.claude/settings.json`): every Bash and PowerShell command runs without asking, except what is listed under `permissions.ask`: database deletion (`manage.py flush`, `migrate ... zero`, `dropdb`, deleting, moving or copying over any `*.sqlite3` file, plus `manage.py dbshell` and `shell`), anything mentioning `db_prod` or `C:\Projects\BIM-Release` (production), deploy and rollback scripts (`deploy.bat/.ps1`, `rollback.bat/.ps1`, `grant-restart-permission.ps1`), scheduled tasks (`schedule-backup.bat`, `schtasks`), the dev data refresh (`refresh-dev.ps1`, which replaces `db.sqlite3`), and destructive delete or git commands (`rm -rf`, `Remove-Item -Recurse/-Force`, `git reset --hard`, `git clean`, force push, `git checkout --`, `git branch -D`). A normal `git push` does not ask. Ask rules win over the allow rule, and reads of `.env` files and `db*.sqlite3` stay denied. Edits to generated files are still blocked or confirmed by `.claude/hooks/guard.mjs`.
 - The Claude Code LSP plugins (`typescript-lsp`, `pyright-lsp`) need their language servers installed separately (`typescript-language-server`, `pyright`).
 
 Ruff is not currently configured as a project tool. Add it only with project configuration and a documented verification command; do not enable formatter-on-save globally.
@@ -49,7 +49,7 @@ python -m venv .venv
 pip install -r backend\requirements-dev.txt
 cd backend
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 8001
 ```
 
 `backend/requirements-dev.txt` includes `requirements.txt` and adds the development-only packages (`tblib`, so `test --parallel` can show tracebacks from its worker processes). Production installs only `backend/requirements.txt`: `deploy\deploy.ps1` installs it when a deploy pulls a change to it (see [Production deploy scripts](#production-deploy-scripts)).
@@ -57,8 +57,10 @@ python manage.py runserver
 Open:
 
 ```text
-http://127.0.0.1:8000/
+http://127.0.0.1:8001/
 ```
+
+**Ports on this PC:** 8001 is the development server; 8000 is production (the `BIMNexus` service). Never stop, restart or send test traffic to port 8000. Always give `runserver` the port, because without one it uses 8000.
 
 ## Frontend Setup
 
@@ -94,7 +96,7 @@ Terminal 2:
 ```powershell
 $env:BIM_VITE_DEV_SERVER = "http://127.0.0.1:5173"
 cd backend
-python manage.py runserver
+python manage.py runserver 8001
 ```
 
 ## Common Commands
@@ -242,7 +244,7 @@ Then run `python manage.py migrate` from `backend\` if the code has moved on sin
 
 ## UI smoke testing (Playwright)
 
-The project `.mcp.json` registers a Playwright MCP server so Claude Code can drive the app in a browser. `db.sqlite3` is the local development database, so Playwright may run against the normal dev server at `http://127.0.0.1:8000/` and create or edit records there. Log in yourself in the Playwright browser window; Claude does not create users or store credentials. Never point it at production (`db_prod.sqlite3`); production changes only go out through a build and release.
+The project `.mcp.json` registers a Playwright MCP server so Claude Code can drive the app in a browser. `db.sqlite3` is the local development database, so Playwright may run against the normal dev server at `http://127.0.0.1:8001/` and create or edit records there (never `:8000`, which is production). Log in yourself in the Playwright browser window; Claude does not create users or store credentials. Never point it at production (`db_prod.sqlite3`); production changes only go out through a build and release.
 
 Optionally, to keep dev data untouched, run a second dev server against a throwaway database. `DJANGO_DB_NAME` selects the SQLite filename at the repo root (see `backend/bim/settings.py`):
 
@@ -251,10 +253,10 @@ cd backend
 $env:DJANGO_DB_NAME = "smoke_ui.sqlite3"
 python manage.py migrate
 python manage.py createsuperuser
-python manage.py runserver 8001
+python manage.py runserver 8002
 ```
 
-Point Playwright at `http://127.0.0.1:8001/`. Migrating the throwaway file also creates the Administrator / IT Support / Viewer groups. `*.sqlite3` is already in `.gitignore`, so the file is never committed; delete it any time to reset. Create the test user and enter its password yourself; Claude should not create users or store credentials. If you want Vite hot reload, also set `BIM_VITE_DEV_SERVER` as described above.
+Point Playwright at `http://127.0.0.1:8002/`. Migrating the throwaway file also creates the Administrator / IT Support / Viewer groups. `*.sqlite3` is already in `.gitignore`, so the file is never committed; delete it any time to reset. Create the test user and enter its password yourself; Claude should not create users or store credentials. If you want Vite hot reload, also set `BIM_VITE_DEV_SERVER` as described above.
 
 The first time Claude Code opens this project it asks you to approve the project-scoped `playwright` and `context7` MCP servers (`claude mcp list` shows them as "Pending approval" until then). On native Windows they are wrapped as `cmd /c npx ...`, because Claude Code cannot spawn `npx` directly there.
 

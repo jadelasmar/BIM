@@ -22,7 +22,7 @@ python -m venv .venv
 pip install -r backend\requirements.txt
 cd backend
 python manage.py migrate
-python manage.py runserver
+python manage.py runserver 8001
 ```
 
 Frontend build:
@@ -36,8 +36,10 @@ npm run build
 Open:
 
 ```text
-http://127.0.0.1:8000/
+http://127.0.0.1:8001/
 ```
+
+Port 8001 is the development server. Port 8000 is production (the `BIMNexus` service) on the office PC that hosts both.
 
 ## Documentation
 
