@@ -188,6 +188,10 @@ class TaskloggerImportTests(TestCase):
             ("Bakers Nassif and Co SAL", "Bakers Nassif"),
             ("FOOD.COMSARL - MOF# 2379759", "FOOD.COM"),
             ("Mama & Co", "Mama"),
+            ("Coffee Drop LLC Al Wasel", "Coffee Drop Al Wasel"),
+            ("Global Accurate Solutions FZ-LLC", "Global Accurate Solutions"),
+            ("Luxury Gifts - L.L.C.-branch 2", "Luxury Gifts - branch 2"),
+            ("Hold FZE", "Hold"),
             ("Premart - SaL - Urban Fresh", "Premart - Urban Fresh"),
             ("Sal's Pizza", "Sal's Pizza"),
             ("Faisal", "Faisal"),
@@ -244,7 +248,7 @@ class TaskloggerImportTests(TestCase):
         rows = (
             self._row("J1", " joes cafe ", silverlight="true", closed="1", black="1"),
             self._row("code1", "Old Spelling"),
-            self._row("H1", "Hayat Doner SAL - MOF# 1", "Hayat Doner Bliss", closed="1"),
+            self._row("H1", "Hayat Doner SAL - MOF# 1", "Hayat Doner Bliss"),
             self._row("H2", "Hayat Doner SAL - MOF# 1", "Hayat Doner Zalka"),
             self._row("K1", "Kamakan SAL - MOF# 3479883", "Kamakan"),
             self._row("T1", "Tezkar", "Tezkar Hamra"),
@@ -271,7 +275,7 @@ class TaskloggerImportTests(TestCase):
             "matched a closed company, not applied",
             "matched a blacklisted company, not applied",
             "Hayat Doner: Group=Hayat Doner",
-            "Hayat Doner: 2 rows reach it by brand",
+            "Hayat Doner: 2 rows have this brand",
             "Tezkar <- Tezkar [T1] by brand",
             "Kamakan <- Kamakan SAL - MOF# 3479883 [K1] by name",
             "El Moda Sportswear / ElModa Sportswear: same letters",
@@ -289,14 +293,10 @@ class TaskloggerImportTests(TestCase):
         self.assertIn("(changed: 0)", again)
         self.assertIn("Group only set: 0", again)
 
-    def test_anything_doubtful_is_skipped_and_reported_never_guessed(self):
+    def test_shared_names_get_the_client_id_and_a_repeated_id_imports_once(self):
         Client.objects.create(name="Twin")
         Client.objects.create(name="twin.")
         Client.objects.create(name="Taken", client_code="T0")
-        # Everything but Group: an unmatched client named like a company gets that alone.
-        columns = ("name", "client_code", "notes", "is_silverlight", "is_closed", "is_blacklisted", "isactive")
-        state = lambda: list(Client.objects.order_by("pk").values_list(*columns))
-        before = state()
         rows = (
             self._row("A1", "Twin"),
             self._row("A2", "Taken"),
@@ -308,16 +308,42 @@ class TaskloggerImportTests(TestCase):
             self._row("A8", "Odd", closed="maybe"),
         )
 
-        for _attempt in range(2):
+        for attempt in range(2):
             report = self._run(*rows, apply=True)
 
-            self.assertEqual(state(), before)
+            self.assertEqual(
+                sorted(Client.objects.exclude(client_code="T0").exclude(client_code="").values_list("name", flat=True)),
+                ["Chain - Branch (A3)", "Chain - branch (A4)", "First", "Taken (A2)"],
+            )
+            self.assertEqual(Client.objects.count(), 7)
             self.assertIn("Rows skipped: 2", report)
-            self.assertIn("Rows ambiguous (skipped): 6", report)
+            self.assertIn("Rows ambiguous (skipped): 2", report)
+            self.assertIn("shared name, Client ID appended: " + ("3" if attempt == 0 else "0"), report)
         for reason in (
-            "name matches 2 existing clients", "which already has Client ID T0",
-            "2 rows would be named", "Client ID DUP appears on 2 rows",
+            "name matches 2 existing clients", "Client ID dup appears on 2 rows; the first one is imported",
             "no usable name", "unreadable value in is_closed",
         ):
             self.assertIn(reason, report)
-        self.assertEqual(Client.objects.get(name="Taken").group, "Taken")
+
+    def test_a_brand_names_an_existing_client_only_through_exactly_one_open_row(self):
+        single, closed_only, shared = (Client.objects.create(name=n) for n in ("Tezkar", "Dipndip", "Mixed"))
+        rows = (
+            self._row("T1", "Tezkar", "Tezkar Hamra"),
+            self._row("D1", "Dipndip", "Dipndip Faqra", closed="1"),
+            self._row("M1", "Mixed", "Mixed North"),
+            self._row("M2", "Mixed", "Mixed South"),
+            self._row("L1", "Spaced Out LLC", "Spaced Out L.L.C. Zalka"),
+            self._row("L2", "Hold FZ-LLC", "Hold FZE"),
+        )
+
+        report = self._run(*rows, apply=True)
+
+        for client in (single, closed_only, shared):
+            client.refresh_from_db()
+        self.assertEqual((single.client_code, single.group), ("T1", "Tezkar"))
+        self.assertEqual((closed_only.client_code, closed_only.group), ("", "Dipndip"))
+        self.assertEqual((shared.client_code, shared.group), ("", "Mixed"))
+        self.assertTrue(Client.objects.filter(name="Dipndip - Faqra", is_closed=True).exists())
+        self.assertTrue(Client.objects.filter(name="Spaced Out - Zalka").exists())
+        self.assertTrue(Client.objects.filter(name="Hold", group="Hold").exists())
+        self.assertIn("Dipndip: 1 rows have this brand", report)

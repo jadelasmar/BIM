@@ -78,12 +78,14 @@ def _markers(row):
 
 
 _SEPARATORS = " -\u2013\u2014,;:|/&#."
-_LEGAL_WORDS = {"sal", "sarl", "llc", "ltd", "limited", "pvt", "inc", "corp", "co", "company", "offshore"}
+_LEGAL_WORDS = {"sal", "sarl", "llc", "fz-llc", "fze", "ltd", "limited", "pvt", "inc", "corp", "co", "company", "offshore"}
 _LEGAL_DOTTED = re.compile(r"^(?:s\.a\.?|s\.a\.l\.?|s\.a\.r\.l\.?|l\.l\.c\.?)$", re.IGNORECASE)
 _MOF = re.compile(r"\bMOF\b", re.IGNORECASE)
 
 
-_INNER_LEGAL = re.compile(r"(?<![\w.])(?:s\.?a\.?r\.?l\.?|s\.?a\.?l\.?)(?![\w'’])", re.IGNORECASE)
+_INNER_LEGAL = re.compile(
+    r"(?<![\w.])(?:fz-?llc|fze|l\.?l\.?c\.?|s\.?a\.?r\.?l\.?|s\.?a\.?l\.?)(?![\w'’])", re.IGNORECASE
+)
 _DASHES = re.compile(r"\s*[-–—]\s*(?:[-–—]\s*)+")
 
 
@@ -187,8 +189,23 @@ def plan_import(rows):
         by_name[normalize_name(client.name)].append(client)
 
     info = row_names(rows)
-    name_count = Counter(normalize_name(item["name"]) for item in info.values() if item["name"])
     code_count = Counter(row["client_id"].casefold() for row in rows if row["client_id"])
+    # A Client ID on several rows belongs to the first; the others are only reported.
+    seen_codes, repeats = set(), set()
+    for row in rows:
+        code = row["client_id"].casefold()
+        if code and code in seen_codes:
+            repeats.add(row["line"])
+        seen_codes.add(code)
+    imported = [row for row in rows if row["line"] not in repeats]
+    name_count = Counter(normalize_name(info[row["line"]]["name"]) for row in imported if info[row["line"]]["name"])
+    # Rows still open for each brand: a brand names an existing client only when
+    # exactly one open row has it.
+    open_brand_rows = Counter(
+        normalize_name(info[row["line"]]["brand"])
+        for row in imported
+        if info[row["line"]]["brand"] and not _markers(row)["is_closed"]
+    )
     max_name = Client._meta.get_field("name").max_length
 
     plan = {"create": [], "match": [], "skipped": [], "ambiguous": [], "fallback_shared": []}
@@ -196,8 +213,10 @@ def plan_import(rows):
     for row in rows:
         code = row["client_id"].casefold()
         item = info[row["line"]]
-        if code and code_count[code] > 1:
-            plan["ambiguous"].append((row, f"Client ID {row['client_id']} appears on {code_count[code]} rows"))
+        if row["line"] in repeats:
+            plan["ambiguous"].append(
+                (row, f"Client ID {row['client_id']} appears on {code_count[code]} rows; the first one is imported")
+            )
         elif _unreadable(row):
             plan["skipped"].append((row, _unreadable(row)))
         elif code in by_code:
@@ -216,13 +235,17 @@ def plan_import(rows):
         if len(candidates) > 1:
             existing = ", ".join(client.name for client in candidates)
             plan["ambiguous"].append((row, f"name matches {len(candidates)} existing clients: {existing}"))
-        elif candidates and (candidates[0].client_code or candidates[0].pk in taken):
-            client = candidates[0]
-            why = f"already has Client ID {client.client_code}" if client.client_code else "was already matched"
-            plan["ambiguous"].append((row, f"name matches {client.name}, which {why}"))
-        elif name_count[key] > 1:
-            existing = f", and matches the existing client {candidates[0].name}" if candidates else ""
-            plan["ambiguous"].append((row, f"{name_count[key]} rows would be named {name}{existing}"))
+        elif name_count[key] > 1 or (
+            candidates and (candidates[0].client_code or candidates[0].pk in taken)
+        ):
+            # Another row (or an existing client with its own Client ID) has this
+            # name: import it with its Client ID appended.
+            unique = f"{name} ({row['client_id']})" if row["client_id"] else ""
+            if not unique or len(unique) > max_name:
+                plan["ambiguous"].append((row, "name is shared and cannot be told apart"))
+            else:
+                info[row["line"]] = {**info[row["line"]], "name": unique, "rule": "shared"}
+                still.append(row)
         elif candidates:
             taken.add(candidates[0].pk)
             plan["match"].append((row, candidates[0], "name"))
@@ -233,10 +256,17 @@ def plan_import(rows):
         ("business_name", lambda row: row["business_name"]),
         ("brand", lambda row: info[row["line"]]["brand"]),
     ):
+        # Brand: only a brand with exactly one open row can name an existing client.
+        def eligible(row, how=how):
+            if how != "brand":
+                return True
+            item = info[row["line"]]
+            return not _markers(row)["is_closed"] and open_brand_rows[normalize_name(item["brand"])] == 1
+
         claims = defaultdict(list)
         for row in still:
             text = text_of(row)
-            for client in by_name.get(normalize_name(text), []) if text else []:
+            for client in by_name.get(normalize_name(text), []) if text and eligible(row) else []:
                 if not client.client_code and client.pk not in taken:
                     claims[client.pk].append((row, client))
         rows_claiming = Counter(row["line"] for group in claims.values() for row, _client in group)
@@ -272,7 +302,7 @@ def plan_import(rows):
                     else "",
                     **_markers(row),
                 },
-                item["rule"] if item["brand"] or item["rule"] != "trade" else "no company",
+                "no company" if not item["brand"] and item["rule"] == "trade" else item["rule"],
             )
         )
 
@@ -302,6 +332,14 @@ def plan_import(rows):
         if item["brand"]:
             brands[normalize_name(item["brand"])] = item["brand"]
     # An unmatched client named like a brand of the file gets that Group only.
+    # Brands that reach an existing client but are not matched: shared, or no single open row.
+    shared = {client.pk for client, _count, _how in plan["fallback_shared"]}
+    for client in plan["unmatched_clients"]:
+        key = normalize_name(client.name)
+        if client.pk not in shared and key in brands and not client.client_code:
+            plan["fallback_shared"].append(
+                (client, sum(1 for item in info.values() if normalize_name(item["brand"]) == key), "brand")
+            )
     plan["grouped"] = [
         (client, brands[normalize_name(client.name)])
         for client in plan["unmatched_clients"]
@@ -378,7 +416,8 @@ def format_report(plan, rows, applied):
         f"Rows in file: {len(rows)}",
         f"Clients {done}created: {len(create)}",
         f"  Brand - Branch: {rules['branch']}, brand only: {rules['brand']}, trade name as it is: {rules['trade']},"
-        f" no business name (brand): {rules['blank']}, no company (business name): {rules['no company']}",
+        f" no business name (brand): {rules['blank']}, no company (business name): {rules['no company']},"
+        f" shared name, Client ID appended: {rules['shared']}",
         f"Existing clients matched: {len(match)} ({done}changed: {updated})",
         f"Client IDs {done}filled on existing clients: {codes_filled}",
         f"Existing clients with no match: {len(plan['unmatched_clients'])}",
@@ -417,9 +456,9 @@ def format_report(plan, rows, applied):
         f"  {client.name}: " + (f"already in group {client.group}" if client.group else f"Group={group}")
         for client, group in plan["grouped"]
     ]
-    lines += ["", "Brand or business name matches an existing client but several rows share it, left alone (Group only):"]
+    lines += ["", "Brand matches an existing client but not exactly one open row has it, left alone (Group only):"]
     lines += [
-        f"  {client.name}: {count} rows reach it by {how}" for client, count, how in plan["fallback_shared"]
+        f"  {client.name}: {count} rows have this {how}" for client, count, how in plan["fallback_shared"]
     ]
     lines += ["", "Possible duplicates among existing clients (list only, nothing merged or renamed):"]
     lines += [f"  {first} / {second}: {reason}" for first, second, reason in plan["duplicates"]]
@@ -433,6 +472,9 @@ def format_report(plan, rows, applied):
                 f"  line {row['line']} [{row['client_id']}] {row['company'] or '(blank)'}"
                 f" | {row['business_name']}: {reason}"
             )
+
+    lines += ["", "Names shared by several rows, imported with the Client ID appended:"]
+    lines += [f"  {values['name']}" for _row, values, rule in create if rule == "shared"]
 
     lines += ["", "Clients to create:" if not applied else "Clients created:"]
     for _row, values, _rule in create:
