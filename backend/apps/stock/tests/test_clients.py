@@ -7,12 +7,12 @@ from io import StringIO
 from pathlib import Path
 
 from django.contrib.auth.models import Group, User
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from ..models import Client, DeliveryRecord, RecordChange, RepairRecord, ReservationRecord
 from ..selectors import client_count, client_markers, global_search
-from ..tasklogger_import import clean_brand, normalize_name, split_branch
+from ..tasklogger_import import clean_brand, normalize_name, similarity, split_branch
 from .helpers import InventoryApiTestCase, react_declarations
 
 COLUMNS = ("client_id", "company", "business_name", "is_silverlight", "is_closed", "is_black_listed")
@@ -145,19 +145,53 @@ class ClientPickerSourceTests(TestCase):
 
 
 class TaskloggerImportTests(TestCase):
+    """The import works from two review files the user edits: tests make them with
+    make_tasklogger_review, edit them like the user would, then import."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "companies.csv"
+        self.folder = Path(folder.name)
+        self.path = self.folder / "companies.csv"
+        self.open_path = self.folder / "review-open-companies.csv"
+        self.existing_path = self.folder / "review-existing-clients.csv"
 
     def _row(self, client_id, company, business_name=None, silverlight="false", closed="0", black="0"):
         return (client_id, company, business_name or company, silverlight, closed, black)
 
-    def _run(self, *rows, apply=False):
+    def _source(self, *rows):
         with open(self.path, "w", encoding="utf-8-sig", newline="") as handle:
             writer = csv.writer(handle)
             writer.writerow(COLUMNS)
             writer.writerows(rows)
+
+    def _review(self, *rows, force=False):
+        self._source(*rows)
+        out = StringIO()
+        call_command("make_tasklogger_review", str(self.path), *(["--force"] if force else []), stdout=out)
+        return out.getvalue()
+
+    def _edit(self, path, edit):
+        """edit(row) for every row of a review file; the file is written back as it was."""
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            columns, rows = reader.fieldnames, list(reader)
+        for row in rows:
+            edit(row)
+        with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def _read(self, path):
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    def _approve(self, **names):
+        """Set approved_name by Client ID."""
+        self._edit(self.open_path, lambda row: row.update(approved_name=names.get(row["client_id"], row["approved_name"])))
+
+    def _import(self, apply=False):
         out = StringIO()
         call_command("import_tasklogger_clients", str(self.path), *(["--apply"] if apply else []), stdout=out)
         return out.getvalue()
@@ -172,13 +206,8 @@ class TaskloggerImportTests(TestCase):
     def test_names_match_ignoring_case_spaces_and_punctuation(self):
         self.assertEqual(normalize_name("  Joe's   S.A.R.L "), normalize_name("joes sarl"))
         self.assertNotEqual(normalize_name("Joes"), normalize_name("Joe Two"))
-
-    def test_dry_run_writes_nothing(self):
-        report = self._run(self._row("A1", "Acme"))
-
-        self.assertIn("DRY RUN", report)
-        self.assertIn("Clients would be created: 1", report)
-        self.assertFalse(Client.objects.exists())
+        self.assertEqual(similarity(["Casper & Gambini's"], ["casper gambinis"]), 1.0)
+        self.assertLess(similarity(["Tezkar"], ["Dipndip"]), 0.5)
 
     def test_brand_cleaning_drops_tax_and_legal_clutter(self):
         for raw, brand in (
@@ -203,147 +232,224 @@ class TaskloggerImportTests(TestCase):
         self.assertIsNone(split_branch("Taratorium", "Tarator"))
         self.assertIsNone(split_branch("Caspresso", "Franchise Plus"))
 
-    def test_new_clients_are_named_brand_dash_branch_and_grouped_by_brand(self):
-        report = self._run(
-            self._row("S1", "Solo SARL - MOF# 123", "Solo Downtown", silverlight="true", closed="1", black="1"),
-            self._row("C1", "Chain", "Chain North"),
-            self._row("C2", "chain", "CHAIN"),
-            self._row("T1", "Legal Holder SAL", "Trade Name - MOF# 9"),
-            self._row("B1", "", "No Company Cafe"),
-            self._row("P1", "Pop City SARL", "POPCITY - Sarl Event"),
-            self._row("N1", "Digits", "Digits 2"),
-            apply=True,
+    def test_review_file_proposes_names_flags_and_sorts_flagged_first(self):
+        Client.objects.create(name="Hayat Doner")
+        Client.objects.create(name="Twin")
+        report = self._review(
+            self._row("Z1", "Zeta SARL - MOF# 1", "Zeta Downtown"),
+            self._row("H1", "Hayat Doner SAL", "Hayat Doner Bliss"),
+            self._row("S1", "Solo", "Solo", silverlight="true"),
+            self._row("B1", "Black Co", "Black Co North", black="1"),
+            self._row("T1", "Chain", "Trade Name"),
+            self._row("G1", "Hiboucou", "Hiboucou Aley"),
+            self._row("G2", "Hibouco", "Hibouco Jal"),
+            self._row("W1", "Twin", "Twin"),
+            self._row("W2", "Twin Two", "Twin"),
+            self._row("X1", "Gone", "Gone Cafe", closed="1"),
+            ("Z1", "Zeta Again", "Zeta Again", "false", "0", "0"),
         )
 
-        self.assertIn("Brand - Branch: 4, brand only: 1, trade name as it is: 1", report)
-        self.assertIn("no company (business name): 1", report)
-        solo = Client.objects.get(client_code="S1")
+        rows = self._read(self.open_path)
+        by_id = {row["client_id"]: row for row in rows}
+
+        self.assertEqual(self.open_path.read_bytes()[:3], b"\xef\xbb\xbf")
+        self.assertEqual(set(by_id), {"Z1", "H1", "S1", "B1", "T1", "G1", "G2", "W1", "W2"})
+        zeta = by_id["Z1"]
         self.assertEqual(
-            (solo.name, solo.group, solo.notes, solo.isactive, solo.is_silverlight, solo.is_closed,
-             solo.is_blacklisted),
-            ("Solo - Downtown", "Solo", "", True, True, True, True),
+            (zeta["proposed_brand"], zeta["proposed_branch"], zeta["proposed_name"], zeta["proposed_group"], zeta["flags"]),
+            ("Zeta", "Downtown", "Zeta - Downtown", "Zeta", ""),
         )
+        self.assertEqual((zeta["approved_name"], zeta["approved_group"], zeta["link_existing_client"]), ("Zeta - Downtown", "Zeta", ""))
+        self.assertEqual(by_id["H1"]["existing_bim_client"], "Hayat Doner")
+        self.assertEqual(by_id["H1"]["flags"], "POSSIBLE_EXISTING")
+        self.assertEqual(by_id["S1"]["flags"], "SILVERLIGHT")
+        self.assertEqual(by_id["B1"]["flags"], "BLACKLISTED")
+        self.assertEqual(by_id["T1"]["flags"], "NOT_BRAND_BRANCH")
+        self.assertIn("GROUP_SPELLING_VARIANT", by_id["G1"]["flags"])
+        self.assertIn("GROUP_SPELLING_VARIANT", by_id["G2"]["flags"])
+        self.assertEqual(by_id["W1"]["flags"], "POSSIBLE_EXISTING;NAME_COLLISION")
+        self.assertIn("NAME_COLLISION", by_id["W2"]["flags"])
+        flagged = [bool(row["flags"]) for row in rows]
+        self.assertEqual(flagged, sorted(flagged, reverse=True))
+        self.assertEqual([row["client_id"] for row in rows if not row["flags"]], ["Z1"])
+        for expected in ("Open rows for review: 9", "NAME_COLLISION: 2", "SILVERLIGHT: 1", "Rows repeating an earlier Client ID, left out: 1"):
+            self.assertIn(expected, report)
+
+        existing = {row["bim_client"]: row for row in self._read(self.existing_path)}
+        self.assertEqual(set(existing), {"Hayat Doner", "Twin"})
+        self.assertEqual(existing["Hayat Doner"]["confirm_client_id"], "")
+        self.assertEqual(existing["Hayat Doner"]["candidate_1_client_id"], "H1")
+        self.assertEqual(existing["Hayat Doner"]["candidate_1_status"], "open")
+        self.assertFalse(Client.objects.exclude(name__in=["Hayat Doner", "Twin"]).exists())
+
+    def test_review_files_are_never_replaced_unless_forced(self):
+        self._review(self._row("A1", "Acme"))
+        self._approve(A1="Edited By Hand")
+
+        with self.assertRaises(CommandError):
+            self._review(self._row("A1", "Acme"))
+        self.assertEqual(self._read(self.open_path)[0]["approved_name"], "Edited By Hand")
+
+        self._review(self._row("A1", "Acme"), force=True)
+        self.assertEqual(self._read(self.open_path)[0]["approved_name"], "Acme")
+
+    def test_open_rows_are_created_exactly_as_approved_and_closed_rows_with_cleaned_names(self):
+        rows = (
+            self._row("S1", "Solo SARL - MOF# 123", "Solo Downtown", silverlight="true", black="1"),
+            self._row("C1", "Chain", "Chain North"),
+            self._row("O1", "Old Place SAL", "Old Place Hamra", closed="1", silverlight="true"),
+            self._row("O2", "Old Place SAL", "Old Place Hamra", closed="1"),
+            self._row("O3", "Solo SARL", "Solo - Downtown", closed="1"),
+            self._row("O4", "", "   ", closed="1"),
+        )
+        self._review(*rows)
+        self._edit(self.open_path, lambda row: row.update(approved_group="Hand Group") if row["client_id"] == "C1" else None)
+        self._approve(S1="Solo (Downtown)")
+
+        dry = self._import()
+        self.assertIn("DRY RUN", dry)
+        self.assertIn("Clients would be created: 5", dry)
+        self.assertFalse(Client.objects.exists())
+
+        report = self._import(apply=True)
+
+        self.assertIn("Rows skipped: 1", report)
+        by_code = {client.client_code: client for client in Client.objects.all()}
+        self.assertEqual(set(by_code), {"S1", "C1", "O1", "O2", "O3"})
+        solo = by_code["S1"]
         self.assertEqual(
-            {client.client_code: (client.name, client.group, client.notes) for client in Client.objects.exclude(client_code="S1")},
+            (solo.name, solo.group, solo.isactive, solo.is_silverlight, solo.is_closed, solo.is_blacklisted),
+            ("Solo (Downtown)", "Solo", True, True, False, True),
+        )
+        self.assertEqual((by_code["C1"].name, by_code["C1"].group), ("Chain - North", "Hand Group"))
+        self.assertEqual(
+            {code: (by_code[code].name, by_code[code].group, by_code[code].is_closed) for code in ("O1", "O2", "O3")},
             {
-                "C1": ("Chain - North", "Chain", ""),
-                "C2": ("Chain", "Chain", ""),
-                "T1": ("Trade Name", "Legal Holder", "Trade Name - MOF# 9"),
-                "B1": ("No Company Cafe", "", ""),
-                "P1": ("Pop City - Event", "Pop City", "POPCITY - Sarl Event"),
-                "N1": ("Digits - 2", "Digits", ""),
+                "O1": ("Old Place - Hamra (O1)", "Old Place", True),
+                "O2": ("Old Place - Hamra (O2)", "Old Place", True),
+                "O3": ("Solo - Downtown (O3)", "Solo", True),
             },
         )
-
-    def test_existing_clients_only_get_code_silverlight_and_group(self):
-        existing = Client.objects.create(name="Joe's  Cafe", isactive=False)
-        coded = Client.objects.create(name="Renamed Here", client_code="CODE1", group="Kept", is_closed=True)
-        chain = Client.objects.create(name="Hayat Doner")
-        brand_only = Client.objects.create(name="Tezkar")
-        trade = Client.objects.create(name="Kamakan")
-        Client.objects.create(name="El Moda Sportswear")
-        Client.objects.create(name="ElModa Sportswear")
-        Client.objects.create(name="LU Cafeteria")
-        Client.objects.create(name="Lebanese University Cafeteria")
-        rows = (
-            self._row("J1", " joes cafe ", silverlight="true", closed="1", black="1"),
-            self._row("code1", "Old Spelling"),
-            self._row("H1", "Hayat Doner SAL - MOF# 1", "Hayat Doner Bliss"),
-            self._row("H2", "Hayat Doner SAL - MOF# 1", "Hayat Doner Zalka"),
-            self._row("K1", "Kamakan SAL - MOF# 3479883", "Kamakan"),
-            self._row("T1", "Tezkar", "Tezkar Hamra"),
-        )
-
-        report = self._run(*rows, apply=True)
-
-        for client in (existing, coded, chain, brand_only, trade):
-            client.refresh_from_db()
-        self.assertEqual(
-            (existing.name, existing.client_code, existing.group, existing.is_silverlight,
-             existing.is_closed, existing.is_blacklisted, existing.isactive),
-            ("Joe's  Cafe", "J1", "joes cafe", True, False, False, False),
-        )
-        self.assertEqual((coded.name, coded.group, coded.is_closed), ("Renamed Here", "Kept", True))
-        self.assertEqual((chain.client_code, chain.group, chain.is_closed), ("", "Hayat Doner", False))
-        self.assertEqual((brand_only.client_code, brand_only.group), ("T1", "Tezkar"))
-        self.assertEqual((trade.client_code, trade.group), ("K1", "Kamakan"))
-        self.assertEqual(
-            sorted(Client.objects.filter(group="Hayat Doner").exclude(pk=chain.pk).values_list("name", flat=True)),
-            ["Hayat Doner - Bliss", "Hayat Doner - Zalka"],
-        )
-        for expected in (
-            "matched a closed company, not applied",
-            "matched a blacklisted company, not applied",
-            "Hayat Doner: Group=Hayat Doner",
-            "Hayat Doner: 2 rows have this brand",
-            "Tezkar <- Tezkar [T1] by brand",
-            "Kamakan <- Kamakan SAL - MOF# 3479883 [K1] by name",
-            "El Moda Sportswear / ElModa Sportswear: same letters",
-            "LU Cafeteria / Lebanese University Cafeteria: initials",
-            "Hayat Doner / new client Hayat Doner - Bliss",
-        ):
-            self.assertIn(expected, report)
-        self.assertTrue(RecordChange.objects.filter(record_type="client", record_id=chain.pk).exists())
+        self.assertTrue(by_code["O1"].is_silverlight)
 
         state, history = self._state(), RecordChange.objects.count()
-        again = self._run(*rows, apply=True)
+        again = self._import(apply=True)
 
         self.assertEqual((self._state(), RecordChange.objects.count()), (state, history))
         self.assertIn("Clients created: 0", again)
-        self.assertIn("(changed: 0)", again)
-        self.assertIn("Group only set: 0", again)
+        self.assertIn("Rows already imported (found by Client ID): 5", again)
 
-    def test_shared_names_get_the_client_id_and_a_repeated_id_imports_once(self):
-        Client.objects.create(name="Twin")
-        Client.objects.create(name="twin.")
-        Client.objects.create(name="Taken", client_code="T0")
-        rows = (
-            self._row("A1", "Twin"),
-            self._row("A2", "Taken"),
-            self._row("A3", "Chain SAL", "Chain - Branch"),
-            self._row("A4", "Chain", "chain branch."),
-            self._row("DUP", "First"),
-            self._row("dup", "Second"),
-            ("A7", "  ", "  ", "false", "0", "0"),
-            self._row("A8", "Odd", closed="maybe"),
+    def test_it_refuses_blank_or_duplicated_names_and_lists_the_rows(self):
+        Client.objects.create(name="Taken")
+        self._review(
+            self._row("A1", "Alpha"),
+            self._row("A2", "Beta"),
+            self._row("A3", "Gamma"),
+            self._row("A4", "Delta"),
+            self._row("A5", "Epsilon"),
+        )
+        self._approve(A1="", A2="Same", A3="same.", A5="TAKEN")
+        before = self._state()
+
+        for apply in (False, True):
+            out = StringIO()
+            with self.assertRaises(CommandError):
+                call_command("import_tasklogger_clients", str(self.path), *(["--apply"] if apply else []), stdout=out)
+            report = out.getvalue()
+            for expected in (
+                "line 2 [A1]: approved_name is blank",
+                "approved_name 'Same' is used by 2 rows: line 3 [A2]; line 6 [A3]",
+                "[A5]: approved_name 'TAKEN' is already the name of client Taken",
+            ):
+                self.assertIn(expected, report)
+            self.assertNotIn("[A4]", report)
+            self.assertEqual(self._state(), before)
+
+    def test_it_refuses_open_rows_missing_from_the_review_file(self):
+        self._review(self._row("A1", "Alpha"))
+        self._source(self._row("A1", "Alpha"), self._row("A2", "Beta"))
+        out = StringIO()
+
+        with self.assertRaises(CommandError):
+            call_command("import_tasklogger_clients", str(self.path), stdout=out)
+
+        self.assertIn("1 open rows of the Tasklogger file are not in it: A2", out.getvalue())
+
+    def test_a_link_updates_the_existing_client_and_never_renames_it(self):
+        joes = Client.objects.create(name="Joe's Cafe", isactive=False)
+        hayat = Client.objects.create(name="Hayat Doner")
+        coded = Client.objects.create(name="Has Code", client_code="OLD1")
+        self._review(
+            self._row("J1", "Joes Cafe", "Joes Cafe", silverlight="true", black="1"),
+            self._row("H1", "Hayat Doner", "Hayat Doner Bliss"),
+            self._row("H2", "Hayat Doner", "Hayat Doner Zalka"),
+            self._row("N1", "Nobody", "Nobody"),
+            self._row("K1", "Keeper", "Keeper One", closed="1", silverlight="true", black="1"),
+        )
+        self._edit(
+            self.open_path,
+            lambda row: row.update(link_existing_client={"J1": "Joe's Cafe", "H1": "yes"}.get(row["client_id"], "")),
+        )
+        self._edit(
+            self.existing_path,
+            lambda row: row.update(confirm_client_id="K1") if row["bim_client"] == "Has Code" else None,
         )
 
-        for attempt in range(2):
-            report = self._run(*rows, apply=True)
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("import_tasklogger_clients", str(self.path), "--apply", stdout=out)
+        self.assertIn("the client already has Client ID OLD1", out.getvalue())
+        self.assertFalse(Client.objects.filter(client_code="J1").exists())
 
-            self.assertEqual(
-                sorted(Client.objects.exclude(client_code="T0").exclude(client_code="").values_list("name", flat=True)),
-                ["Chain - Branch (A3)", "Chain - branch (A4)", "First", "Taken (A2)"],
-            )
-            self.assertEqual(Client.objects.count(), 7)
-            self.assertIn("Rows skipped: 2", report)
-            self.assertIn("Rows ambiguous (skipped): 2", report)
-            self.assertIn("shared name, Client ID appended: " + ("3" if attempt == 0 else "0"), report)
-        for reason in (
-            "name matches 2 existing clients", "Client ID dup appears on 2 rows; the first one is imported",
-            "no usable name", "unreadable value in is_closed",
-        ):
-            self.assertIn(reason, report)
+        coded.client_code = ""
+        coded.save()
+        report = self._import(apply=True)
 
-    def test_a_brand_names_an_existing_client_only_through_exactly_one_open_row(self):
-        single, closed_only, shared = (Client.objects.create(name=n) for n in ("Tezkar", "Dipndip", "Mixed"))
-        rows = (
-            self._row("T1", "Tezkar", "Tezkar Hamra"),
-            self._row("D1", "Dipndip", "Dipndip Faqra", closed="1"),
-            self._row("M1", "Mixed", "Mixed North"),
-            self._row("M2", "Mixed", "Mixed South"),
-            self._row("L1", "Spaced Out LLC", "Spaced Out L.L.C. Zalka"),
-            self._row("L2", "Hold FZ-LLC", "Hold FZE"),
-        )
-
-        report = self._run(*rows, apply=True)
-
-        for client in (single, closed_only, shared):
+        for client in (joes, hayat, coded):
             client.refresh_from_db()
-        self.assertEqual((single.client_code, single.group), ("T1", "Tezkar"))
-        self.assertEqual((closed_only.client_code, closed_only.group), ("", "Dipndip"))
-        self.assertEqual((shared.client_code, shared.group), ("", "Mixed"))
-        self.assertTrue(Client.objects.filter(name="Dipndip - Faqra", is_closed=True).exists())
-        self.assertTrue(Client.objects.filter(name="Spaced Out - Zalka").exists())
-        self.assertTrue(Client.objects.filter(name="Hold", group="Hold").exists())
-        self.assertIn("Dipndip: 1 rows have this brand", report)
+        self.assertEqual(
+            (joes.name, joes.client_code, joes.group, joes.is_silverlight, joes.is_blacklisted, joes.is_closed, joes.isactive),
+            ("Joe's Cafe", "J1", "Joes Cafe", True, True, False, False),
+        )
+        self.assertEqual((hayat.name, hayat.client_code, hayat.group), ("Hayat Doner", "H1", "Hayat Doner"))
+        self.assertEqual(
+            (coded.name, coded.client_code, coded.group, coded.is_closed, coded.is_silverlight, coded.is_blacklisted),
+            ("Has Code", "K1", "Keeper", True, True, True),
+        )
+        self.assertEqual(
+            sorted(Client.objects.exclude(pk__in=[joes.pk, hayat.pk, coded.pk]).values_list("name", "client_code")),
+            [("Hayat Doner - Zalka", "H2"), ("Nobody", "N1")],
+        )
+        self.assertIn("Existing clients linked: 3 (changed: 3)", report)
+        self.assertTrue(RecordChange.objects.filter(record_type="client", record_id=joes.pk).exists())
+
+        state, history = self._state(), RecordChange.objects.count()
+        again = self._import(apply=True)
+
+        self.assertEqual((self._state(), RecordChange.objects.count()), (state, history))
+        self.assertIn("(changed: 0)", again)
+        self.assertIn("Clients created: 0", again)
+
+    def test_conflicting_links_are_refused(self):
+        one = Client.objects.create(name="One")
+        Client.objects.create(name="Two")
+        self._review(self._row("A1", "Alpha"), self._row("A2", "Beta"), self._row("A3", "Gamma", closed="1"))
+        self._edit(
+            self.open_path,
+            lambda row: row.update(link_existing_client={"A1": "One", "A2": "One", "A9": "x"}.get(row["client_id"], "")),
+        )
+        self._edit(
+            self.existing_path,
+            lambda row: row.update(confirm_client_id="ZZZ" if row["bim_client"] == "Two" else ""),
+        )
+        out = StringIO()
+
+        with self.assertRaises(CommandError):
+            call_command("import_tasklogger_clients", str(self.path), "--apply", stdout=out)
+
+        report = out.getvalue()
+        self.assertIn("One is already linked to [A1]", report)
+        self.assertIn("confirm_client_id 'ZZZ' is not in the Tasklogger file", report)
+        self.assertEqual(Client.objects.count(), 2)
+        one.refresh_from_db()
+        self.assertEqual(one.client_code, "")

@@ -244,14 +244,22 @@ Then run `python manage.py migrate` from `backend\` if the code has moved on sin
 
 ## Rerunning the Tasklogger client import
 
-`import_tasklogger_clients` loads clients from a Tasklogger CSV export (UTF-8 with BOM; columns `client_id, company, business_name, is_silverlight, is_closed, ...`). The CSV is not in git (`imports/` is ignored): copy it to the machine yourself. From `backend\`:
+The import is a two-step job around two review files you edit in Excel. The CSVs are not in git (`imports/` is ignored): copy the Tasklogger export (UTF-8 with BOM; columns `client_id, company, business_name, is_silverlight, is_closed, ...`, open and closed companies) to the machine yourself. From `backend\`:
 
 ```powershell
+# 1. Write imports\review-open-companies.csv and imports\review-existing-clients.csv (never replaces them without --force)
+python manage.py make_tasklogger_review ..\imports\tasklogger-lebanon-all-companies.csv
+# 2. After editing them:
 python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-companies.csv --dry-run --report ..\imports\dry-run.txt
 python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-companies.csv --apply --report ..\imports\apply.txt
 ```
 
-`--dry-run` is the default and writes nothing. The full report (matches, rows not applied, possible duplicates, naming rules) goes to the `--report` file; the console prints totals only. Run `--apply` a second time: it should report 0 created and 0 changed. It is idempotent because everything it wrote is found again by Client ID. Back up the database first (production: the daily backup, or copy the file while the service is stopped).
+- `review-open-companies.csv`: one row per open company, flagged rows first (`NOT_BRAND_BRANCH`, `GROUP_SPELLING_VARIANT`, `POSSIBLE_EXISTING`, `NAME_COLLISION`, `SILVERLIGHT`, `BLACKLISTED`). Edit `approved_name` and `approved_group` (prefilled with the proposals). To point a row at a client already in BIM, put that client's name in `link_existing_client` (or `yes` to take `existing_bim_client`).
+- `review-existing-clients.csv`: every BIM client with up to three similar Tasklogger rows; put the right Tasklogger `client_id` in `confirm_client_id`.
+- The import refuses to run, listing the rows, if an `approved_name` is blank or used twice, an open row is missing from the review file, a name is already a BIM client's, or a link conflicts (a client linked to two rows, a client that already has another Client ID).
+- A linked client keeps its name; it gets the Client ID, the Group, and Silverlight, Closed and Blacklisted switched on when Tasklogger has them. Closed rows that are not linked are created as Closed, named from the cleaned business name (the Client ID is appended when a name is taken).
+
+`--dry-run` is the default and writes nothing. The full report goes to the `--report` file; the console prints totals only. Run `--apply` a second time: it should report 0 created and 0 changed, because everything it wrote is found again by Client ID. Back up the database first (production: the daily backup, or copy the file while the service is stopped).
 
 ## UI smoke testing (Playwright)
 

@@ -1,14 +1,16 @@
-"""One-time import of clients from a Tasklogger company export (CSV).
+"""One-time import of clients from a Tasklogger company export (CSV), driven by
+two review files the user edits by hand.
 
-plan_import() decides what each row does and writes nothing; apply_plan()
-carries the plan out. A row that could mean more than one thing is reported as
-ambiguous and left alone, never guessed. Running the same file twice changes
-nothing the second time: everything the first run wrote is found by Client ID.
+make_review() writes them (it never decides anything): review-open-companies.csv
+holds a proposed name and Group for every open row, review-existing-clients.csv
+the closest Tasklogger rows for every client already in BIM. plan_import() reads
+the edited files and says what each row would do; apply_plan() carries it out.
+Nothing is guessed: the import refuses to run while the review files are
+incomplete or contradict each other. Running it twice changes nothing the second
+time: everything the first run wrote is found again by Client ID.
 
-A row's client is named by "company", or by "business_name" when the company is
-blank or shared by several rows (one row per outlet). "company" becomes the
-client's Group. On a client that already exists the import only fills the Client
-ID, Silverlight and Group: it never renames, closes, blacklists or deactivates.
+"company" is a row's brand (cleaned of legal words and MOF numbers) and becomes the
+client's Group; the name reads "Brand - Branch".
 """
 
 import csv
@@ -16,7 +18,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
-from itertools import combinations
+from pathlib import Path
 
 from django.db import transaction
 
@@ -36,8 +38,6 @@ MARKER_COLUMNS = (
     ("is_closed", "is_closed"),
     ("is_blacklisted", "is_black_listed"),
 )
-# Markers an existing client is never given by the import: only reported.
-NOT_APPLIED = (("is_closed", "closed company"), ("is_blacklisted", "blacklisted company"))
 _TRUE = {"1", "true"}
 _FALSE = {"0", "false", ""}
 
@@ -174,308 +174,452 @@ def row_names(rows):
             name, rule = f"{brand} - {branch}", "branch"
         else:
             name, rule = brand, "brand"
-        names[row["line"]] = {"brand": brand, "name": name, "rule": rule}
+        names[row["line"]] = {"brand": brand, "name": name, "rule": rule, "branch": branch or ""}
     return names
 
 
-def plan_import(rows):
-    """What each row would do. Writes nothing. A row finds its existing client by
-    Client ID, then by its new name, then by its business name, then by its brand;
-    the last two only when no other row reaches the same client."""
+OPEN_REVIEW_FILE = "review-open-companies.csv"
+EXISTING_REVIEW_FILE = "review-existing-clients.csv"
+OPEN_COLUMNS = (
+    "client_id", "tasklogger_company", "tasklogger_business_name", "proposed_brand", "proposed_branch",
+    "proposed_name", "proposed_group", "existing_bim_client", "flags", "approved_name", "approved_group",
+    "link_existing_client",
+)
+EXISTING_COLUMNS = (
+    "bim_pk", "bim_client", "bim_client_id", "bim_group",
+    "candidate_1_client_id", "candidate_1_business_name", "candidate_1_status", "candidate_1_similarity",
+    "candidate_2_client_id", "candidate_2_business_name", "candidate_2_status", "candidate_2_similarity",
+    "candidate_3_client_id", "candidate_3_business_name", "candidate_3_status", "candidate_3_similarity",
+    "confirm_client_id",
+)
+FLAGS = (
+    "NOT_BRAND_BRANCH", "GROUP_SPELLING_VARIANT", "POSSIBLE_EXISTING", "NAME_COLLISION", "SILVERLIGHT",
+    "BLACKLISTED",
+)
+POSSIBLE_EXISTING_FROM = 0.8  # similarity that makes an existing client a candidate for an open row
+CANDIDATE_FROM = 0.6  # similarity that lists a Tasklogger row under an existing client
+GROUP_VARIANT_FROM = 0.85
+_YES = {"y", "yes", "1", "true", "x"}
+
+
+def split_repeats(rows):
+    """(rows without repeated Client IDs, the repeats): the first row of an ID wins."""
+    seen, kept, repeats = set(), [], []
+    for row in rows:
+        code = row["client_id"].casefold()
+        if code in seen:
+            repeats.append(row)
+        else:
+            seen.add(code)
+            kept.append(row)
+    return kept, repeats
+
+
+def _squash(text):
+    return "".join(char for char in normalize_name(text) if char.isalnum())
+
+
+def similarity(left, right):
+    """0..1: how alike the closest pair of names is (case, punctuation and spacing ignored)."""
+    best = 0.0
+    for first in {_squash(text) for text in left} - {""}:
+        for second in {_squash(text) for text in right} - {""}:
+            if first == second:
+                return 1.0
+            matcher = SequenceMatcher(None, first, second)
+            if matcher.real_quick_ratio() > best and matcher.quick_ratio() > best:
+                best = max(best, matcher.ratio())
+    return best
+
+
+def _row_texts(row, item, with_brand=True):
+    texts = [item["name"], clean_brand(row["business_name"])]
+    return texts + [item["brand"]] if with_brand else texts
+
+
+def _group_variants(groups):
+    """The groups spelled almost like another group (Hiboucou / Hibouco): numbered
+    variants such as "Pizza 1" and "Pizza 2" are different companies."""
+    squashed = {group: _squash(group) for group in groups}
+    digitless = {group: "".join(char for char in text if not char.isdigit()) for group, text in squashed.items()}
+    variants = set()
+    ordered = sorted(groups)
+    for index, first in enumerate(ordered):
+        for second in ordered[index + 1 :]:
+            a, b = squashed[first], squashed[second]
+            if len(a) < 4 or len(b) < 4 or a == b or digitless[first] == digitless[second]:
+                continue
+            matcher = SequenceMatcher(None, a, b)
+            if (
+                matcher.real_quick_ratio() >= GROUP_VARIANT_FROM
+                and matcher.quick_ratio() >= GROUP_VARIANT_FROM
+                and matcher.ratio() >= GROUP_VARIANT_FROM
+            ):
+                variants.update((first, second))
+    return variants
+
+
+def build_review(rows, clients):
+    """(open review rows, existing-client review rows, repeats) for the file's rows."""
+    rows, repeats = split_repeats(rows)
+    info = row_names(rows)
+    open_rows = [row for row in rows if not _markers(row)["is_closed"]]
+    names = Counter(normalize_name(info[row["line"]]["name"]) for row in open_rows if info[row["line"]]["name"])
+    client_names = {normalize_name(client.name) for client in clients}
+    groups = {item["brand"] for item in info.values() if item["brand"]}
+    variants = _group_variants({normalize_name(group): group for group in groups}.values())
+
+    review = []
+    for row in open_rows:
+        item = info[row["line"]]
+        markers = _markers(row)
+        best_score, best = 0.0, None
+        for client in clients:
+            score = similarity([client.name], _row_texts(row, item))
+            if score > best_score:
+                best_score, best = score, client
+        existing = best.name if best and best_score >= POSSIBLE_EXISTING_FROM else ""
+        key = normalize_name(item["name"]) if item["name"] else ""
+        flags = [
+            flag
+            for flag, on in (
+                ("NOT_BRAND_BRANCH", item["rule"] == "trade" or not item["name"]),
+                ("GROUP_SPELLING_VARIANT", item["brand"] in variants),
+                ("POSSIBLE_EXISTING", bool(existing)),
+                ("NAME_COLLISION", bool(key) and (names[key] > 1 or key in client_names)),
+                ("SILVERLIGHT", markers["is_silverlight"]),
+                ("BLACKLISTED", markers["is_blacklisted"]),
+            )
+            if on
+        ]
+        review.append(
+            {
+                "client_id": row["client_id"],
+                "tasklogger_company": row["company"],
+                "tasklogger_business_name": row["business_name"],
+                "proposed_brand": item["brand"],
+                "proposed_branch": item["branch"],
+                "proposed_name": item["name"],
+                "proposed_group": item["brand"],
+                "existing_bim_client": existing,
+                "flags": ";".join(flags),
+                "approved_name": item["name"],
+                "approved_group": item["brand"],
+                "link_existing_client": "",
+            }
+        )
+    review.sort(
+        key=lambda r: (not r["flags"], normalize_name(r["proposed_group"]), normalize_name(r["proposed_name"]), r["client_id"])
+    )
+
+    existing_review = []
+    for client in clients:
+        scored = []
+        for row in rows:
+            score = similarity([client.name], _row_texts(row, info[row["line"]], with_brand=False))
+            if score >= CANDIDATE_FROM:
+                scored.append((score, row))
+        scored.sort(key=lambda pair: (-pair[0], pair[1]["client_id"]))
+        entry = {
+            "bim_pk": client.pk, "bim_client": client.name, "bim_client_id": client.client_code,
+            "bim_group": client.group, "confirm_client_id": "",
+        }
+        for number in range(1, 4):
+            score, row = scored[number - 1] if number <= len(scored) else (None, None)
+            entry[f"candidate_{number}_client_id"] = row["client_id"] if row else ""
+            entry[f"candidate_{number}_business_name"] = row["business_name"] if row else ""
+            entry[f"candidate_{number}_status"] = ("closed" if _markers(row)["is_closed"] else "open") if row else ""
+            entry[f"candidate_{number}_similarity"] = f"{score:.2f}" if row else ""
+        existing_review.append(entry)
+    return review, existing_review, repeats
+
+
+def write_review_files(folder, review, existing_review, overwrite=False):
+    """Write both files (UTF-8 with BOM, so Excel opens them). Never replaces files the
+    user may already have edited unless asked."""
+    paths = [(OPEN_REVIEW_FILE, OPEN_COLUMNS, review), (EXISTING_REVIEW_FILE, EXISTING_COLUMNS, existing_review)]
+    targets = [(Path(folder) / name, columns, items) for name, columns, items in paths]
+    present = [str(path) for path, _columns, _items in targets if path.exists()]
+    if present and not overwrite:
+        raise ValueError("Already there, not replaced (use --force to replace): " + ", ".join(present))
+    for path, columns, items in targets:
+        with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(items)
+    return [path for path, _columns, _items in targets]
+
+
+def flag_counts(review):
+    counts = Counter(flag for row in review for flag in row["flags"].split(";") if flag)
+    return [(flag, counts[flag]) for flag in FLAGS]
+
+
+def _read_review(path, required):
+    with open(path, encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        missing = [column for column in required if column not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"{Path(path).name} is missing columns: " + ", ".join(missing))
+        return [
+            {**{column: (raw.get(column) or "").strip() for column in required}, "line": number}
+            for number, raw in enumerate(reader, start=2)
+        ]
+
+
+def read_open_review(path):
+    return _read_review(
+        path, ("client_id", "approved_name", "approved_group", "existing_bim_client", "link_existing_client")
+    )
+
+
+def read_existing_review(path):
+    return _read_review(path, ("bim_pk", "bim_client", "confirm_client_id"))
+
+
+def plan_import(source_rows, open_review, existing_review):
+    """What each row would do, and what stops the import. Writes nothing."""
+    rows, repeats = split_repeats(source_rows)
+    info = row_names(rows)
+    by_id = {row["client_id"].casefold(): row for row in rows}
     clients = list(Client.objects.order_by("name"))
     by_code = {client.client_code.casefold(): client for client in clients if client.client_code}
     by_name = defaultdict(list)
     for client in clients:
         by_name[normalize_name(client.name)].append(client)
-
-    info = row_names(rows)
-    code_count = Counter(row["client_id"].casefold() for row in rows if row["client_id"])
-    # A Client ID on several rows belongs to the first; the others are only reported.
-    seen_codes, repeats = set(), set()
-    for row in rows:
-        code = row["client_id"].casefold()
-        if code and code in seen_codes:
-            repeats.add(row["line"])
-        seen_codes.add(code)
-    imported = [row for row in rows if row["line"] not in repeats]
-    name_count = Counter(normalize_name(info[row["line"]]["name"]) for row in imported if info[row["line"]]["name"])
-    # Rows still open for each brand: a brand names an existing client only when
-    # exactly one open row has it.
-    open_brand_rows = Counter(
-        normalize_name(info[row["line"]]["brand"])
-        for row in imported
-        if info[row["line"]]["brand"] and not _markers(row)["is_closed"]
-    )
+    by_pk = {str(client.pk): client for client in clients}
     max_name = Client._meta.get_field("name").max_length
+    problems = []
 
-    plan = {"create": [], "match": [], "skipped": [], "ambiguous": [], "fallback_shared": []}
-    pending = []
-    for row in rows:
-        code = row["client_id"].casefold()
-        item = info[row["line"]]
-        if row["line"] in repeats:
-            plan["ambiguous"].append(
-                (row, f"Client ID {row['client_id']} appears on {code_count[code]} rows; the first one is imported")
-            )
-        elif _unreadable(row):
-            plan["skipped"].append((row, _unreadable(row)))
-        elif code in by_code:
-            plan["match"].append((row, by_code[code], "Client ID"))
-        elif not item["name"] or len(item["name"]) > max_name:
-            plan["skipped"].append((row, "name is too long" if item["name"] else "no usable name"))
+    def problem(where, text):
+        problems.append(f"{where}: {text}")
+
+    # --- the open review file
+    review_by_id, approved = {}, defaultdict(list)
+    for entry in open_review:
+        where = f"{OPEN_REVIEW_FILE} line {entry['line']} [{entry['client_id']}]"
+        key = entry["client_id"].casefold()
+        source = by_id.get(key)
+        if source is None or _markers(source)["is_closed"]:
+            problem(where, "not an open row of the Tasklogger file")
+            continue
+        if key in review_by_id:
+            problem(where, "Client ID appears twice in the review file")
+            continue
+        review_by_id[key] = entry
+        if not entry["approved_name"]:
+            problem(where, "approved_name is blank")
+        elif len(entry["approved_name"]) > max_name:
+            problem(where, f"approved_name is longer than {max_name} characters")
         else:
-            pending.append(row)
+            approved[normalize_name(entry["approved_name"])].append(entry)
+        if len(entry["approved_group"]) > Client._meta.get_field("group").max_length:
+            problem(where, "approved_group is too long")
+    for entries in approved.values():
+        if len(entries) > 1:
+            names = "; ".join(f"line {e['line']} [{e['client_id']}]" for e in entries)
+            problem(OPEN_REVIEW_FILE, f"approved_name '{entries[0]['approved_name']}' is used by {len(entries)} rows: {names}")
+    missing = [
+        row["client_id"] for row in rows if not _markers(row)["is_closed"] and row["client_id"].casefold() not in review_by_id
+    ]
+    if missing:
+        problem(OPEN_REVIEW_FILE, f"{len(missing)} open rows of the Tasklogger file are not in it: " + ", ".join(missing))
 
-    taken = {client.pk for _row, client, _how in plan["match"]}
-    still = []
-    for row in pending:
-        name = info[row["line"]]["name"]
-        key = normalize_name(name)
-        candidates = by_name.get(key, [])
-        if len(candidates) > 1:
-            existing = ", ".join(client.name for client in candidates)
-            plan["ambiguous"].append((row, f"name matches {len(candidates)} existing clients: {existing}"))
-        elif name_count[key] > 1 or (
-            candidates and (candidates[0].client_code or candidates[0].pk in taken)
-        ):
-            # Another row (or an existing client with its own Client ID) has this
-            # name: import it with its Client ID appended.
-            unique = f"{name} ({row['client_id']})" if row["client_id"] else ""
-            if not unique or len(unique) > max_name:
-                plan["ambiguous"].append((row, "name is shared and cannot be told apart"))
-            else:
-                info[row["line"]] = {**info[row["line"]], "name": unique, "rule": "shared"}
-                still.append(row)
-        elif candidates:
-            taken.add(candidates[0].pk)
-            plan["match"].append((row, candidates[0], "name"))
+    # --- links: an existing BIM client to the Tasklogger row it is
+    links = {}  # client pk -> (source row, how)
+    row_client = {}  # row key -> client pk
+
+    def link(client, row, how, where):
+        key = row["client_id"].casefold()
+        if links.get(client.pk, (row,))[0] is not row:
+            problem(where, f"{client.name} is already linked to [{links[client.pk][0]['client_id']}]")
+        elif row_client.get(key, client.pk) != client.pk:
+            problem(where, f"[{row['client_id']}] is already linked to another client")
         else:
-            still.append(row)
+            links[client.pk] = (row, how)
+            row_client[key] = client.pk
 
-    for how, text_of in (
-        ("business_name", lambda row: row["business_name"]),
-        ("brand", lambda row: info[row["line"]]["brand"]),
-    ):
-        # Brand: only a brand with exactly one open row can name an existing client.
-        def eligible(row, how=how):
-            if how != "brand":
-                return True
-            item = info[row["line"]]
-            return not _markers(row)["is_closed"] and open_brand_rows[normalize_name(item["brand"])] == 1
+    for entry in open_review:
+        text = entry["link_existing_client"]
+        key = entry["client_id"].casefold()
+        if not text or key not in review_by_id:
+            continue
+        where = f"{OPEN_REVIEW_FILE} line {entry['line']} [{entry['client_id']}]"
+        if text.casefold() in _YES:
+            text = entry["existing_bim_client"]  # "yes" takes the candidate the file proposed
+        target = by_pk.get(text) or next(iter(by_name.get(normalize_name(text), [])), None)
+        if len(by_name.get(normalize_name(text), [])) > 1:
+            problem(where, f"link_existing_client '{text}' matches several clients")
+        elif target is None:
+            problem(where, f"link_existing_client '{entry['link_existing_client']}' is not an existing client")
+        else:
+            link(target, by_id[key], "open review", where)
+    for entry in existing_review:
+        text = entry["confirm_client_id"]
+        if not text:
+            continue
+        where = f"{EXISTING_REVIEW_FILE} line {entry['line']} [{entry['bim_client']}]"
+        client = by_pk.get(entry["bim_pk"])
+        if client is None or normalize_name(client.name) != normalize_name(entry["bim_client"]):
+            matches = by_name.get(normalize_name(entry["bim_client"]), [])
+            client = matches[0] if len(matches) == 1 else None
+        row = by_id.get(text.casefold())
+        if client is None:
+            problem(where, "this client no longer exists")
+        elif row is None:
+            problem(where, f"confirm_client_id '{text}' is not in the Tasklogger file")
+        else:
+            link(client, row, "existing review", where)
 
-        claims = defaultdict(list)
-        for row in still:
-            text = text_of(row)
-            for client in by_name.get(normalize_name(text), []) if text and eligible(row) else []:
-                if not client.client_code and client.pk not in taken:
-                    claims[client.pk].append((row, client))
-        rows_claiming = Counter(row["line"] for group in claims.values() for row, _client in group)
-        matched_lines = set()
-        for group in claims.values():
-            client = group[0][1]
-            if len(group) > 1:
-                plan["fallback_shared"].append((client, len(group), how))
-                continue
-            row = group[0][0]
-            if rows_claiming[row["line"]] > 1:
-                plan["ambiguous"].append((row, f"its {how} matches several existing clients"))
-            else:
-                taken.add(client.pk)
-                plan["match"].append((row, client, how))
-            matched_lines.add(row["line"])
-        still = [row for row in still if row["line"] not in matched_lines]
-        ambiguous_lines = {row["line"] for row, _reason in plan["ambiguous"]}
-        still = [row for row in still if row["line"] not in ambiguous_lines]
-
-    for row in still:
-        item = info[row["line"]]
-        business = row["business_name"]
-        plan["create"].append(
-            (
-                row,
-                {
-                    "name": item["name"],
-                    "client_code": row["client_id"],
-                    "group": item["brand"],
-                    "notes": business
-                    if business and normalize_name(business) != normalize_name(item["name"])
-                    else "",
-                    **_markers(row),
-                },
-                "no company" if not item["brand"] and item["rule"] == "trade" else item["rule"],
-            )
-        )
-
-    not_applied = []
-    matches = []
-    for row, client, how in plan["match"]:
+    changes_by_client = []
+    for pk, (row, how) in links.items():
+        client = next(c for c in clients if c.pk == pk)
+        where = f"{client.name} <- [{row['client_id']}]"
+        if client.client_code and client.client_code.casefold() != row["client_id"].casefold():
+            problem(where, f"the client already has Client ID {client.client_code}")
+            continue
+        owner = by_code.get(row["client_id"].casefold())
+        if owner is not None and owner.pk != pk:
+            problem(where, f"Client ID {row['client_id']} already belongs to {owner.name}")
+            continue
+        entry = review_by_id.get(row["client_id"].casefold())
+        group = entry["approved_group"] if entry else info[row["line"]]["brand"]
         markers = _markers(row)
-        brand = info[row["line"]]["brand"]
         changes = {}
-        if row["client_id"] and not client.client_code:
+        if client.client_code.casefold() != row["client_id"].casefold():
             changes["client_code"] = row["client_id"]
-        if brand and not client.group:
-            changes["group"] = brand
-        if markers["is_silverlight"] and not client.is_silverlight:
-            changes["is_silverlight"] = True
-        for field, label in NOT_APPLIED:
+        if group and client.group != group:
+            changes["group"] = group
+        for field in ("is_silverlight", "is_closed", "is_blacklisted"):
             if markers[field] and not getattr(client, field):
-                not_applied.append((client, row, label))
-        matches.append((row, client, changes, how))
-    plan["match"] = matches
-    plan["not_applied"] = not_applied
+                changes[field] = True
+        changes_by_client.append((row, client, changes, how))
 
-    matched = {client.pk for _row, client, _changes, _how in matches}
-    plan["unmatched_clients"] = [client for client in clients if client.pk not in matched]
-    brands = {}
-    for item in info.values():
-        if item["brand"]:
-            brands[normalize_name(item["brand"])] = item["brand"]
-    # An unmatched client named like a brand of the file gets that Group only.
-    # Brands that reach an existing client but are not matched: shared, or no single open row.
-    shared = {client.pk for client, _count, _how in plan["fallback_shared"]}
-    for client in plan["unmatched_clients"]:
-        key = normalize_name(client.name)
-        if client.pk not in shared and key in brands and not client.client_code:
-            plan["fallback_shared"].append(
-                (client, sum(1 for item in info.values() if normalize_name(item["brand"]) == key), "brand")
+    # --- new clients: open rows as approved, closed rows with cleaned names
+    create, already, skipped = [], [], []
+    linked_rows = set(row_client)
+    taken = set(by_name) | set(approved)
+    for key, entry in review_by_id.items():
+        row = by_id[key]
+        if key in linked_rows:
+            continue
+        if key in by_code:
+            already.append(row)
+            continue
+        if not entry["approved_name"] or len(entry["approved_name"]) > max_name:
+            continue
+        clash = by_name.get(normalize_name(entry["approved_name"]))
+        if clash:
+            problem(
+                f"{OPEN_REVIEW_FILE} line {entry['line']} [{entry['client_id']}]",
+                f"approved_name '{entry['approved_name']}' is already the name of client {clash[0].name}"
+                " (set link_existing_client to use it)",
             )
-    plan["grouped"] = [
-        (client, brands[normalize_name(client.name)])
-        for client in plan["unmatched_clients"]
-        if normalize_name(client.name) in brands
-    ]
-    # Report only, among the clients not already linked by Client ID: nothing is
-    # merged or renamed.
-    plan["duplicates"] = possible_duplicates([client for client in clients if not client.client_code])
-    created = defaultdict(list)
-    for row, values, _rule in plan["create"]:
-        for text in (row["business_name"], info[row["line"]]["brand"]):
-            if text:
-                created[normalize_name(text)].append(values["name"])
-    plan["lookalikes"] = [
-        (client, name)
-        for client in plan["unmatched_clients"]
-        if not client.client_code
-        for name in created.get(normalize_name(client.name), [])
-    ]
-    plan["info"] = info
-    return plan
+            continue
+        if _unreadable(row):
+            problem(f"{OPEN_REVIEW_FILE} line {entry['line']} [{entry['client_id']}]", _unreadable(row))
+            continue
+        create.append((row, _new_values(row, entry["approved_name"], entry["approved_group"]), "open"))
+
+    closed = []
+    for row in rows:
+        key = row["client_id"].casefold()
+        if not _markers(row)["is_closed"] or key in linked_rows:
+            continue
+        if key in by_code:
+            already.append(row)
+        else:
+            closed.append(row)
+    counts = Counter(normalize_name(info[row["line"]]["name"]) for row in closed if info[row["line"]]["name"])
+    for row in closed:
+        item = info[row["line"]]
+        if _unreadable(row):
+            skipped.append((row, _unreadable(row)))
+            continue
+        name = item["name"] if len(item["name"]) <= max_name else ""
+        if not name:
+            skipped.append((row, "name is too long" if item["name"] else "no usable name"))
+            continue
+        key = normalize_name(name)
+        if counts[key] > 1 or key in taken:
+            name = f"{name} ({row['client_id']})"
+            if len(name) > max_name or normalize_name(name) in taken:
+                skipped.append((row, "name is shared and cannot be told apart"))
+                continue
+            rule = "shared"
+        else:
+            rule = "closed"
+        taken.add(normalize_name(name))
+        create.append((row, _new_values(row, name, item["brand"]), rule))
+
+    return {
+        "problems": problems,
+        "create": create,
+        "link": changes_by_client,
+        "already": already,
+        "skipped": skipped,
+        "repeats": repeats,
+        "rows": len(source_rows),
+        "info": info,
+    }
 
 
-def _duplicate_reason(first, second):
-    a, b = normalize_name(first), normalize_name(second)
-    joined_a, joined_b = a.replace(" ", ""), b.replace(" ", "")
-    if joined_a == joined_b:
-        return "same letters, different spacing or punctuation"
-    words_a, words_b = a.split(), b.split()
-    for short, long in ((words_a, words_b), (words_b, words_a)):
-        initials = "".join(word[0] for word in long[: len(short[0])])
-        if 1 < len(short[0]) <= len(long) and short[0] == initials and short[1:] == long[len(short[0]) :]:
-            return "initials of the longer name"
-        if len(short) < len(long) and long[: len(short)] == short:
-            return "one name starts with the other (may be a branch)"
-    if SequenceMatcher(None, joined_a, joined_b).ratio() >= 0.85:
-        return "very similar spelling"
-    return ""
-
-
-def possible_duplicates(clients):
-    pairs = []
-    for first, second in combinations(clients, 2):
-        reason = _duplicate_reason(first.name, second.name)
-        if reason:
-            pairs.append((first.name, second.name, reason))
-    return pairs
+def _new_values(row, name, group):
+    business = row["business_name"]
+    return {
+        "name": name,
+        "client_code": row["client_id"],
+        "group": group,
+        "notes": business if business and normalize_name(business) != normalize_name(name) else "",
+        **_markers(row),
+    }
 
 
 @transaction.atomic
 def apply_plan(plan):
+    if plan["problems"]:
+        raise ValueError("The import has problems and was not applied.")
     for _row, values, _rule in plan["create"]:
         Client.objects.create(**values)
-    for _row, client, changes, _how in plan["match"]:
+    for _row, client, changes, _how in plan["link"]:
         if changes:
             update_client(client, changed_by=None, **changes)
-    for client, group in plan["grouped"]:
-        if not client.group:
-            update_client(client, changed_by=None, group=group)
 
 
-MATCH_LIST_TITLE = "Existing clients matched (client <- Tasklogger row):"
+TOTALS_END = "Linked to existing clients (client <- Tasklogger row):"
 
 
-def format_report(plan, rows, applied):
-    create, match = plan["create"], plan["match"]
-    updated = sum(1 for _row, _client, changes, _how in match if changes)
-    codes_filled = sum(1 for _row, _client, changes, _how in match if "client_code" in changes)
-    grouped = sum(1 for client, _group in plan["grouped"] if not client.group)
-    rules = Counter(rule for _row, _values, rule in create)
+def format_report(plan, applied):
+    create, link = plan["create"], plan["link"]
     done = "" if applied else "would be "
+    changed = sum(1 for _row, _client, changes, _how in link if changes)
+    kinds = Counter(rule for _row, _values, rule in create)
     lines = [
         "APPLIED" if applied else "DRY RUN: nothing was written",
-        f"Rows in file: {len(rows)}",
-        f"Clients {done}created: {len(create)}",
-        f"  Brand - Branch: {rules['branch']}, brand only: {rules['brand']}, trade name as it is: {rules['trade']},"
-        f" no business name (brand): {rules['blank']}, no company (business name): {rules['no company']},"
-        f" shared name, Client ID appended: {rules['shared']}",
-        f"Existing clients matched: {len(match)} ({done}changed: {updated})",
-        f"Client IDs {done}filled on existing clients: {codes_filled}",
-        f"Existing clients with no match: {len(plan['unmatched_clients'])}",
-        f"Of those, Group only {done}set: {grouped}",
+        f"Rows in the Tasklogger file: {plan['rows']}",
+        f"Clients {done}created: {len(create)}"
+        f" (open, as approved: {kinds['open']}; closed: {kinds['closed']};"
+        f" closed with Client ID appended: {kinds['shared']})",
+        f"Existing clients {done}linked: {len(link)} ({done}changed: {changed})",
+        f"Rows already imported (found by Client ID): {len(plan['already'])}",
         f"Rows skipped: {len(plan['skipped'])}",
-        f"Rows ambiguous (skipped): {len(plan['ambiguous'])}",
+        f"Rows repeating an earlier Client ID, ignored: {len(plan['repeats'])}",
         "",
-        "Markers (created / on matched rows / in the file):",
+        "Markers on created clients (Silverlight / Closed / Blacklisted):",
     ]
-    for field, column in MARKER_COLUMNS:
+    for field in ("is_silverlight", "is_closed", "is_blacklisted"):
         label = Client._meta.get_field(field).verbose_name
-        created = sum(1 for _row, values, _rule in create if values[field])
-        matched = sum(1 for row, *_rest in match if _markers(row)[field])
-        in_file = sum(1 for row in rows if row[column].casefold() in _TRUE)
-        lines.append(f"  {label}: {created} / {matched} / {in_file}")
-
-    lines += ["", MATCH_LIST_TITLE]
-    for row, client, changes, how in match:
-        fields = ", ".join(
-            f"{Client._meta.get_field(field).verbose_name}={value}" for field, value in changes.items()
-        )
-        lines.append(
-            f"  {client.name} <- {row['company'] or row['business_name']} [{row['client_id']}] by {how};"
-            f" {fields or 'no change'}"
-        )
-    lines += ["", "Matched a closed or blacklisted company, not applied:"]
-    lines += [
-        f"  {client.name} <- {row['business_name'] or row['company']} [{row['client_id']}]:"
-        f" matched a {label}, not applied"
-        for client, row, label in plan["not_applied"]
-    ]
-    lines += ["", "Existing clients with no match:"]
-    lines += [f"  {client.name}" for client in plan["unmatched_clients"]]
-    lines += ["", "Of those, named like a company in the file (Group only):"]
-    lines += [
-        f"  {client.name}: " + (f"already in group {client.group}" if client.group else f"Group={group}")
-        for client, group in plan["grouped"]
-    ]
-    lines += ["", "Brand matches an existing client but not exactly one open row has it, left alone (Group only):"]
-    lines += [
-        f"  {client.name}: {count} rows have this {how}" for client, count, how in plan["fallback_shared"]
-    ]
-    lines += ["", "Possible duplicates among existing clients (list only, nothing merged or renamed):"]
-    lines += [f"  {first} / {second}: {reason}" for first, second, reason in plan["duplicates"]]
-    lines += ["", "Existing clients with no match that may be a client being created (list only):"]
-    lines += [f"  {client.name} / new client {name}" for client, name in plan["lookalikes"]]
-
-    for key, title in (("skipped", "Skipped rows"), ("ambiguous", "Ambiguous rows")):
-        lines += ["", f"{title}:"]
-        for row, reason in sorted(plan[key], key=lambda item: (normalize_name(item[0]["company"]), item[0]["line"])):
-            lines.append(
-                f"  line {row['line']} [{row['client_id']}] {row['company'] or '(blank)'}"
-                f" | {row['business_name']}: {reason}"
-            )
-
-    lines += ["", "Names shared by several rows, imported with the Client ID appended:"]
+        lines.append(f"  {label}: {sum(1 for _row, values, _rule in create if values[field])}")
+    lines += ["", TOTALS_END]
+    for row, client, changes, how in link:
+        fields = ", ".join(f"{Client._meta.get_field(f).verbose_name}={v}" for f, v in changes.items())
+        lines.append(f"  {client.name} <- {row['business_name'] or row['company']} [{row['client_id']}] ({how}); {fields or 'no change'}")
+    lines += ["", "Skipped rows:"]
+    lines += [f"  [{row['client_id']}] {row['company']} | {row['business_name']}: {reason}" for row, reason in plan["skipped"]]
+    lines += ["", "Repeated Client IDs:"]
+    lines += [f"  [{row['client_id']}] {row['company']} | {row['business_name']}" for row in plan["repeats"]]
+    lines += ["", "Names with the Client ID appended:"]
     lines += [f"  {values['name']}" for _row, values, rule in create if rule == "shared"]
-
     lines += ["", "Clients to create:" if not applied else "Clients created:"]
     for _row, values, _rule in create:
         group = f" (group {values['group']})" if values["group"] else ""
