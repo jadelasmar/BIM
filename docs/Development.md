@@ -242,6 +242,17 @@ Copy-Item backend\backups\dev\db_dev_YYYYMMDD_HHMMSS.sqlite3 db.sqlite3 -Force
 
 Then run `python manage.py migrate` from `backend\` if the code has moved on since it was saved. Each refresh saves whatever `db.sqlite3` holds at that moment, so after 5 more refreshes your own test data is pruned: copy it somewhere else under `backend\backups\` first if you want to keep it. Production media copied into `backend\media` stays after a restore; the restored database does not refer to it.
 
+## Rerunning the Tasklogger client import
+
+`import_tasklogger_clients` loads clients from a Tasklogger CSV export (UTF-8 with BOM; columns `client_id, company, business_name, is_silverlight, is_closed, ...`). The CSV is not in git (`imports/` is ignored): copy it to the machine yourself. From `backend\`:
+
+```powershell
+python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-companies.csv --dry-run --report ..\imports\dry-run.txt
+python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-companies.csv --apply --report ..\imports\apply.txt
+```
+
+`--dry-run` is the default and writes nothing. The full report (matches, rows not applied, possible duplicates, naming rules) goes to the `--report` file; the console prints totals only. Run `--apply` a second time: it should report 0 created and 0 changed. It is idempotent because everything it wrote is found again by Client ID. Back up the database first (production: the daily backup, or copy the file while the service is stopped).
+
 ## UI smoke testing (Playwright)
 
 The project `.mcp.json` registers a Playwright MCP server so Claude Code can drive the app in a browser. `db.sqlite3` is the local development database, so Playwright may run against the normal dev server at `http://127.0.0.1:8001/` and create or edit records there (never `:8000`, which is production). Log in yourself in the Playwright browser window; Claude does not create users or store credentials. Never point it at production (`db_prod.sqlite3`); production changes only go out through a build and release.

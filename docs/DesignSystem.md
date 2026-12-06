@@ -204,6 +204,10 @@ Client request stage badges (`statusStyles.js`): `requested`, `waiting_po`, `po_
 
 A record that moves through fixed stages shows them as one horizontal bar of segments (`ClientRequestStageTrack`), stacked vertically on narrow screens: green with a check for done, orange for current (`aria-current="step"`), muted for not reached, each with what that stage recorded under it. It is the only progress display on the page; do not repeat its facts in a detail card.
 
+## Client Markers
+
+Silverlight, Closed (grey) and Blacklisted (red) badges come from `components/common/ClientMarkers.jsx` and show wherever a client appears, including on old records. A blacklist warning is advisory and never blocks saving.
+
 ## Stock Counts, Filter Chips And Copy Buttons
 
 - A product's stock beside its name in a pick list uses `AvailableCount`: green "N available" (plus "· M in stock" when different), muted `text-zinc-400` at zero, never hidden. Where it would squeeze the name (narrow dropdowns, phone width) it goes on the line below.

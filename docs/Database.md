@@ -83,6 +83,9 @@ Stores simple client master data for delivery and client return records.
 Fields:
 
 - `name` unique
+- `client_code` ("Client ID"), optional, unique when set (case-insensitive; constraint `unique_client_code_when_set`). Migration `0052`.
+- `group` optional text (the brand or company an outlet belongs to). Migration `0053`.
+- `is_silverlight`, `is_closed`, `is_blacklisted`: markers, separate from `isactive`. A closed client is marked, never hidden or detached; its records stay visible. Migration `0052`.
 - `contact_person`
 - `phone`
 - `email`

@@ -303,6 +303,13 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 - Client page: **Current version** and the upgrade history (`ClientUpgradeSection`, needs the upgrade view permission).
 - Operations page, Clients group: Add Client Upgrade and Add Updater.
 
+## Clients: markers, filters and pickers
+
+- `utils/clientMarkers.js` holds the `clientMarkers` registry from the initial page data; `EntityLink` badges any `/clients/<id>/` link from it (`components/common/ClientMarkers.jsx`: Silverlight, Closed grey, Blacklisted red).
+- `/clients/` defaults to Open, with chips Open / Closed / Silverlight / Blacklisted / All and counts; state is in the URL (`?filter=`, `?group=`). Logic in `pages/master-data/clientFilters.js`. Group is searchable, filterable and shown on the detail page.
+- The client detail page shows its deliveries, reservations, repairs and client returns (`ClientRecordSections.jsx`, via `?client=`), closed or not.
+- `components/party/ClientPicker.jsx` shows open clients plus an "Include closed" checkbox; with `warnBlacklisted` (delivery, reservation, client request) it shows a non-blocking warning for a blacklisted client.
+
 ## Client requests
 
 In `pages/operations/client-requests/`, `components/client-requests/` and `utils/clientRequests.js`. Stage, progress and attention come from the server.

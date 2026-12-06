@@ -6,6 +6,7 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Clients | Import Lebanon companies from Tasklogger with Client ID, Silverlight, Closed and Blacklisted markers | feature | done
 - Frontend | Split AppRouter.jsx into page and shared component files | refactor | done
 - Deployment | rollback.ps1 asks the media restore question only after a database restore | small fix | done (not yet run on the server)
 - Deployment | Backup status row on the Command Center goes red after 15 hours without an OK instead of 14 | small fix | done

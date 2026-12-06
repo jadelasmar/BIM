@@ -26,6 +26,7 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-12-01 User pickers hide inactive users and accounts still waiting for password setup (pending- usernames); a record keeps an assignee it already has.
 - 2026-12-01 Client requests store PO numbers only, never prices or approvals; units still change only through existing services.
 - 2026-12-01 A client request's Received and Delivered follow its reservation, receiving and delivery records (and fall back when those are released or cancelled); only a delivery made from the request's reservation to its client counts; Step Back covers the hand-moved stages only.
+- 2026-12-06 Closed clients are marked, never hidden or detached; their history always stays visible.
 
 ## Items
 

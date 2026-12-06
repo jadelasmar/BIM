@@ -96,6 +96,14 @@ The rules themselves are the numbered conventions in [CLAUDE.md](../CLAUDE.md); 
 
 **Record history.** Every `update_*` function in `services.py` that edits a record's details snapshots the editable fields before and after (`_snapshot(...)` with the record's `*_HISTORY_FIELDS`) and calls `log_record_changes(...)`, which writes `RecordChange` rows (who, when, field, old value, new value). The detail pages show them via `<RecordHistory>`. A new editable field or editable record type is added to its `*_HISTORY_FIELDS` / calls `log_record_changes`, with `changed_by` passed from the serializer. Stock-unit status changes stay in `StockMovement`, not here.
 
+## Clients: markers and the Tasklogger import
+
+- `update_client(client, changed_by=None, **changes)` in `services.py` edits a client and logs record type `client` (`CLIENT_HISTORY_FIELDS`); `RecordHistoryAPIView` accepts `client`. Clients are not a stock workflow: no movements.
+- The client API carries `client_code`, `group` and the three markers. `client_code` uniqueness is case-insensitive, and the error names the owner. `clients/?q=` also searches Client ID and group.
+- Delivery, reservation, repair and client-return lists take `?client=<id>`; the client detail page uses it for its record sections.
+- The server puts `clientMarkers` (`{id: letters}`) in the initial page data when the user can view clients, so links to clients can show badges without a request. `client_count()` counts open clients only; global search always includes closed clients.
+- `apps/stock/tasklogger_import.py` plus `import_tasklogger_clients` (see [Development.md](Development.md#rerunning-the-tasklogger-client-import)). Names read `Brand - Branch`; matching order is Client ID, new name, business name, then brand (only when exactly one open row has that brand). Existing clients only get empty Client ID, empty Group, and Silverlight set to true; never renamed, closed or blacklisted. Colliding names become `Name (CLIENTID)`; a repeated Client ID imports the first row and reports the rest.
+
 ## Extending the stock app
 
 - **New workflow transition:** add the function to `services.py` following the pattern above (atomic, `select_for_update`, validate then mutate, `create_stock_movement`), then wire a thin view/serializer on top.
