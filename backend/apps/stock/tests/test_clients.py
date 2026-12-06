@@ -12,7 +12,7 @@ from django.test import TestCase
 
 from ..models import Client, DeliveryRecord, RecordChange, RepairRecord, ReservationRecord
 from ..selectors import client_count, client_markers, global_search
-from ..tasklogger_import import normalize_name
+from ..tasklogger_import import clean_brand, normalize_name, split_branch
 from .helpers import InventoryApiTestCase, react_declarations
 
 COLUMNS = ("client_id", "company", "business_name", "is_silverlight", "is_closed", "is_black_listed")
@@ -177,52 +177,82 @@ class TaskloggerImportTests(TestCase):
         report = self._run(self._row("A1", "Acme"))
 
         self.assertIn("DRY RUN", report)
-        self.assertIn("Clients would be created: 1 (named from company: 1, from business_name: 0)", report)
+        self.assertIn("Clients would be created: 1", report)
         self.assertFalse(Client.objects.exists())
 
-    def test_new_clients_are_named_per_outlet_and_grouped_by_company(self):
+    def test_brand_cleaning_drops_tax_and_legal_clutter(self):
+        for raw, brand in (
+            ("Kamakan SAL - MOF# 3479883", "Kamakan"),
+            ("Fun Food SARL - MOF#: 2008884-601", "Fun Food"),
+            ("Antventures S.A.L MOF#79572-601", "Antventures"),
+            ("Bakers Nassif and Co SAL", "Bakers Nassif"),
+            ("FOOD.COMSARL - MOF# 2379759", "FOOD.COM"),
+            ("Mama & Co", "Mama"),
+            ("Premart - SaL - Urban Fresh", "Premart - Urban Fresh"),
+            ("Sal's Pizza", "Sal's Pizza"),
+            ("Faisal", "Faisal"),
+        ):
+            self.assertEqual(clean_brand(raw), brand, raw)
+        self.assertEqual(split_branch("Dipndip Faqra", "Dipndip"), "Faqra")
+        self.assertEqual(split_branch("Dip N Dip - Faqra", "DipnDip"), "Faqra")
+        self.assertEqual(split_branch("Kamakan", "Kamakan"), "")
+        self.assertIsNone(split_branch("Taratorium", "Tarator"))
+        self.assertIsNone(split_branch("Caspresso", "Franchise Plus"))
+
+    def test_new_clients_are_named_brand_dash_branch_and_grouped_by_brand(self):
         report = self._run(
-            self._row("S1", "Solo SARL", "Solo Downtown", silverlight="true", closed="1", black="1"),
+            self._row("S1", "Solo SARL - MOF# 123", "Solo Downtown", silverlight="true", closed="1", black="1"),
             self._row("C1", "Chain", "Chain North"),
-            self._row("C2", "chain", "Chain South"),
-            self._row("C3", "Chain", "Chain East"),
+            self._row("C2", "chain", "CHAIN"),
+            self._row("T1", "Legal Holder SAL", "Trade Name - MOF# 9"),
             self._row("B1", "", "No Company Cafe"),
+            self._row("P1", "Pop City SARL", "POPCITY - Sarl Event"),
+            self._row("N1", "Digits", "Digits 2"),
             apply=True,
         )
 
-        self.assertIn("created: 5 (named from company: 1, from business_name: 4)", report)
+        self.assertIn("Brand - Branch: 4, brand only: 1, trade name as it is: 1", report)
+        self.assertIn("no company (business name): 1", report)
         solo = Client.objects.get(client_code="S1")
         self.assertEqual(
             (solo.name, solo.group, solo.notes, solo.isactive, solo.is_silverlight, solo.is_closed,
              solo.is_blacklisted),
-            ("Solo SARL", "Solo SARL", "Solo Downtown", True, True, True, True),
+            ("Solo - Downtown", "Solo", "", True, True, True, True),
         )
         self.assertEqual(
-            list(Client.objects.filter(group="Chain").order_by("name").values_list("name", "notes")),
-            [("Chain East", ""), ("Chain North", ""), ("Chain South", "")],
+            {client.client_code: (client.name, client.group, client.notes) for client in Client.objects.exclude(client_code="S1")},
+            {
+                "C1": ("Chain - North", "Chain", ""),
+                "C2": ("Chain", "Chain", ""),
+                "T1": ("Trade Name", "Legal Holder", "Trade Name - MOF# 9"),
+                "B1": ("No Company Cafe", "", ""),
+                "P1": ("Pop City - Event", "Pop City", "POPCITY - Sarl Event"),
+                "N1": ("Digits - 2", "Digits", ""),
+            },
         )
-        self.assertEqual(Client.objects.get(client_code="B1").group, "")
 
     def test_existing_clients_only_get_code_silverlight_and_group(self):
         existing = Client.objects.create(name="Joe's  Cafe", isactive=False)
         coded = Client.objects.create(name="Renamed Here", client_code="CODE1", group="Kept", is_closed=True)
         chain = Client.objects.create(name="Hayat Doner")
+        brand_only = Client.objects.create(name="Tezkar")
+        trade = Client.objects.create(name="Kamakan")
         Client.objects.create(name="El Moda Sportswear")
         Client.objects.create(name="ElModa Sportswear")
         Client.objects.create(name="LU Cafeteria")
         Client.objects.create(name="Lebanese University Cafeteria")
-        Client.objects.create(name="Kamakan")
         rows = (
             self._row("J1", " joes cafe ", silverlight="true", closed="1", black="1"),
             self._row("code1", "Old Spelling"),
-            self._row("H1", "Hayat Doner", "Hayat Doner Bliss", closed="1"),
-            self._row("H2", "Hayat Doner", "Hayat Doner Zalka"),
-            self._row("K1", "Kamakan SAL", "Kamakan"),
+            self._row("H1", "Hayat Doner SAL - MOF# 1", "Hayat Doner Bliss", closed="1"),
+            self._row("H2", "Hayat Doner SAL - MOF# 1", "Hayat Doner Zalka"),
+            self._row("K1", "Kamakan SAL - MOF# 3479883", "Kamakan"),
+            self._row("T1", "Tezkar", "Tezkar Hamra"),
         )
 
         report = self._run(*rows, apply=True)
 
-        for client in (existing, coded, chain):
+        for client in (existing, coded, chain, brand_only, trade):
             client.refresh_from_db()
         self.assertEqual(
             (existing.name, existing.client_code, existing.group, existing.is_silverlight,
@@ -231,13 +261,22 @@ class TaskloggerImportTests(TestCase):
         )
         self.assertEqual((coded.name, coded.group, coded.is_closed), ("Renamed Here", "Kept", True))
         self.assertEqual((chain.client_code, chain.group, chain.is_closed), ("", "Hayat Doner", False))
+        self.assertEqual((brand_only.client_code, brand_only.group), ("T1", "Tezkar"))
+        self.assertEqual((trade.client_code, trade.group), ("K1", "Kamakan"))
+        self.assertEqual(
+            sorted(Client.objects.filter(group="Hayat Doner").exclude(pk=chain.pk).values_list("name", flat=True)),
+            ["Hayat Doner - Bliss", "Hayat Doner - Zalka"],
+        )
         for expected in (
             "matched a closed company, not applied",
             "matched a blacklisted company, not applied",
             "Hayat Doner: Group=Hayat Doner",
+            "Hayat Doner: 2 rows reach it by brand",
+            "Tezkar <- Tezkar [T1] by brand",
+            "Kamakan <- Kamakan SAL - MOF# 3479883 [K1] by name",
             "El Moda Sportswear / ElModa Sportswear: same letters",
             "LU Cafeteria / Lebanese University Cafeteria: initials",
-            "Kamakan / new client Kamakan SAL",
+            "Hayat Doner / new client Hayat Doner - Bliss",
         ):
             self.assertIn(expected, report)
         self.assertTrue(RecordChange.objects.filter(record_type="client", record_id=chain.pk).exists())
@@ -261,7 +300,7 @@ class TaskloggerImportTests(TestCase):
         rows = (
             self._row("A1", "Twin"),
             self._row("A2", "Taken"),
-            self._row("A3", "Chain", "Chain Branch"),
+            self._row("A3", "Chain SAL", "Chain - Branch"),
             self._row("A4", "Chain", "chain branch."),
             self._row("DUP", "First"),
             self._row("dup", "Second"),

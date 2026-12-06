@@ -12,6 +12,7 @@ ID, Silverlight and Group: it never renames, closes, blacklists or deactivates.
 """
 
 import csv
+import re
 import unicodedata
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
@@ -76,95 +77,215 @@ def _markers(row):
     return {field: row[column].casefold() in _TRUE for field, column in MARKER_COLUMNS}
 
 
-def company_groups(rows):
-    """{normalized company: (spelling to use as Group, number of rows)}. One
-    company spelled several ways gets its most common spelling."""
+_SEPARATORS = " -\u2013\u2014,;:|/&#."
+_LEGAL_WORDS = {"sal", "sarl", "llc", "ltd", "limited", "pvt", "inc", "corp", "co", "company", "offshore"}
+_LEGAL_DOTTED = re.compile(r"^(?:s\.a\.?|s\.a\.l\.?|s\.a\.r\.l\.?|l\.l\.c\.?)$", re.IGNORECASE)
+_MOF = re.compile(r"\bMOF\b", re.IGNORECASE)
+
+
+_INNER_LEGAL = re.compile(r"(?<![\w.])(?:s\.?a\.?r\.?l\.?|s\.?a\.?l\.?)(?![\w'’])", re.IGNORECASE)
+_DASHES = re.compile(r"\s*[-–—]\s*(?:[-–—]\s*)+")
+
+
+def clean_brand(text):
+    """A company or trade name without the legal and tax clutter: everything from
+    "MOF#" on goes, then trailing legal suffixes (SAL, SARL, LLC, Co, & Co ...) and
+    the separators around them."""
+    text = _MOF.split(text, maxsplit=1)[0].strip(_SEPARATORS)
+    while True:
+        words = text.split()
+        if not words:
+            return ""
+        last = words[-1]
+        if last.casefold().strip(".") in _LEGAL_WORDS or _LEGAL_DOTTED.match(last):
+            words.pop()
+        elif last.casefold() in ("and", "&", "et") and len(words) > 1:
+            words.pop()
+        elif len(last) > 4 and last.casefold().endswith("sarl"):
+            words[-1] = last[:-4]
+        else:
+            text = _INNER_LEGAL.sub(" ", " ".join(words))
+            text = _DASHES.sub(" - ", " ".join(text.split()))
+            return text.strip(_SEPARATORS)
+        text = " ".join(words).strip(_SEPARATORS)
+
+
+def clean_branch(text):
+    """A branch without legal words at either end ("SARL Abidjan"), or nothing
+    when no letter or digit is left."""
+    text = clean_brand(text)
+    words = text.split()
+    while words and (words[0].casefold().strip(".") in _LEGAL_WORDS or _LEGAL_DOTTED.match(words[0])):
+        words.pop(0)
+    text = " ".join(words).strip(_SEPARATORS)
+    return text if any(char.isalnum() for char in text) else ""
+
+
+def _alnum(text):
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def split_branch(business_name, brand):
+    """What follows the brand at the start of business_name, or None when the
+    business name does not start with the brand (case, punctuation and spacing
+    ignored; the brand must end at a word boundary)."""
+    wanted, seen = _alnum(brand), ""
+    if not wanted:
+        return None
+    for index, char in enumerate(business_name):
+        if char.isalnum():
+            seen += char.casefold()
+            if seen == wanted:
+                rest = business_name[index + 1 :]
+                if rest and rest[0].isalnum():
+                    return None
+                return rest.strip(_SEPARATORS)
+            if not wanted.startswith(seen):
+                return None
+    return None
+
+
+def row_names(rows):
+    """{line: {"brand", "name", "rule"}}, decided from the whole file so a second
+    run names every row the same way. Brand is the cleaned company, spelled the
+    way most of its rows spell it. Rules: "branch" (Brand - Branch), "brand"
+    (business name is just the brand), "trade" (business name does not start with
+    the brand, used as it is), "blank" (no business name: the brand)."""
     spellings = defaultdict(Counter)
     for row in rows:
-        if row["company"]:
-            spellings[normalize_name(row["company"])][row["company"]] += 1
-    return {
-        key: (counter.most_common(1)[0][0], sum(counter.values()))
-        for key, counter in spellings.items()
-    }
-
-
-def _client_name(row, companies):
-    """(name, column it came from). Decided from the whole file, so a second run
-    names every row the same way."""
-    if row["company"] and companies[normalize_name(row["company"])][1] == 1:
-        return row["company"], "company"
-    return row["business_name"], "business_name"
-
-
-def _group_of(row, companies):
-    return companies[normalize_name(row["company"])][0] if row["company"] else ""
+        brand = clean_brand(row["company"])
+        if brand:
+            spellings[normalize_name(brand)][brand] += 1
+    names = {}
+    for row in rows:
+        brand = clean_brand(row["company"])
+        if brand:
+            brand = spellings[normalize_name(brand)].most_common(1)[0][0]
+        business = clean_brand(row["business_name"])
+        branch = split_branch(business, brand) if brand and business else None
+        branch = clean_branch(branch) if branch else branch
+        if not business:
+            name, rule = brand, "blank"
+        elif branch is None:
+            name, rule = business, "trade"
+        elif branch:
+            name, rule = f"{brand} - {branch}", "branch"
+        else:
+            name, rule = brand, "brand"
+        names[row["line"]] = {"brand": brand, "name": name, "rule": rule}
+    return names
 
 
 def plan_import(rows):
-    """What each row would do. Writes nothing."""
+    """What each row would do. Writes nothing. A row finds its existing client by
+    Client ID, then by its new name, then by its business name, then by its brand;
+    the last two only when no other row reaches the same client."""
     clients = list(Client.objects.order_by("name"))
     by_code = {client.client_code.casefold(): client for client in clients if client.client_code}
     by_name = defaultdict(list)
     for client in clients:
         by_name[normalize_name(client.name)].append(client)
 
-    companies = company_groups(rows)
-    names = {row["line"]: _client_name(row, companies) for row in rows}
-    name_count = Counter(normalize_name(name) for name, _source in names.values() if name)
+    info = row_names(rows)
+    name_count = Counter(normalize_name(item["name"]) for item in info.values() if item["name"])
     code_count = Counter(row["client_id"].casefold() for row in rows if row["client_id"])
     max_name = Client._meta.get_field("name").max_length
 
-    plan = {"create": [], "match": [], "skipped": [], "ambiguous": []}
+    plan = {"create": [], "match": [], "skipped": [], "ambiguous": [], "fallback_shared": []}
+    pending = []
     for row in rows:
         code = row["client_id"].casefold()
-        name, source = names[row["line"]]
+        item = info[row["line"]]
         if code and code_count[code] > 1:
             plan["ambiguous"].append((row, f"Client ID {row['client_id']} appears on {code_count[code]} rows"))
-            continue
-        if _unreadable(row):
+        elif _unreadable(row):
             plan["skipped"].append((row, _unreadable(row)))
-            continue
-        if code in by_code:
+        elif code in by_code:
             plan["match"].append((row, by_code[code], "Client ID"))
-            continue
-        if not name or len(name) > max_name:
-            plan["skipped"].append((row, "name is too long" if name else "no usable name"))
-            continue
+        elif not item["name"] or len(item["name"]) > max_name:
+            plan["skipped"].append((row, "name is too long" if item["name"] else "no usable name"))
+        else:
+            pending.append(row)
+
+    taken = {client.pk for _row, client, _how in plan["match"]}
+    still = []
+    for row in pending:
+        name = info[row["line"]]["name"]
         key = normalize_name(name)
         candidates = by_name.get(key, [])
         if len(candidates) > 1:
             existing = ", ".join(client.name for client in candidates)
             plan["ambiguous"].append((row, f"name matches {len(candidates)} existing clients: {existing}"))
-        elif candidates and candidates[0].client_code:
+        elif candidates and (candidates[0].client_code or candidates[0].pk in taken):
             client = candidates[0]
-            plan["ambiguous"].append(
-                (row, f"name matches {client.name}, which already has Client ID {client.client_code}")
-            )
+            why = f"already has Client ID {client.client_code}" if client.client_code else "was already matched"
+            plan["ambiguous"].append((row, f"name matches {client.name}, which {why}"))
         elif name_count[key] > 1:
             existing = f", and matches the existing client {candidates[0].name}" if candidates else ""
             plan["ambiguous"].append((row, f"{name_count[key]} rows would be named {name}{existing}"))
         elif candidates:
+            taken.add(candidates[0].pk)
             plan["match"].append((row, candidates[0], "name"))
         else:
-            business = row["business_name"]
-            values = {
-                "name": name,
-                "client_code": row["client_id"],
-                "group": _group_of(row, companies),
-                "notes": business if business and business.casefold() != name.casefold() else "",
-                **_markers(row),
-            }
-            plan["create"].append((row, values, source))
+            still.append(row)
 
-    matches, not_applied = [], []
+    for how, text_of in (
+        ("business_name", lambda row: row["business_name"]),
+        ("brand", lambda row: info[row["line"]]["brand"]),
+    ):
+        claims = defaultdict(list)
+        for row in still:
+            text = text_of(row)
+            for client in by_name.get(normalize_name(text), []) if text else []:
+                if not client.client_code and client.pk not in taken:
+                    claims[client.pk].append((row, client))
+        rows_claiming = Counter(row["line"] for group in claims.values() for row, _client in group)
+        matched_lines = set()
+        for group in claims.values():
+            client = group[0][1]
+            if len(group) > 1:
+                plan["fallback_shared"].append((client, len(group), how))
+                continue
+            row = group[0][0]
+            if rows_claiming[row["line"]] > 1:
+                plan["ambiguous"].append((row, f"its {how} matches several existing clients"))
+            else:
+                taken.add(client.pk)
+                plan["match"].append((row, client, how))
+            matched_lines.add(row["line"])
+        still = [row for row in still if row["line"] not in matched_lines]
+        ambiguous_lines = {row["line"] for row, _reason in plan["ambiguous"]}
+        still = [row for row in still if row["line"] not in ambiguous_lines]
+
+    for row in still:
+        item = info[row["line"]]
+        business = row["business_name"]
+        plan["create"].append(
+            (
+                row,
+                {
+                    "name": item["name"],
+                    "client_code": row["client_id"],
+                    "group": item["brand"],
+                    "notes": business
+                    if business and normalize_name(business) != normalize_name(item["name"])
+                    else "",
+                    **_markers(row),
+                },
+                item["rule"] if item["brand"] or item["rule"] != "trade" else "no company",
+            )
+        )
+
+    not_applied = []
+    matches = []
     for row, client, how in plan["match"]:
         markers = _markers(row)
+        brand = info[row["line"]]["brand"]
         changes = {}
         if row["client_id"] and not client.client_code:
             changes["client_code"] = row["client_id"]
-        if _group_of(row, companies) and not client.group:
-            changes["group"] = _group_of(row, companies)
+        if brand and not client.group:
+            changes["group"] = brand
         if markers["is_silverlight"] and not client.is_silverlight:
             changes["is_silverlight"] = True
         for field, label in NOT_APPLIED:
@@ -176,26 +297,31 @@ def plan_import(rows):
 
     matched = {client.pk for _row, client, _changes, _how in matches}
     plan["unmatched_clients"] = [client for client in clients if client.pk not in matched]
-    # An unmatched client named like a company of the file gets that Group only.
+    brands = {}
+    for item in info.values():
+        if item["brand"]:
+            brands[normalize_name(item["brand"])] = item["brand"]
+    # An unmatched client named like a brand of the file gets that Group only.
     plan["grouped"] = [
-        (client, companies[normalize_name(client.name)][0])
+        (client, brands[normalize_name(client.name)])
         for client in plan["unmatched_clients"]
-        if normalize_name(client.name) in companies
+        if normalize_name(client.name) in brands
     ]
     # Report only, among the clients not already linked by Client ID: nothing is
     # merged or renamed.
-    unlinked = [client for client in clients if not client.client_code]
-    plan["duplicates"] = possible_duplicates(unlinked)
+    plan["duplicates"] = possible_duplicates([client for client in clients if not client.client_code])
     created = defaultdict(list)
-    for row, values, _source in plan["create"]:
-        if row["business_name"]:
-            created[normalize_name(row["business_name"])].append(values["name"])
+    for row, values, _rule in plan["create"]:
+        for text in (row["business_name"], info[row["line"]]["brand"]):
+            if text:
+                created[normalize_name(text)].append(values["name"])
     plan["lookalikes"] = [
         (client, name)
         for client in plan["unmatched_clients"]
         if not client.client_code
         for name in created.get(normalize_name(client.name), [])
     ]
+    plan["info"] = info
     return plan
 
 
@@ -227,7 +353,7 @@ def possible_duplicates(clients):
 
 @transaction.atomic
 def apply_plan(plan):
-    for _row, values, _source in plan["create"]:
+    for _row, values, _rule in plan["create"]:
         Client.objects.create(**values)
     for _row, client, changes, _how in plan["match"]:
         if changes:
@@ -245,13 +371,14 @@ def format_report(plan, rows, applied):
     updated = sum(1 for _row, _client, changes, _how in match if changes)
     codes_filled = sum(1 for _row, _client, changes, _how in match if "client_code" in changes)
     grouped = sum(1 for client, _group in plan["grouped"] if not client.group)
-    sources = Counter(source for _row, _values, source in create)
+    rules = Counter(rule for _row, _values, rule in create)
     done = "" if applied else "would be "
     lines = [
         "APPLIED" if applied else "DRY RUN: nothing was written",
         f"Rows in file: {len(rows)}",
-        f"Clients {done}created: {len(create)}"
-        f" (named from company: {sources['company']}, from business_name: {sources['business_name']})",
+        f"Clients {done}created: {len(create)}",
+        f"  Brand - Branch: {rules['branch']}, brand only: {rules['brand']}, trade name as it is: {rules['trade']},"
+        f" no business name (brand): {rules['blank']}, no company (business name): {rules['no company']}",
         f"Existing clients matched: {len(match)} ({done}changed: {updated})",
         f"Client IDs {done}filled on existing clients: {codes_filled}",
         f"Existing clients with no match: {len(plan['unmatched_clients'])}",
@@ -263,7 +390,7 @@ def format_report(plan, rows, applied):
     ]
     for field, column in MARKER_COLUMNS:
         label = Client._meta.get_field(field).verbose_name
-        created = sum(1 for _row, values, _source in create if values[field])
+        created = sum(1 for _row, values, _rule in create if values[field])
         matched = sum(1 for row, *_rest in match if _markers(row)[field])
         in_file = sum(1 for row in rows if row[column].casefold() in _TRUE)
         lines.append(f"  {label}: {created} / {matched} / {in_file}")
@@ -290,6 +417,10 @@ def format_report(plan, rows, applied):
         f"  {client.name}: " + (f"already in group {client.group}" if client.group else f"Group={group}")
         for client, group in plan["grouped"]
     ]
+    lines += ["", "Brand or business name matches an existing client but several rows share it, left alone (Group only):"]
+    lines += [
+        f"  {client.name}: {count} rows reach it by {how}" for client, count, how in plan["fallback_shared"]
+    ]
     lines += ["", "Possible duplicates among existing clients (list only, nothing merged or renamed):"]
     lines += [f"  {first} / {second}: {reason}" for first, second, reason in plan["duplicates"]]
     lines += ["", "Existing clients with no match that may be a client being created (list only):"]
@@ -304,7 +435,7 @@ def format_report(plan, rows, applied):
             )
 
     lines += ["", "Clients to create:" if not applied else "Clients created:"]
-    for _row, values, _source in create:
+    for _row, values, _rule in create:
         group = f" (group {values['group']})" if values["group"] else ""
         lines.append(f"  {values['name']} [{values['client_code']}]{group}")
     return lines
