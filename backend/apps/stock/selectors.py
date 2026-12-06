@@ -1314,6 +1314,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         matches = Client.objects.filter(Q(isactive=True) | Q(is_closed=True)).filter(
             Q(name__icontains=query)
             | Q(client_code__icontains=query)
+            | Q(group__icontains=query)
             | Q(contact_person__icontains=query)
         ).order_by("name")
         group = _search_group(
@@ -1324,7 +1325,9 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
                 "id": client.pk,
                 "title": client.name,
                 "subtitle": " - ".join(
-                    part for part in (client.client_code, client.contact_person or client.phone) if part
+                    part
+                    for part in (client.client_code, client.group, client.contact_person or client.phone)
+                    if part
                 ),
                 "client_id": client.pk,
                 "href": reverse("client_detail", kwargs={"pk": client.pk}),

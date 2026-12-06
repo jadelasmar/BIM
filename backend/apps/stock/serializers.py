@@ -168,6 +168,7 @@ class ClientSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "client_code",
+            "group",
             "is_silverlight",
             "is_closed",
             "is_blacklisted",

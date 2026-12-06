@@ -1,10 +1,10 @@
 import { ChevronRight } from "../../constants/icons";
 import { Badge } from "../ui";
 
-export function TableMessage({ message }) {
+export function TableMessage({ message, colSpan = 6 }) {
   return (
     <tr>
-      <td className="px-4 py-8 text-center text-zinc-500" colSpan="6">
+      <td className="px-4 py-8 text-center text-zinc-500" colSpan={colSpan}>
         {message}
       </td>
     </tr>

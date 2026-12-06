@@ -1356,6 +1356,7 @@ class ClientListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateA
             queryset = queryset.filter(
                 Q(name__icontains=query)
                 | Q(client_code__icontains=query)
+                | Q(group__icontains=query)
                 | Q(contact_person__icontains=query)
                 | Q(phone__icontains=query)
                 | Q(email__icontains=query)

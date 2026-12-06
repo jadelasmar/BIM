@@ -224,6 +224,7 @@ PRODUCT_GROUP_HISTORY_FIELDS = (
 CLIENT_HISTORY_FIELDS = (
     ("name", "Name"),
     ("client_code", "Client ID"),
+    ("group", "Group"),
     ("contact_person", "Contact person"),
     ("phone", "Phone"),
     ("email", "Email"),

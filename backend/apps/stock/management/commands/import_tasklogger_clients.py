@@ -2,7 +2,13 @@ import sys
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.stock.tasklogger_import import apply_plan, format_report, plan_import, read_rows
+from apps.stock.tasklogger_import import (
+    MATCH_LIST_TITLE,
+    apply_plan,
+    format_report,
+    plan_import,
+    read_rows,
+)
 
 
 class Command(BaseCommand):
@@ -30,7 +36,7 @@ class Command(BaseCommand):
             with open(options["report"], "w", encoding="utf-8") as handle:
                 handle.write("\n".join(lines) + "\n")
             # The totals and marker counts, up to the first list.
-            lines = lines[: lines.index("Existing clients matched (client <- Tasklogger company):")]
+            lines = lines[: lines.index(MATCH_LIST_TITLE)]
             lines.append(f"Full report: {options['report']}")
         # A Windows pipe may not be able to print every name; never fail on one.
         encoding = getattr(sys.stdout, "encoding", None) or "utf-8"

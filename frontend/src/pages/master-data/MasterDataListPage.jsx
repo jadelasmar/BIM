@@ -6,7 +6,14 @@ import { ClickableRow } from "../../components/common/links";
 import { Shell } from "../../components/layout/Shell";
 import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { formatCount } from "../../utils/formatters";
-import { CLIENT_FILTERS, clientFilterFromUrl, writeClientFilterToUrl } from "./clientFilters";
+import { SelectInput } from "../../components/common/forms";
+import {
+  CLIENT_FILTERS,
+  clientFilterFromUrl,
+  clientGroupFromUrl,
+  clientGroupOptions,
+  writeClientFiltersToUrl
+} from "./clientFilters";
 import { MASTER_DATA_CONFIG } from "./masterDataConfig";
 
 export function MasterDataListPage({ data, type }) {
@@ -19,11 +26,19 @@ export function MasterDataListPage({ data, type }) {
   const isClients = type === "clients";
   const [filter, setFilter] = useState(clientFilterFromUrl);
   const matchesFilter = CLIENT_FILTERS.find(([key]) => key === filter)[2];
-  const shown = isClients ? records.filter(matchesFilter) : records;
+  const [group, setGroup] = useState(clientGroupFromUrl);
+  // The chip counts follow the chosen group.
+  const scope = isClients && group ? records.filter((record) => record.group === group) : records;
+  const shown = isClients ? scope.filter(matchesFilter) : records;
 
   function chooseFilter(key) {
     setFilter(key);
-    writeClientFilterToUrl(key);
+    writeClientFiltersToUrl(key, group);
+  }
+
+  function chooseGroup(value) {
+    setGroup(value);
+    writeClientFiltersToUrl(filter, value);
   }
 
   useEffect(() => {
@@ -80,6 +95,11 @@ export function MasterDataListPage({ data, type }) {
             onChange={(event) => setQuery(event.target.value)}
             placeholder={config.searchPlaceholder}
           />
+          {isClients ? (
+            <div className="md:w-72">
+              <SelectInput value={group} onChange={chooseGroup} options={clientGroupOptions(records, group)} placeholder="All groups" />
+            </div>
+          ) : null}
           <span className="text-xs text-zinc-500">{formatCount(shown.length)} {isClients ? "shown" : "active"}</span>
         </div>
         {isClients ? (
@@ -96,7 +116,7 @@ export function MasterDataListPage({ data, type }) {
                     : "border-nexus-line text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {label} ({loading ? "-" : formatCount(records.filter(matches).length)})
+                {label} ({loading ? "-" : formatCount(scope.filter(matches).length)})
               </button>
             ))}
           </div>
@@ -124,6 +144,7 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
             <tr>
               <th className="px-4 py-3 font-medium">{config.singular}</th>
               {isClients ? <th className="px-4 py-3 font-medium">Client ID</th> : null}
+              {isClients ? <th className="px-4 py-3 font-medium">Group</th> : null}
               <th className="px-4 py-3 font-medium">Contact</th>
               <th className="px-4 py-3 font-medium">Phone</th>
               <th className="px-4 py-3 font-medium">Email</th>
@@ -132,9 +153,9 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
           </thead>
           <tbody>
             {loading ? (
-              <TableMessage message={`Loading ${config.title.toLowerCase()}...`} />
+              <TableMessage message={`Loading ${config.title.toLowerCase()}...`} colSpan={isClients ? 7 : 5} />
             ) : error ? (
-              <TableMessage message={error} />
+              <TableMessage message={error} colSpan={isClients ? 7 : 5} />
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`${config.path}${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
@@ -146,6 +167,7 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
                     <p className="mt-1 text-xs text-zinc-500">{record.notes || "Operational master data"}</p>
                   </td>
                   {isClients ? <td className="px-4 py-4 font-mono text-xs text-zinc-300">{record.client_code || "-"}</td> : null}
+                  {isClients ? <td className="px-4 py-4 text-zinc-300">{record.group || "-"}</td> : null}
                   <td className="px-4 py-4 text-zinc-300">{record.contact_person || "-"}</td>
                   <td className="px-4 py-4 text-zinc-300">{record.phone || "-"}</td>
                   <td className="px-4 py-4 text-zinc-300">{record.email || "-"}</td>
@@ -156,7 +178,7 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
               ))
             ) : (
               <tr>
-                <td colSpan={isClients ? 6 : 5}>
+                <td colSpan={isClients ? 7 : 5}>
                   <EmptyState
                     className="border-t border-nexus-line"
                     title={filtered ? "No clients match this filter." : `No ${config.title.toLowerCase()} yet.`}

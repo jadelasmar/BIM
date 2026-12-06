@@ -37,6 +37,16 @@ class ClientMarkerApiTests(TestCase):
         self.assertEqual(taken.status_code, 400)
         self.assertIn("already belongs to Acme", taken.json()["client_code"][0])
 
+    def test_group_is_searchable(self):
+        outlet = Client.objects.create(name="Bliss Branch", group="Hayat Doner")
+        Client.objects.create(name="Other")
+
+        rows = self.client.get("/api/stock/clients/?q=hayat").json()
+        groups = {group["key"]: group for group in global_search(self.user, "hayat")}
+
+        self.assertEqual([(row["name"], row["group"]) for row in rows], [("Bliss Branch", "Hayat Doner")])
+        self.assertEqual(groups["clients"]["results"][0]["client_id"], outlet.pk)
+
     def test_edits_are_logged_and_active_is_separate(self):
         acme = Client.objects.create(name="Acme")
 
@@ -155,7 +165,7 @@ class TaskloggerImportTests(TestCase):
     def _state(self):
         return list(
             Client.objects.order_by("pk").values_list(
-                "name", "client_code", "notes", "is_silverlight", "is_closed", "is_blacklisted", "isactive"
+                "name", "client_code", "group", "notes", "is_silverlight", "is_closed", "is_blacklisted", "isactive"
             )
         )
 
@@ -167,74 +177,108 @@ class TaskloggerImportTests(TestCase):
         report = self._run(self._row("A1", "Acme"))
 
         self.assertIn("DRY RUN", report)
-        self.assertIn("Clients would be created: 1", report)
+        self.assertIn("Clients would be created: 1 (named from company: 1, from business_name: 0)", report)
         self.assertFalse(Client.objects.exists())
 
-    def test_create_and_match_with_markers_then_a_second_run_changes_nothing(self):
-        existing = Client.objects.create(name="Joe's  Cafe", isactive=False, is_closed=True)
-        coded = Client.objects.create(name="Renamed Here", client_code="CODE1")
-        Client.objects.create(name="Not In File")
+    def test_new_clients_are_named_per_outlet_and_grouped_by_company(self):
+        report = self._run(
+            self._row("S1", "Solo SARL", "Solo Downtown", silverlight="true", closed="1", black="1"),
+            self._row("C1", "Chain", "Chain North"),
+            self._row("C2", "chain", "Chain South"),
+            self._row("C3", "Chain", "Chain East"),
+            self._row("B1", "", "No Company Cafe"),
+            apply=True,
+        )
+
+        self.assertIn("created: 5 (named from company: 1, from business_name: 4)", report)
+        solo = Client.objects.get(client_code="S1")
+        self.assertEqual(
+            (solo.name, solo.group, solo.notes, solo.isactive, solo.is_silverlight, solo.is_closed,
+             solo.is_blacklisted),
+            ("Solo SARL", "Solo SARL", "Solo Downtown", True, True, True, True),
+        )
+        self.assertEqual(
+            list(Client.objects.filter(group="Chain").order_by("name").values_list("name", "notes")),
+            [("Chain East", ""), ("Chain North", ""), ("Chain South", "")],
+        )
+        self.assertEqual(Client.objects.get(client_code="B1").group, "")
+
+    def test_existing_clients_only_get_code_silverlight_and_group(self):
+        existing = Client.objects.create(name="Joe's  Cafe", isactive=False)
+        coded = Client.objects.create(name="Renamed Here", client_code="CODE1", group="Kept", is_closed=True)
+        chain = Client.objects.create(name="Hayat Doner")
+        Client.objects.create(name="El Moda Sportswear")
+        Client.objects.create(name="ElModa Sportswear")
+        Client.objects.create(name="LU Cafeteria")
+        Client.objects.create(name="Lebanese University Cafeteria")
+        Client.objects.create(name="Kamakan")
         rows = (
-            self._row("J1", " joes cafe ", silverlight="true", black="1"),
-            self._row("code1", "Old Spelling", closed="1"),
-            self._row("N1", "New Co", "New Co Downtown", closed="1"),
-            self._row("N2", "Same Co", "SAME CO"),
+            self._row("J1", " joes cafe ", silverlight="true", closed="1", black="1"),
+            self._row("code1", "Old Spelling"),
+            self._row("H1", "Hayat Doner", "Hayat Doner Bliss", closed="1"),
+            self._row("H2", "Hayat Doner", "Hayat Doner Zalka"),
+            self._row("K1", "Kamakan SAL", "Kamakan"),
         )
 
         report = self._run(*rows, apply=True)
 
-        existing.refresh_from_db()
+        for client in (existing, coded, chain):
+            client.refresh_from_db()
         self.assertEqual(
-            (existing.name, existing.client_code, existing.isactive, existing.is_closed,
-             existing.is_silverlight, existing.is_blacklisted),
-            ("Joe's  Cafe", "J1", False, False, True, True),
+            (existing.name, existing.client_code, existing.group, existing.is_silverlight,
+             existing.is_closed, existing.is_blacklisted, existing.isactive),
+            ("Joe's  Cafe", "J1", "joes cafe", True, False, False, False),
         )
-        coded.refresh_from_db()
-        self.assertEqual((coded.name, coded.client_code, coded.is_closed), ("Renamed Here", "CODE1", True))
-        new = Client.objects.get(client_code="N1")
-        self.assertEqual((new.notes, new.is_closed, new.isactive), ("New Co Downtown", True, True))
-        self.assertEqual(Client.objects.get(client_code="N2").notes, "")
-        self.assertIn("Clients created: 2", report)
-        self.assertIn("Client IDs filled on existing clients: 1", report)
-        self.assertIn("Joe's  Cafe <- joes cafe", report)
-        self.assertIn("  Not In File", report)
-        self.assertTrue(RecordChange.objects.filter(record_type="client", record_id=existing.pk).exists())
+        self.assertEqual((coded.name, coded.group, coded.is_closed), ("Renamed Here", "Kept", True))
+        self.assertEqual((chain.client_code, chain.group, chain.is_closed), ("", "Hayat Doner", False))
+        for expected in (
+            "matched a closed company, not applied",
+            "matched a blacklisted company, not applied",
+            "Hayat Doner: Group=Hayat Doner",
+            "El Moda Sportswear / ElModa Sportswear: same letters",
+            "LU Cafeteria / Lebanese University Cafeteria: initials",
+            "Kamakan / new client Kamakan SAL",
+        ):
+            self.assertIn(expected, report)
+        self.assertTrue(RecordChange.objects.filter(record_type="client", record_id=chain.pk).exists())
 
         state, history = self._state(), RecordChange.objects.count()
         again = self._run(*rows, apply=True)
 
         self.assertEqual((self._state(), RecordChange.objects.count()), (state, history))
         self.assertIn("Clients created: 0", again)
-        self.assertIn("Existing clients matched: 4 (changed: 0)", again)
+        self.assertIn("(changed: 0)", again)
+        self.assertIn("Group only set: 0", again)
 
     def test_anything_doubtful_is_skipped_and_reported_never_guessed(self):
         Client.objects.create(name="Twin")
         Client.objects.create(name="twin.")
         Client.objects.create(name="Taken", client_code="T0")
-        Client.objects.create(name="Chain")
-        before = self._state()
+        # Everything but Group: an unmatched client named like a company gets that alone.
+        columns = ("name", "client_code", "notes", "is_silverlight", "is_closed", "is_blacklisted", "isactive")
+        state = lambda: list(Client.objects.order_by("pk").values_list(*columns))
+        before = state()
         rows = (
             self._row("A1", "Twin"),
             self._row("A2", "Taken"),
-            self._row("A3", "Chain", "Chain North"),
-            self._row("A4", "Chain", "Chain South"),
-            self._row("A5", "Fresh", "Fresh One"),
-            self._row("A6", "Fresh", "Fresh Two"),
+            self._row("A3", "Chain", "Chain Branch"),
+            self._row("A4", "Chain", "chain branch."),
             self._row("DUP", "First"),
             self._row("dup", "Second"),
-            self._row("A7", "  "),
+            ("A7", "  ", "  ", "false", "0", "0"),
             self._row("A8", "Odd", closed="maybe"),
         )
 
         for _attempt in range(2):
             report = self._run(*rows, apply=True)
 
-            self.assertEqual(self._state(), before)
+            self.assertEqual(state(), before)
             self.assertIn("Rows skipped: 2", report)
-            self.assertIn("Rows ambiguous (skipped): 8", report)
+            self.assertIn("Rows ambiguous (skipped): 6", report)
         for reason in (
             "name matches 2 existing clients", "which already has Client ID T0",
-            "2 rows share this company name", "Client ID DUP appears on 2 rows",
-            "no company name", "unreadable value in is_closed",
+            "2 rows would be named", "Client ID DUP appears on 2 rows",
+            "no usable name", "unreadable value in is_closed",
         ):
             self.assertIn(reason, report)
+        self.assertEqual(Client.objects.get(name="Taken").group, "Taken")

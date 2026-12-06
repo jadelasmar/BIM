@@ -21,7 +21,7 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
   const [saved, setSaved] = useState(null);
   const [form, setForm] = useState({
     name: "",
-    ...(isClients ? { client_code: "", is_silverlight: false, is_closed: false, is_blacklisted: false } : {}),
+    ...(isClients ? { client_code: "", group: "", is_silverlight: false, is_closed: false, is_blacklisted: false } : {}),
     contact_person: "",
     phone: "",
     email: "",
@@ -52,6 +52,7 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
           ...(isClients
             ? {
                 client_code: record.client_code || "",
+                group: record.group || "",
                 is_silverlight: Boolean(record.is_silverlight),
                 is_closed: Boolean(record.is_closed),
                 is_blacklisted: Boolean(record.is_blacklisted)
@@ -125,6 +126,7 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
           {isClients && saved ? (
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
               {saved.name}
+              {saved.group ? <span className="font-normal text-zinc-400">Group: {saved.group}</span> : null}
               <ClientMarkers client={saved} />
             </p>
           ) : null}
@@ -163,6 +165,11 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
               {isClients ? (
                 <Field label="Client ID">
                   <TextInput disabled={!canSave} value={form.client_code} onChange={(value) => updateField("client_code", value)} placeholder="Optional, unique" />
+                </Field>
+              ) : null}
+              {isClients ? (
+                <Field label="Group">
+                  <TextInput disabled={!canSave} value={form.group} onChange={(value) => updateField("group", value)} placeholder="Company or chain (optional)" />
                 </Field>
               ) : null}
               <Field label="Contact Person">

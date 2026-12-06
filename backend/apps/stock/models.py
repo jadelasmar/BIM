@@ -232,6 +232,8 @@ class Client(models.Model):
     name = models.CharField(max_length=150, unique=True)
     # "Client ID": the company's code outside this system. Optional, unique when set.
     client_code = models.CharField("Client ID", max_length=30, blank=True, default="")
+    # The company or chain this client belongs to: outlets of one company share it.
+    group = models.CharField("Group", max_length=150, blank=True, default="")
     contact_person = models.CharField(max_length=150, blank=True)
     phone = models.CharField(max_length=60, blank=True)
     email = models.EmailField(blank=True)
