@@ -181,6 +181,7 @@ def row_names(rows):
 OPEN_REVIEW_FILE = "review-open-companies.csv"
 EXISTING_REVIEW_FILE = "review-existing-clients.csv"
 EXCLUDED_FILE = "excluded-rows.csv"
+CLOSED_NAMES_FILE = "closed-names.csv"
 OPEN_COLUMNS = (
     "client_id", "tasklogger_company", "tasklogger_business_name", "proposed_brand", "proposed_branch",
     "proposed_name", "proposed_group", "existing_bim_client", "flags", "approved_name", "approved_group",
@@ -383,7 +384,12 @@ def read_excluded(path):
     return _read_review(path, ("client_id", "reason"))
 
 
-def plan_import(source_rows, open_review, existing_review, excluded=()):
+def read_closed_names(path):
+    """Names and Groups for closed rows of brands that were reviewed (client_id, name, group)."""
+    return _read_review(path, ("client_id", "name", "group"))
+
+
+def plan_import(source_rows, open_review, existing_review, excluded=(), closed_names=()):
     """What each row would do, and what stops the import. Writes nothing.
 
     Rows listed in `excluded` are left out whole (never created, never linked).
@@ -406,7 +412,11 @@ def plan_import(source_rows, open_review, existing_review, excluded=()):
     def problem(where, text):
         problems.append(f"{where}: {text}")
 
+    named = {entry["client_id"].casefold(): entry for entry in closed_names}
     known = {row["client_id"].casefold() for row in all_rows}
+    for key, entry in named.items():
+        if key not in known:
+            problem(f"{CLOSED_NAMES_FILE} line {entry['line']} [{entry['client_id']}]", "not in the Tasklogger file")
     for key, entry in out.items():
         if key not in known:
             problem(f"excluded-rows line {entry['line']} [{entry['client_id']}]", "not in the Tasklogger file")
@@ -564,15 +574,22 @@ def plan_import(source_rows, open_review, existing_review, excluded=()):
             already.append(row)
         else:
             closed.append(row)
-    counts = Counter(normalize_name(info[row["line"]]["name"]) for row in closed if info[row["line"]]["name"])
+    def closed_name(row):
+        """The reviewed brand's naming rules when the file has them, else the cleaned name."""
+        entry = named.get(row["client_id"].casefold())
+        return entry["name"] if entry and entry["name"] else info[row["line"]]["name"]
+
+    counts = Counter(normalize_name(closed_name(row)) for row in closed if closed_name(row))
+    renamed = []
     for row in closed:
         item = info[row["line"]]
         if _unreadable(row):
             skipped.append((row, _unreadable(row)))
             continue
-        name = item["name"] if len(item["name"]) <= max_name else ""
+        wanted = closed_name(row)
+        name = wanted if len(wanted) <= max_name else ""
         if not name:
-            skipped.append((row, "name is too long" if item["name"] else "no usable name"))
+            skipped.append((row, "name is too long" if wanted else "no usable name"))
             continue
         key = normalize_name(name)
         if counts[key] > 1 or key in taken:
@@ -584,7 +601,32 @@ def plan_import(source_rows, open_review, existing_review, excluded=()):
         else:
             rule = "closed"
         taken.add(normalize_name(name))
-        create.append((row, _new_values(row, name, closed_group(row)), rule))
+        entry = named.get(row["client_id"].casefold())
+        group = entry["group"] if entry and entry["group"] else closed_group(row)
+        create.append((row, _new_values(row, name, group), rule))
+        if wanted != item["name"]:
+            renamed.append((item["name"], name, row["client_id"]))
+
+    # Existing clients that are not linked but are named like a reviewed brand get that Group, nothing else.
+    brand_groups = defaultdict(Counter)
+    for entry in review_by_id.values():
+        if entry["approved_group"]:
+            brand_groups[normalize_name(entry["approved_group"])][entry["approved_group"]] += 1
+    grouped, untouched = [], []
+    for client in clients:
+        seen = brand_groups.get(normalize_name(client.name))
+        if client.pk in links or client.client_code:
+            continue  # linked, or created by this import
+        if seen and not client.group:
+            grouped.append((client, seen.most_common(1)[0][0]))
+        else:
+            untouched.append((client, f"already in group {client.group}" if client.group and seen else "no brand of that name in the reviewed rows"))
+
+    # A client created without a Group but named like a reviewed brand gets that Group too.
+    for _row, values, _rule in create:
+        seen = brand_groups.get(normalize_name(values["name"]))
+        if seen and not values["group"]:
+            values["group"] = seen.most_common(1)[0][0]
 
     # Rows repeating an earlier Client ID: created without one, found again by name.
     for row in repeats:
@@ -609,6 +651,9 @@ def plan_import(source_rows, open_review, existing_review, excluded=()):
         "excluded": [by_all for by_all in all_rows if by_all["client_id"].casefold() in out],
         "excluded_reasons": {key: entry["reason"] for key, entry in out.items()},
         "create": create,
+        "renamed": renamed,
+        "grouped": grouped,
+        "untouched": untouched,
         "link": changes_by_client,
         "already": already,
         "skipped": skipped,
@@ -638,6 +683,8 @@ def apply_plan(plan):
     for _row, client, changes, _how in plan["link"]:
         if changes:
             update_client(client, changed_by=None, **changes)
+    for client, group in plan["grouped"]:
+        update_client(client, changed_by=None, group=group)
 
 
 TOTALS_END = "Linked to existing clients (client <- Tasklogger row):"
@@ -655,6 +702,8 @@ def format_report(plan, applied):
         f" (open, as approved: {kinds['open']}; closed: {kinds['closed']};"
         f" closed with Client ID appended: {kinds['shared']}; repeated Client ID, created without one: {kinds['repeat']})",
         f"Existing clients {done}linked: {len(link)} ({done}changed: {changed})",
+        f"Unlinked existing clients {done}given a Group: {len(plan['grouped'])} (left alone: {len(plan['untouched'])})",
+        f"Closed names changed by the brand naming rules: {len(plan['renamed'])}",
         f"Rows already imported (found by Client ID): {len(plan['already'])}",
         f"Rows skipped: {len(plan['skipped'])}",
         f"Rows excluded (test and junk): {len(plan['excluded'])}",
@@ -669,6 +718,12 @@ def format_report(plan, applied):
     for row, client, changes, how in link:
         fields = ", ".join(f"{Client._meta.get_field(f).verbose_name}={v}" for f, v in changes.items())
         lines.append(f"  {client.name} <- {row['business_name'] or row['company']} [{row['client_id']}] ({how}); {fields or 'no change'}")
+    lines += ["", "Existing clients given a Group only (not linked):"]
+    lines += [f"  {client.name}: Group={group}" for client, group in plan["grouped"]]
+    lines += ["", "Existing clients left without a change:"]
+    lines += [f"  {client.name}: {why}" for client, why in plan["untouched"]]
+    lines += ["", "Closed names changed by the brand naming rules (before -> after):"]
+    lines += [f"  [{code}] {before} -> {after}" for before, after, code in plan["renamed"]]
     lines += ["", "Skipped rows:"]
     lines += [f"  [{row['client_id']}] {row['company']} | {row['business_name']}: {reason}" for row, reason in plan["skipped"]]
     lines += ["", "Excluded rows (test and junk):"]

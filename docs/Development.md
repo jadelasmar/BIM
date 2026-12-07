@@ -258,7 +258,10 @@ python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-com
 - `review-existing-clients.csv`: every BIM client with up to three similar Tasklogger rows; put the right Tasklogger `client_id` in `confirm_client_id`.
 - The import refuses to run, listing the rows, if an `approved_name` is blank or used twice, an open row is missing from the review file, a name is already a BIM client's, or a link conflicts (a client linked to two rows, a client that already has another Client ID).
 - `excluded-rows.csv` (next to the Tasklogger CSV, columns `client_id, reason`) lists test and junk rows to leave out; they are listed in the report. A row repeating an earlier Client ID is created without a Client ID, named from the cleaned business name.
+- `closed-names.csv` (`client_id, name, group`, optional) gives closed rows of reviewed brands the same `Brand - Branch` names, country for outlets abroad and Group as the open rows; other closed rows keep the cleaned business name. Unlinked existing clients named like a reviewed brand get that Group and nothing else.
 - A linked client keeps its name; it gets the Client ID, the Group, and Silverlight, Closed and Blacklisted switched on when Tasklogger has them. Closed rows that are not linked are created as Closed, named from the cleaned business name (the Client ID is appended when a name is taken).
+
+On production run `deploy\import-tasklogger.ps1` (dry run) and `deploy\import-tasklogger.ps1 -Apply` after `deploy.bat`: it needs the five files above in `imports\`, backs up the database, applies, and reruns to show 0 created and 0 changed.
 
 `--dry-run` is the default and writes nothing. The full report goes to the `--report` file; the console prints totals only. Run `--apply` a second time: it should report 0 created and 0 changed, because everything it wrote is found again by Client ID. Back up the database first (production: the daily backup, or copy the file while the service is stopped).
 

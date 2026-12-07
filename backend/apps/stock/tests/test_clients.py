@@ -485,3 +485,38 @@ class TaskloggerImportTests(TestCase):
         again = self._import(apply=True)
         self.assertEqual(self._state(), state)
         self.assertIn("Clients created: 0", again)
+
+    def test_unlinked_clients_named_like_a_brand_get_the_group_and_closed_rows_use_the_names_file(self):
+        chain = Client.objects.create(name="Hayat Doner")
+        has_group = Client.objects.create(name="Chain Two", group="Mine")
+        other = Client.objects.create(name="Unrelated")
+        self._review(
+            self._row("H1", "Hayat Doner SAL", "Hayat Doner Bliss"),
+            self._row("K1", "Chain Two", "Chain Two North"),
+            self._row("X1", "Hibouco SARL", "24/7 -Twenty Four Seven - Gemayzeh", closed="1"),
+            self._row("X2", "Other SARL", "Other Place", closed="1"),
+            self._row("Z1", "Brand Z", "Brand Z North"),
+            self._row("Z2", "", "Brand Z", closed="1"),
+        )
+        names = self.folder / "closed-names.csv"
+        names.write_text("client_id,name,group" + chr(10) + "X1,24/7 - Gemayzeh,24/7" + chr(10), encoding="utf-8")
+
+        report = self._import(apply=True)
+
+        for client in (chain, has_group, other):
+            client.refresh_from_db()
+        self.assertEqual((chain.group, chain.client_code, chain.name), ("Hayat Doner", "", "Hayat Doner"))
+        self.assertEqual((has_group.group, other.group), ("Mine", ""))
+        self.assertEqual(
+            {c.client_code: (c.name, c.group) for c in Client.objects.exclude(pk__in=[chain.pk, has_group.pk, other.pk])},
+            {"H1": ("Hayat Doner - Bliss", "Hayat Doner"), "K1": ("Chain Two - North", "Chain Two"),
+             "X1": ("24/7 - Gemayzeh", "24/7"), "X2": ("Other - Place", "Other"),
+             "Z1": ("Brand Z - North", "Brand Z"), "Z2": ("Brand Z", "Brand Z")},
+        )
+        self.assertIn("given a Group: 1 (left alone: 2)", report)
+        self.assertIn("Closed names changed by the brand naming rules: 1", report)
+        state = self._state()
+        again = self._import(apply=True)
+        self.assertEqual(self._state(), state)
+        self.assertIn("given a Group: 0", again)
+
