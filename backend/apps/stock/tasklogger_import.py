@@ -180,6 +180,7 @@ def row_names(rows):
 
 OPEN_REVIEW_FILE = "review-open-companies.csv"
 EXISTING_REVIEW_FILE = "review-existing-clients.csv"
+EXCLUDED_FILE = "excluded-rows.csv"
 OPEN_COLUMNS = (
     "client_id", "tasklogger_company", "tasklogger_business_name", "proposed_brand", "proposed_branch",
     "proposed_name", "proposed_group", "existing_bim_client", "flags", "approved_name", "approved_group",
@@ -377,10 +378,21 @@ def read_existing_review(path):
     return _read_review(path, ("bim_pk", "bim_client", "confirm_client_id"))
 
 
-def plan_import(source_rows, open_review, existing_review):
-    """What each row would do, and what stops the import. Writes nothing."""
-    rows, repeats = split_repeats(source_rows)
-    info = row_names(rows)
+def read_excluded(path):
+    """The Client IDs left out of the import (test and junk accounts), with the reason."""
+    return _read_review(path, ("client_id", "reason"))
+
+
+def plan_import(source_rows, open_review, existing_review, excluded=()):
+    """What each row would do, and what stops the import. Writes nothing.
+
+    Rows listed in `excluded` are left out whole (never created, never linked).
+    A row repeating an earlier Client ID is created without a Client ID."""
+    all_rows, repeats = split_repeats(source_rows)
+    info = row_names(all_rows)
+    repeat_info = row_names(source_rows)
+    out = {entry["client_id"].casefold(): entry for entry in excluded}
+    rows = [row for row in all_rows if row["client_id"].casefold() not in out]
     by_id = {row["client_id"].casefold(): row for row in rows}
     clients = list(Client.objects.order_by("name"))
     by_code = {client.client_code.casefold(): client for client in clients if client.client_code}
@@ -394,11 +406,18 @@ def plan_import(source_rows, open_review, existing_review):
     def problem(where, text):
         problems.append(f"{where}: {text}")
 
+    known = {row["client_id"].casefold() for row in all_rows}
+    for key, entry in out.items():
+        if key not in known:
+            problem(f"excluded-rows line {entry['line']} [{entry['client_id']}]", "not in the Tasklogger file")
+
     # --- the open review file
     review_by_id, approved = {}, defaultdict(list)
     for entry in open_review:
         where = f"{OPEN_REVIEW_FILE} line {entry['line']} [{entry['client_id']}]"
         key = entry["client_id"].casefold()
+        if key in out:
+            continue
         source = by_id.get(key)
         if source is None or _markers(source)["is_closed"]:
             problem(where, "not an open row of the Tasklogger file")
@@ -424,6 +443,18 @@ def plan_import(source_rows, open_review, existing_review):
     ]
     if missing:
         problem(OPEN_REVIEW_FILE, f"{len(missing)} open rows of the Tasklogger file are not in it: " + ", ".join(missing))
+
+    # A closed row (never reviewed) takes the Group the reviewed open rows of its brand were given.
+    reviewed_groups = defaultdict(Counter)
+    for key, entry in review_by_id.items():
+        brand = info[by_id[key]["line"]]["brand"]
+        if brand and entry["approved_group"]:
+            reviewed_groups[normalize_name(brand)][entry["approved_group"]] += 1
+
+    def closed_group(row):
+        brand = info[row["line"]]["brand"]
+        seen = reviewed_groups.get(normalize_name(brand))
+        return seen.most_common(1)[0][0] if seen else brand
 
     # --- links: an existing BIM client to the Tasklogger row it is
     links = {}  # client pk -> (source row, how)
@@ -459,6 +490,9 @@ def plan_import(source_rows, open_review, existing_review):
         if not text:
             continue
         where = f"{EXISTING_REVIEW_FILE} line {entry['line']} [{entry['bim_client']}]"
+        if text.casefold() in out:
+            problem(where, f"[{text}] is excluded from the import")
+            continue
         client = by_pk.get(entry["bim_pk"])
         if client is None or normalize_name(client.name) != normalize_name(entry["bim_client"]):
             matches = by_name.get(normalize_name(entry["bim_client"]), [])
@@ -483,7 +517,7 @@ def plan_import(source_rows, open_review, existing_review):
             problem(where, f"Client ID {row['client_id']} already belongs to {owner.name}")
             continue
         entry = review_by_id.get(row["client_id"].casefold())
-        group = entry["approved_group"] if entry else info[row["line"]]["brand"]
+        group = entry["approved_group"] if entry else closed_group(row)
         markers = _markers(row)
         changes = {}
         if client.client_code.casefold() != row["client_id"].casefold():
@@ -550,10 +584,30 @@ def plan_import(source_rows, open_review, existing_review):
         else:
             rule = "closed"
         taken.add(normalize_name(name))
-        create.append((row, _new_values(row, name, item["brand"]), rule))
+        create.append((row, _new_values(row, name, closed_group(row)), rule))
+
+    # Rows repeating an earlier Client ID: created without one, found again by name.
+    for row in repeats:
+        item = repeat_info[row["line"]]
+        if row["client_id"].casefold() in out:
+            continue
+        name = item["name"]
+        if _unreadable(row) or not name or len(name) > max_name:
+            skipped.append((row, _unreadable(row) or "no usable name"))
+            continue
+        clash = by_name.get(normalize_name(name), [])
+        if clash and not clash[0].client_code:
+            already.append(row)
+        elif clash or normalize_name(name) in taken:
+            skipped.append((row, f"name '{name}' is already taken"))
+        else:
+            taken.add(normalize_name(name))
+            create.append((row, {**_new_values(row, name, item["brand"]), "client_code": ""}, "repeat"))
 
     return {
         "problems": problems,
+        "excluded": [by_all for by_all in all_rows if by_all["client_id"].casefold() in out],
+        "excluded_reasons": {key: entry["reason"] for key, entry in out.items()},
         "create": create,
         "link": changes_by_client,
         "already": already,
@@ -599,11 +653,12 @@ def format_report(plan, applied):
         f"Rows in the Tasklogger file: {plan['rows']}",
         f"Clients {done}created: {len(create)}"
         f" (open, as approved: {kinds['open']}; closed: {kinds['closed']};"
-        f" closed with Client ID appended: {kinds['shared']})",
+        f" closed with Client ID appended: {kinds['shared']}; repeated Client ID, created without one: {kinds['repeat']})",
         f"Existing clients {done}linked: {len(link)} ({done}changed: {changed})",
         f"Rows already imported (found by Client ID): {len(plan['already'])}",
         f"Rows skipped: {len(plan['skipped'])}",
-        f"Rows repeating an earlier Client ID, ignored: {len(plan['repeats'])}",
+        f"Rows excluded (test and junk): {len(plan['excluded'])}",
+        f"Rows repeating an earlier Client ID: {len(plan['repeats'])}",
         "",
         "Markers on created clients (Silverlight / Closed / Blacklisted):",
     ]
@@ -616,8 +671,15 @@ def format_report(plan, applied):
         lines.append(f"  {client.name} <- {row['business_name'] or row['company']} [{row['client_id']}] ({how}); {fields or 'no change'}")
     lines += ["", "Skipped rows:"]
     lines += [f"  [{row['client_id']}] {row['company']} | {row['business_name']}: {reason}" for row, reason in plan["skipped"]]
-    lines += ["", "Repeated Client IDs:"]
+    lines += ["", "Excluded rows (test and junk):"]
+    lines += [
+        f"  [{row['client_id']}] {row['business_name']}: {plan['excluded_reasons'][row['client_id'].casefold()]}"
+        for row in plan["excluded"]
+    ]
+    lines += ["", "Rows repeating an earlier Client ID:"]
     lines += [f"  [{row['client_id']}] {row['company']} | {row['business_name']}" for row in plan["repeats"]]
+    lines += ["", "Clients created without a Client ID:"]
+    lines += [f"  {values['name']}" for _row, values, rule in create if rule == "repeat"]
     lines += ["", "Names with the Client ID appended:"]
     lines += [f"  {values['name']}" for _row, values, rule in create if rule == "shared"]
     lines += ["", "Clients to create:" if not applied else "Clients created:"]

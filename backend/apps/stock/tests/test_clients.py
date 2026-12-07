@@ -301,6 +301,7 @@ class TaskloggerImportTests(TestCase):
             self._row("O2", "Old Place SAL", "Old Place Hamra", closed="1"),
             self._row("O3", "Solo SARL", "Solo - Downtown", closed="1"),
             self._row("O4", "", "   ", closed="1"),
+            self._row("C2", "Chain", "Chain South", closed="1"),
         )
         self._review(*rows)
         self._edit(self.open_path, lambda row: row.update(approved_group="Hand Group") if row["client_id"] == "C1" else None)
@@ -308,14 +309,14 @@ class TaskloggerImportTests(TestCase):
 
         dry = self._import()
         self.assertIn("DRY RUN", dry)
-        self.assertIn("Clients would be created: 5", dry)
+        self.assertIn("Clients would be created: 6", dry)
         self.assertFalse(Client.objects.exists())
 
         report = self._import(apply=True)
 
         self.assertIn("Rows skipped: 1", report)
         by_code = {client.client_code: client for client in Client.objects.all()}
-        self.assertEqual(set(by_code), {"S1", "C1", "O1", "O2", "O3"})
+        self.assertEqual(set(by_code), {"S1", "C1", "C2", "O1", "O2", "O3"})
         solo = by_code["S1"]
         self.assertEqual(
             (solo.name, solo.group, solo.isactive, solo.is_silverlight, solo.is_closed, solo.is_blacklisted),
@@ -331,13 +332,14 @@ class TaskloggerImportTests(TestCase):
             },
         )
         self.assertTrue(by_code["O1"].is_silverlight)
+        self.assertEqual((by_code["C2"].name, by_code["C2"].group), ("Chain - South", "Hand Group"))
 
         state, history = self._state(), RecordChange.objects.count()
         again = self._import(apply=True)
 
         self.assertEqual((self._state(), RecordChange.objects.count()), (state, history))
         self.assertIn("Clients created: 0", again)
-        self.assertIn("Rows already imported (found by Client ID): 5", again)
+        self.assertIn("Rows already imported (found by Client ID): 6", again)
 
     def test_it_refuses_blank_or_duplicated_names_and_lists_the_rows(self):
         Client.objects.create(name="Taken")
@@ -453,3 +455,33 @@ class TaskloggerImportTests(TestCase):
         self.assertEqual(Client.objects.count(), 2)
         one.refresh_from_db()
         self.assertEqual(one.client_code, "")
+
+    def test_excluded_rows_are_left_out_and_a_repeated_id_is_created_without_one(self):
+        self._review(
+            self._row("A1", "Alpha"),
+            self._row("T1", "Test Co"),
+            self._row("D1", "Dar SARL", "Dar HO"),
+            self._row("d1", "Dar SARL", "Dar Mtayleb"),
+        )
+        excluded = self.folder / "excluded-rows.csv"
+        excluded.write_text("client_id,reason" + chr(10) + "T1,test account" + chr(10) + "ZZ9,gone" + chr(10), encoding="utf-8")
+        out = StringIO()
+
+        with self.assertRaises(CommandError):
+            call_command("import_tasklogger_clients", str(self.path), stdout=out)
+        self.assertIn("[ZZ9]: not in the Tasklogger file", out.getvalue())
+
+        excluded.write_text("client_id,reason" + chr(10) + "T1,test account" + chr(10), encoding="utf-8")
+        self._edit(self.open_path, lambda row: row.update(approved_name="") if row["client_id"] == "T1" else None)
+        report = self._import(apply=True)
+
+        self.assertEqual(
+            sorted(Client.objects.values_list("name", "client_code")),
+            [("Alpha", "A1"), ("Dar - HO", "D1"), ("Dar - Mtayleb", "")],
+        )
+        self.assertIn("Rows excluded (test and junk): 1", report)
+        self.assertIn("created without one: 1", report)
+        state = self._state()
+        again = self._import(apply=True)
+        self.assertEqual(self._state(), state)
+        self.assertIn("Clients created: 0", again)
