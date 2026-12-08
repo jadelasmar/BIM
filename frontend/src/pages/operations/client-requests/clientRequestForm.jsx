@@ -13,6 +13,7 @@ import { QuickAddProductModal } from "../../../components/product/QuickAddProduc
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import { ClientPicker } from "../../../components/party/ClientPicker";
+import { NOT_LOADED } from "../../../utils/clientSearch";
 
 // Users a request can be handled by, plus whoever the record already has.
 export function useClientRequestHandlers(data, record) {
@@ -288,6 +289,7 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
           value={form.client}
           onChange={(value) => updateField("client", value)}
           options={clients}
+          loading={partyLookups.clients === NOT_LOADED}
           onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
         />
         <Field label="Reference">

@@ -2,10 +2,14 @@
 and lists, and the Tasklogger import."""
 
 import csv
+import json
+import shutil
+import subprocess
 import tempfile
 from io import StringIO
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.core.management import CommandError, call_command
 from django.test import TestCase
@@ -125,6 +129,69 @@ class ClosedClientRecordsTests(InventoryApiTestCase):
                 self.assertEqual(self.client.get(f"/api/stock/{endpoint}/?client=x").json(), [])
 
 
+class ClientPickerSearchRuleTests(TestCase):
+    """The picker's search rules, run for real: Node imports utils/clientSearch.js."""
+
+    CLIENTS = [
+        {"id": 1, "name": "Zed Cafe", "client_code": "ZED101", "group": "Zed Brand"},
+        {"id": 2, "name": "Old Bakery", "client_code": "OLD202", "group": "Crumbs", "is_closed": True},
+        {"id": 3, "name": "Old Bakery - Two", "client_code": "OLD303", "group": "Crumbs", "is_closed": True},
+        {"id": 4, "name": "Plain", "client_code": "", "group": ""},
+    ]
+
+    def search(self, query, include_closed=False):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        module = (Path(settings.BASE_DIR).parent / "frontend/src/utils/clientSearch.js").as_uri()
+        hidden = "undefined" if include_closed else "(client) => Boolean(client.is_closed)"
+        script = (
+            f"import {{ searchClients }} from {json.dumps(module)};"
+            f"const r = searchClients({json.dumps(self.CLIENTS)}, {json.dumps(query)}, {hidden});"
+            "console.log(JSON.stringify({ ...r, matches: r.matches.map((c) => c.id) }));"
+        )
+        done = subprocess.run(
+            [node, "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+        )
+        return json.loads(done.stdout)
+
+    def test_matches_name_client_id_and_group(self):
+        for query in ("zed caf", "ZED101", "zed1", "zed brand"):
+            with self.subTest(query):
+                result = self.search(query)
+                self.assertEqual(result["matches"], [1])
+                self.assertFalse(result["canCreate"])
+
+    def test_only_closed_matches_offers_to_show_them_not_create(self):
+        for query in ("old bak", "OLD303", "crumbs"):
+            with self.subTest(query):
+                result = self.search(query)
+                self.assertEqual(result["matches"], [])
+                self.assertGreater(result["closedMatches"], 0)
+                self.assertFalse(result["canCreate"])
+        self.assertEqual(self.search("crumbs")["closedMatches"], 2)
+        included = self.search("crumbs", include_closed=True)
+        self.assertEqual((included["matches"], included["closedMatches"]), ([2, 3], 0))
+
+    def test_exact_closed_name_is_pointed_out_beside_open_matches(self):
+        self.CLIENTS = self.CLIENTS + [{"id": 5, "name": "Old Bakery Express"}]
+        result = self.search("old bakery")
+        self.assertEqual((result["matches"], result["closedMatches"]), ([5], 2))
+        self.assertEqual(self.search("old bak")["closedMatches"], 0)
+
+    def test_create_only_when_nothing_matches_and_never_for_a_client_id(self):
+        fresh = self.search("Brand New Place")
+        self.assertTrue(fresh["canCreate"])
+        self.assertEqual(fresh["emptyText"], "No matches found.")
+        for query in ("ABC123", "abc1", " Xyz999 "):
+            with self.subTest(query):
+                result = self.search(query)
+                self.assertFalse(result["canCreate"])
+                self.assertEqual(result["emptyText"], "No client with that ID")
+        self.assertFalse(self.search("")["canCreate"])
+        self.assertTrue(self.search("Cafe 24")["canCreate"])
+
+
 class ClientPickerSourceTests(TestCase):
     def test_picker_hides_closed_until_included_and_warns_without_blocking(self):
         picker = react_declarations("ClientPicker")
@@ -132,8 +199,17 @@ class ClientPickerSourceTests(TestCase):
         self.assertIn("useState(false)", picker)
         self.assertIn("includeClosed ? undefined : (client) => flagsOf(client).is_closed", picker)
         self.assertIn("Include closed", picker)
+        self.assertIn("search={searchClients}", picker)
+        self.assertIn("onShowHidden={() => setIncludeClosed(true)}", picker)
+        self.assertIn("closed ${count === 1 ?", picker)
         self.assertIn("warnBlacklisted && selectedFlags?.is_blacklisted", picker)
         self.assertNotIn("disabled={selectedFlags", picker)
+
+    def test_nothing_is_offered_before_the_client_list_arrives(self):
+        self.assertIn("options === NOT_LOADED", react_declarations("ClientPicker"))
+        self.assertIn("isNew && !loading", react_declarations("SearchableCreatableSelect"))
+        self.assertIn("clients: NOT_LOADED", react_declarations("usePartyLookups"))
+        self.assertIn("useState(NOT_LOADED)", react_declarations("CreateDeliveryPage"))
 
     def test_reservations_deliveries_and_requests_warn(self):
         for name in ("CreateDeliveryPage", "CreateClientRequestPage", "ReservedForPicker"):

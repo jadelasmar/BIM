@@ -211,7 +211,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 - `components/common/`: `display.jsx`, `forms.jsx`, `links.jsx` (`ClickableRow`, `RecordNumberLink`, `EntityLink`, `PartyLink`), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
 - `components/dashboard/`: `KpiGrid.jsx`, `NeedsAttention.jsx`.
 - `components/stock/`: `genericUnits.jsx`, `unitPickers.jsx`.
-- `components/party/partyPickers.jsx`, `ClientPicker.jsx`; `components/common/ClientMarkers.jsx`; `utils/clientMarkers.js`; `components/product/` (`QuickAddProductModal.jsx`, `ProductGroupField.jsx`).
+- `components/party/partyPickers.jsx`, `ClientPicker.jsx`; `components/common/ClientMarkers.jsx`; `utils/clientMarkers.js`; `utils/clientSearch.js` (picker search rules); `components/product/` (`QuickAddProductModal.jsx`, `ProductGroupField.jsx`).
 - `components/upgrades/UpgradeTable.jsx` (with the client page's upgrade section); `components/client-requests/ClientRequestTable.jsx` (with the client page's open requests).
 - `hooks/useUpgradeResource.js`; `utils/` (see below).
 

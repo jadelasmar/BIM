@@ -17,6 +17,7 @@ import {
   UnitPickerResults
 } from "../../../components/stock/unitPickers";
 import { firstApiError } from "../../../utils/apiErrors";
+import { NOT_LOADED } from "../../../utils/clientSearch";
 import { navigateAfterDelay } from "../../../utils/navigation";
 
 export function CreateDeliveryPage({ data }) {
@@ -32,7 +33,7 @@ export function CreateDeliveryPage({ data }) {
     notes: ""
   });
   const [units, setUnits] = useState([]);
-  const [clients, setClients] = useState([]);
+  const [clients, setClients] = useState(NOT_LOADED);
   const [query, setQuery] = useState("");
   const [selectedUnits, setSelectedUnits] = useState([]);
   const [saving, setSaving] = useState(false);

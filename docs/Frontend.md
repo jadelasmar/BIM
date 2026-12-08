@@ -308,7 +308,7 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 - `utils/clientMarkers.js` holds the `clientMarkers` registry from the initial page data; `EntityLink` badges any `/clients/<id>/` link from it (`components/common/ClientMarkers.jsx`: Silverlight, Closed grey, Blacklisted red).
 - `/clients/` defaults to Open, with chips Open / Closed / Silverlight / Blacklisted / All and counts; state is in the URL (`?filter=`, `?group=`). Logic in `pages/master-data/clientFilters.js`. Group is searchable, filterable and shown on the detail page.
 - The client detail page shows its deliveries, reservations, repairs and client returns (`ClientRecordSections.jsx`, via `?client=`), closed or not.
-- `components/party/ClientPicker.jsx` shows open clients plus an "Include closed" checkbox; with `warnBlacklisted` (delivery, reservation, client request) it shows a non-blocking warning for a blacklisted client.
+- `components/party/ClientPicker.jsx` shows open clients plus an "Include closed" checkbox; with `warnBlacklisted` (delivery, reservation, client request) it shows a non-blocking warning for a blacklisted client. Its search rules are `searchClients` in `utils/clientSearch.js`: name, Client ID and Group all match; when only closed clients match it offers "N closed clients match — show them" (ticks Include closed); Create appears only when nothing matches, open or closed, and never for text shaped like a Client ID (3 letters + digits). While the list is `NOT_LOADED` it shows Loading and offers nothing.
 
 ## Client requests
 

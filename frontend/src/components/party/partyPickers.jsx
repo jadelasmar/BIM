@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SearchableCreatableSelect } from "../common/SearchableCreatableSelect";
 import { Field, SelectInput } from "../common/forms";
 import { ClientPicker } from "./ClientPicker";
+import { NOT_LOADED } from "../../utils/clientSearch";
 
 const RESERVED_FOR_TYPE_OPTIONS = [
   ["client", "Client"],
@@ -21,7 +22,7 @@ export const REPAIR_SOURCE_OPTIONS = [
 // Loads the lookup lists the party pickers need. Failed/forbidden requests just
 // leave a list empty, the same way the Delivery page treats its client list.
 export function usePartyLookups(data, { clients = false, suppliers = false, internalParties = false, enabled = true } = {}) {
-  const [lookups, setLookups] = useState({ clients: [], suppliers: [], internalParties: [] });
+  const [lookups, setLookups] = useState({ clients: NOT_LOADED, suppliers: [], internalParties: [] });
 
   useEffect(() => {
     if (!enabled) return undefined;

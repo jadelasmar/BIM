@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { clientFlags } from "../../utils/clientMarkers";
+import { NOT_LOADED, searchClients } from "../../utils/clientSearch";
 import { ClientMarkers } from "../common/ClientMarkers";
 import { SearchableCreatableSelect } from "../common/SearchableCreatableSelect";
 
@@ -12,7 +13,7 @@ function flagsOf(client) {
 // The one client dropdown: open clients by default, closed ones with "Include
 // closed". warnBlacklisted is for reservations, deliveries and client requests;
 // it warns and never blocks.
-export function ClientPicker({ label = "Client", required = true, value, onChange, options, onCreate, disabled = false, warnBlacklisted = false }) {
+export function ClientPicker({ label = "Client", required = true, value, onChange, options, onCreate, disabled = false, warnBlacklisted = false, loading = options === NOT_LOADED }) {
   const [includeClosed, setIncludeClosed] = useState(false);
   const selected = options.find((client) => String(client.id) === String(value));
   const selectedFlags = selected ? flagsOf(selected) : null;
@@ -29,7 +30,10 @@ export function ClientPicker({ label = "Client", required = true, value, onChang
         disabled={disabled}
         placeholder={onCreate ? "Search or create client..." : "Search client..."}
         isOptionHidden={includeClosed ? undefined : (client) => flagsOf(client).is_closed}
-        hiddenMatchText={(client) => `${client.name} is closed. Tick "Include closed" to pick it.`}
+        loading={loading}
+        search={searchClients}
+        hiddenMatchesText={(count) => `${count} closed ${count === 1 ? "client matches — show it" : "clients match — show them"}`}
+        onShowHidden={() => setIncludeClosed(true)}
         renderOptionMeta={(client) => <ClientMarkers client={flagsOf(client)} />}
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

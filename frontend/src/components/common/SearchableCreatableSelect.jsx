@@ -13,7 +13,11 @@ export function SearchableCreatableSelect({
   // Options left out of the list (still shown when selected, still counted as
   // existing so they are never offered for creation again).
   isOptionHidden,
-  hiddenMatchText,
+  // Replaces the name-only matching: (options, query, isOptionHidden) =>
+  // { matches, closedMatches, canCreate, emptyText }. See utils/clientSearch.js.
+  search,
+  hiddenMatchesText,
+  onShowHidden,
   onCreate,
   placeholder,
   helperText,
@@ -27,16 +31,16 @@ export function SearchableCreatableSelect({
   const selected = options.find((option) => String(getOptionValue(option)) === String(value));
   const trimmedQuery = query.trim();
   const normalizedQuery = trimmedQuery.toLowerCase();
-  const listedOptions = isOptionHidden ? options.filter((option) => !isOptionHidden(option)) : options;
-  const filteredOptions = normalizedQuery
-    ? listedOptions.filter((option) => getOptionLabel(option).toLowerCase().includes(normalizedQuery))
-    : listedOptions;
-  const hiddenMatch = isOptionHidden && normalizedQuery
-    ? options.find((option) => isOptionHidden(option) && getOptionLabel(option).trim().toLowerCase() === normalizedQuery)
-    : null;
+  const found = search ? search(options, trimmedQuery, isOptionHidden) : null;
+  const filteredOptions = found
+    ? found.matches
+    : options.filter((option) => !isOptionHidden?.(option) && getOptionLabel(option).toLowerCase().includes(normalizedQuery));
+  const closedMatches = found?.closedMatches || 0;
   const visibleOptions = filteredOptions.slice(0, 8);
-  const hasExactMatch = options.some((option) => getOptionLabel(option).trim().toLowerCase() === normalizedQuery);
-  const canCreate = Boolean(onCreate && trimmedQuery && !hasExactMatch && !creating && !disabled);
+  const isNew = found
+    ? found.canCreate
+    : Boolean(trimmedQuery) && !options.some((option) => getOptionLabel(option).trim().toLowerCase() === normalizedQuery);
+  const canCreate = Boolean(onCreate && isNew && !loading && !creating && !disabled);
 
   function selectOption(option) {
     onChange(String(getOptionValue(option)));
@@ -125,11 +129,18 @@ export function SearchableCreatableSelect({
               </button>
             ))
           ) : null}
-          {!loading && hiddenMatch && hiddenMatchText ? (
-            <div className="px-3 py-2 text-sm text-zinc-400">{hiddenMatchText(hiddenMatch)}</div>
+          {!loading && closedMatches ? (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onShowHidden}
+              className="block w-full rounded px-3 py-2 text-left text-sm font-semibold text-[var(--bim-orange-text)] hover:bg-nexus-panel2"
+            >
+              {hiddenMatchesText(closedMatches)}
+            </button>
           ) : null}
-          {!loading && !visibleOptions.length && !hiddenMatch ? (
-            <div className="px-3 py-2 text-sm text-zinc-400">No matches found.</div>
+          {!loading && !visibleOptions.length && !closedMatches ? (
+            <div className="px-3 py-2 text-sm text-zinc-400">{found?.emptyText || "No matches found."}</div>
           ) : null}
           {!loading && canCreate ? (
             <button
