@@ -27,9 +27,11 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-12-01 Client requests store PO numbers only, never prices or approvals; units still change only through existing services.
 - 2026-12-01 A client request's Received and Delivered follow its reservation, receiving and delivery records (and fall back when those are released or cancelled); only a delivery made from the request's reservation to its client counts; Step Back covers the hand-moved stages only.
 - 2026-12-06 Closed clients are marked, never hidden or detached; their history always stays visible.
+- 2026-12-16 The client picker offers Create below its results unless the typed text equals an existing client's name (case, spacing aside; open or closed) or looks like a Client ID. Partial matches no longer block it.
 
 ## Items
 
+- Clients | Groups: 1,380 of 1,632 are single-client (dev, 2026-12-16); the import takes Group from Tasklogger's `company` column (cleaned of SAL/SARL/MOF), which is often the legal owner, not the brand (e.g. Group "Names Matter" for Forty Licks Tavern). Decide whether to re-group by hand or from business_name | feature | open
 - Operations | Signature and printed note for Reservation and Repair | feature | open
 - Frontend | Lazy-load pages (React.lazy) to cut the large bundle warning | small fix | open
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open

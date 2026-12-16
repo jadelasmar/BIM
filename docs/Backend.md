@@ -218,7 +218,7 @@ Version and date tracking only (no tasks, comments or priorities). No stock unit
 |---|---|---|
 | `updaters/` (`q`), `updaters/<id>/` | GET | view updater |
 | same | POST / PATCH | add / change updater |
-| `updaters/<id>/rollout/` | GET | add upgrade, view updater, view client |
+| `updaters/<id>/rollout/` (each client carries `client_code` and `group` for search) | GET | add upgrade, view updater, view client |
 | `updaters/<id>/rollout/` `{entries: [{client, upgrade_date}]}` | POST | add upgrade, view updater |
 | `client-upgrades/` (`q`, `updater`, `client`), `client-upgrades/<id>/` | GET | view upgrade |
 | `client-upgrades/` | POST | add upgrade |

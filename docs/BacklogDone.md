@@ -6,6 +6,9 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Clients | Updater rollout tick-list searches name, Client ID and Group with the picker's shared `filterClients` | small fix | done
+- Clients | Client picker shows Create unless the text is an existing client's exact name (open or closed) or looks like a Client ID | small fix | done
+- Clients | Security review of the Tasklogger import and the picker search (input handling, import-tasklogger.ps1, backup before -Apply, no phones/emails/contacts stored) | review | done: no clear bugs; notes: import reads only 6 named columns, imports/ and backend/backups/ are gitignored, -Apply makes an integrity-checked online backup first, review CSVs opened in Excel could run a leading =/+/-/@ cell as a formula (not fixed), a closed row's Group from closed-names.csv is not length-checked (longest on dev is 107 of 150)
 - Clients | Import Lebanon companies from Tasklogger with Client ID, Silverlight, Closed and Blacklisted markers | feature | done
 - Frontend | Split AppRouter.jsx into page and shared component files | refactor | done
 - Deployment | rollback.ps1 asks the media restore question only after a database restore | small fix | done (not yet run on the server)
