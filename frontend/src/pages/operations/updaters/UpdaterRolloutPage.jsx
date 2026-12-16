@@ -9,6 +9,7 @@ import { Shell } from "../../../components/layout/Shell";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { ClientMarkers } from "../../../components/common/ClientMarkers";
 import { clientFlags, clientNameWithMarkers } from "../../../utils/clientMarkers";
+import { filterClients } from "../../../utils/clientSearch";
 import { firstApiError } from "../../../utils/apiErrors";
 import { updaterIdFromPath } from "./UpdaterDetailPage";
 
@@ -127,10 +128,9 @@ export function UpdaterRolloutPage({ data }) {
 
   const clients = candidates.value || [];
   const byId = new Map(clients.map((client) => [client.id, client]));
-  const term = search.trim().toLowerCase();
   // Closed clients are listed only on request; one already ticked stays ticked.
   const offered = includeClosed ? clients : clients.filter((client) => !clientFlags(client.id).is_closed);
-  const matches = term ? offered.filter((client) => client.name.toLowerCase().includes(term)) : offered;
+  const matches = filterClients(offered, search);
   const notYet = offered.filter((client) => !client.existing);
   const chosen = selected.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   const skipCount = chosen.filter((client) => client.existing).length;

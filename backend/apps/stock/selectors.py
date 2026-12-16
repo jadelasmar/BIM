@@ -376,6 +376,8 @@ def rollout_candidates(updater):
             {
                 "id": client.pk,
                 "name": client.name,
+                "client_code": client.client_code,
+                "group": client.group,
                 "current_version": version.updater.number if version and version.updater else None,
                 "existing": {
                     "id": record.pk,

@@ -160,7 +160,6 @@ class ClientPickerSearchRuleTests(TestCase):
             with self.subTest(query):
                 result = self.search(query)
                 self.assertEqual(result["matches"], [1])
-                self.assertFalse(result["canCreate"])
 
     def test_only_closed_matches_offers_to_show_them_not_create(self):
         for query in ("old bak", "OLD303", "crumbs"):
@@ -168,7 +167,6 @@ class ClientPickerSearchRuleTests(TestCase):
                 result = self.search(query)
                 self.assertEqual(result["matches"], [])
                 self.assertGreater(result["closedMatches"], 0)
-                self.assertFalse(result["canCreate"])
         self.assertEqual(self.search("crumbs")["closedMatches"], 2)
         included = self.search("crumbs", include_closed=True)
         self.assertEqual((included["matches"], included["closedMatches"]), ([2, 3], 0))
@@ -179,17 +177,25 @@ class ClientPickerSearchRuleTests(TestCase):
         self.assertEqual((result["matches"], result["closedMatches"]), ([5], 2))
         self.assertEqual(self.search("old bak")["closedMatches"], 0)
 
-    def test_create_only_when_nothing_matches_and_never_for_a_client_id(self):
-        fresh = self.search("Brand New Place")
-        self.assertTrue(fresh["canCreate"])
-        self.assertEqual(fresh["emptyText"], "No matches found.")
-        for query in ("ABC123", "abc1", " Xyz999 "):
+    def test_create_unless_exact_name_or_client_id(self):
+        # Partial matches (name, Client ID or Group) no longer block Create.
+        for query in ("zed caf", "zed brand", "old bak", "crumbs", "Cafe 24", "Brand New Place"):
+            with self.subTest(query):
+                result = self.search(query)
+                self.assertTrue(result["canCreate"])
+                self.assertEqual(result["emptyText"], "No matches found.")
+        # An exact name blocks it, case and spacing aside, open or closed.
+        for query in ("Zed Cafe", " zed CAFE ", "old bakery", "Plain", "Old Bakery - Two"):
+            with self.subTest(query):
+                self.assertFalse(self.search(query)["canCreate"])
+        self.assertFalse(self.search("old bakery", include_closed=True)["canCreate"])
+        # Anything that looks like a Client ID blocks it, known or not.
+        for query in ("ZED101", "zed1", "ABC123", "abc1", " Xyz999 "):
             with self.subTest(query):
                 result = self.search(query)
                 self.assertFalse(result["canCreate"])
                 self.assertEqual(result["emptyText"], "No client with that ID")
         self.assertFalse(self.search("")["canCreate"])
-        self.assertTrue(self.search("Cafe 24")["canCreate"])
 
 
 class ClientPickerSourceTests(TestCase):
@@ -200,6 +206,7 @@ class ClientPickerSourceTests(TestCase):
         self.assertIn("includeClosed ? undefined : (client) => flagsOf(client).is_closed", picker)
         self.assertIn("Include closed", picker)
         self.assertIn("search={searchClients}", picker)
+        self.assertIn("filterClients(offered, search)", react_declarations("UpdaterRolloutPage"))
         self.assertIn("onShowHidden={() => setIncludeClosed(true)}", picker)
         self.assertIn("closed ${count === 1 ?", picker)
         self.assertIn("warnBlacklisted && selectedFlags?.is_blacklisted", picker)
