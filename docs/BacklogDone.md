@@ -6,6 +6,8 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Clients | Groups: 1,380 of 1,632 are single-client (dev, 2026-12-16); the import takes Group from Tasklogger's `company` column (cleaned of SAL/SARL/MOF), which is often the legal owner, not the brand (e.g. Group "Names Matter" for Forty Licks Tavern). Decide whether to re-group by hand or from business_name | feature | done: the import leaves a one-client Group blank (decision 2026-12-16); `--groups-report` lists the Groups with 2+ clients for hand review; the import also puts the Tasklogger company in new clients' notes
+- Clients | Clients page Group filter is searchable (`SearchableCreatableSelect`, all groups listed, "All groups" entry) | small fix | done
 - Clients | Updater rollout tick-list searches name, Client ID and Group with the picker's shared `filterClients` | small fix | done
 - Clients | Client picker shows Create unless the text is an existing client's exact name (open or closed) or looks like a Client ID | small fix | done
 - Clients | Security review of the Tasklogger import and the picker search (input handling, import-tasklogger.ps1, backup before -Apply, no phones/emails/contacts stored) | review | done: no clear bugs; notes: import reads only 6 named columns, imports/ and backend/backups/ are gitignored, -Apply makes an integrity-checked online backup first, review CSVs opened in Excel could run a leading =/+/-/@ cell as a formula (not fixed), a closed row's Group from closed-names.csv is not length-checked (longest on dev is 107 of 150)

@@ -6,7 +6,7 @@ import { ClickableRow } from "../../components/common/links";
 import { Shell } from "../../components/layout/Shell";
 import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { formatCount } from "../../utils/formatters";
-import { SelectInput } from "../../components/common/forms";
+import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
 import {
   CLIENT_FILTERS,
   clientFilterFromUrl,
@@ -97,7 +97,17 @@ export function MasterDataListPage({ data, type }) {
           />
           {isClients ? (
             <div className="md:w-72">
-              <SelectInput value={group} onChange={chooseGroup} options={clientGroupOptions(records, group)} placeholder="All groups" />
+              <SearchableCreatableSelect
+                ariaLabel="Group"
+                value={group}
+                onChange={chooseGroup}
+                options={clientGroupOptions(records, group)}
+                getOptionLabel={(option) => option[1]}
+                getOptionValue={(option) => option[0]}
+                maxOptions={Infinity}
+                clearLabel="All groups"
+                placeholder="All groups"
+              />
             </div>
           ) : null}
           <span className="text-xs text-zinc-500">{formatCount(shown.length)} {isClients ? "shown" : "active"}</span>

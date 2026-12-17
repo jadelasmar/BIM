@@ -3,6 +3,8 @@ import { Plus, Search } from "../../constants/icons";
 
 export function SearchableCreatableSelect({
   label,
+  // For a select with no visible label (a filter): names the input for screen readers.
+  ariaLabel,
   required = false,
   value,
   onChange,
@@ -18,6 +20,10 @@ export function SearchableCreatableSelect({
   search,
   hiddenMatchesText,
   onShowHidden,
+  // How many matches the list shows before the visitor types more.
+  maxOptions = 8,
+  // A first entry that clears the choice (a filter's "All groups"); needs no onCreate.
+  clearLabel,
   onCreate,
   placeholder,
   helperText,
@@ -36,7 +42,7 @@ export function SearchableCreatableSelect({
     ? found.matches
     : options.filter((option) => !isOptionHidden?.(option) && getOptionLabel(option).toLowerCase().includes(normalizedQuery));
   const closedMatches = found?.closedMatches || 0;
-  const visibleOptions = filteredOptions.slice(0, 8);
+  const visibleOptions = filteredOptions.slice(0, maxOptions);
   const isNew = found
     ? found.canCreate
     : Boolean(trimmedQuery) && !options.some((option) => getOptionLabel(option).trim().toLowerCase() === normalizedQuery);
@@ -67,14 +73,17 @@ export function SearchableCreatableSelect({
   return (
     <div className="relative">
       <label className="block">
-        <span className="text-sm font-semibold text-white">
-          {label}
-          {required ? <span className="text-[var(--bim-orange-text)]">*</span> : null}
-        </span>
-        <span className="relative mt-2 block">
+        {label ? (
+          <span className="text-sm font-semibold text-white">
+            {label}
+            {required ? <span className="text-[var(--bim-orange-text)]">*</span> : null}
+          </span>
+        ) : null}
+        <span className={`relative block ${label ? "mt-2" : ""}`}>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600" />
           <input
             disabled={disabled}
+            aria-label={label ? undefined : ariaLabel}
             value={open ? query : selected ? getOptionLabel(selected) : ""}
             onFocus={() => {
               if (disabled) return;
@@ -107,6 +116,21 @@ export function SearchableCreatableSelect({
       {open && !disabled ? (
         <div className="absolute z-30 mt-2 max-h-72 w-full overflow-auto rounded-md border border-nexus-line bg-nexus-panel p-1 shadow-panel">
           {loading ? <div className="px-3 py-2 text-sm text-zinc-400">Loading...</div> : null}
+          {!loading && clearLabel && !trimmedQuery ? (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange("");
+                setQuery("");
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm text-zinc-200 hover:bg-nexus-panel2"
+            >
+              <span className="min-w-0 truncate">{clearLabel}</span>
+              {!value ? <span className="text-xs text-[var(--bim-orange-text)]">Selected</span> : null}
+            </button>
+          ) : null}
           {!loading && visibleOptions.length ? (
             visibleOptions.map((option) => (
               <button
