@@ -17,6 +17,7 @@ from apps.stock.tasklogger_import import (
     read_existing_review,
     read_open_review,
     read_rows,
+    write_groups_report,
 )
 
 
@@ -35,6 +36,7 @@ class Command(BaseCommand):
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--dry-run", action="store_true", help="Report only (the default).")
         mode.add_argument("--apply", action="store_true", help="Write the changes.")
+        parser.add_argument("--groups-report", help="Also write every Group with 2+ clients (group, count, names, Client IDs, companies) to this CSV; report only.")
         parser.add_argument("--report", help="Write the full report to this file (UTF-8); print the totals only.")
 
     def handle(self, *args, **options):
@@ -59,6 +61,11 @@ class Command(BaseCommand):
         if options["apply"]:
             apply_plan(plan)
         lines = format_report(plan, applied=options["apply"])
+        if options["groups_report"]:
+            try:
+                write_groups_report(options["groups_report"], plan)
+            except OSError as exc:
+                raise CommandError(str(exc)) from exc
 
         if options["report"]:
             with open(options["report"], "w", encoding="utf-8") as handle:

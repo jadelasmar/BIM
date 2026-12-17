@@ -84,8 +84,22 @@ Write-Host "`n--- apply ---"
 if ($LASTEXITCODE -ne 0) { Fail "the import failed. It runs as one transaction, so nothing was written. Backup: $backup" }
 
 Write-Host "`n--- rerun: should create 0 and change 0 ---"
-& $PythonExe manage.py import_tasklogger_clients $Source --apply --report (Join-Path $ImportDir "apply-rerun.txt")
+$rerunReport = Join-Path $ImportDir "apply-rerun.txt"
+& $PythonExe manage.py import_tasklogger_clients $Source --apply --report $rerunReport
 if ($LASTEXITCODE -ne 0) { Fail "the rerun failed. The first run was applied; backup: $backup" }
+
+# The rerun must find everything the first run wrote. Anything created or changed means the import is not stable.
+$rerunText = Get-Content -LiteralPath $rerunReport -Raw -Encoding UTF8
+$created = [regex]::Match($rerunText, "(?m)^Clients created: (\d+)")
+$changed = [regex]::Match($rerunText, "\(changed: (\d+)\)")
+$grouped = [regex]::Match($rerunText, "(?m)^Unlinked existing clients given a Group: (\d+)")
+if (-not ($created.Success -and $changed.Success -and $grouped.Success)) {
+    Fail "could not read the totals in $rerunReport, so the rerun check was not done. The import was applied; backup: $backup"
+}
+if ([int]$created.Groups[1].Value -ne 0 -or [int]$changed.Groups[1].Value -ne 0 -or [int]$grouped.Groups[1].Value -ne 0) {
+    Fail ("the rerun was not clean: created {0}, changed {1}, given a Group {2} (all three should be 0). The import was applied and is NOT stable; do not run it again. Look at {3}. Backup: {4}" -f $created.Groups[1].Value, $changed.Groups[1].Value, $grouped.Groups[1].Value, $rerunReport, $backup)
+}
+Write-Host "Rerun check passed: 0 created, 0 changed." -ForegroundColor Green
 
 Write-Host "`nDone. Full report: $report"
 Write-Host "Backup before the import: $backup"

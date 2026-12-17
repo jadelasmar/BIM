@@ -424,6 +424,105 @@ class TaskloggerImportTests(TestCase):
         self.assertIn("Clients created: 0", again)
         self.assertIn("Rows already imported (found by Client ID): 6", again)
 
+    def test_a_group_held_by_one_client_is_left_blank_and_a_shared_group_is_kept(self):
+        joes = Client.objects.create(name="Joe's Cafe")
+        self._review(
+            self._row("S1", "Solo SARL", "Solo Downtown"),
+            self._row("P1", "Pair SAL", "Pair North"),
+            self._row("P2", "Pair SAL", "Pair South"),
+            self._row("J1", "Joes Cafe", "Joes Cafe"),
+            self._row("R1", "Reviewed", "Reviewed One"),
+            self._row("R2", "Reviewed", "Reviewed Two"),
+            self._row("C1", "Pair SAL", "Pair East", closed="1"),
+            self._row("C2", "Lonely", "Lonely Place", closed="1"),
+        )
+        # A reviewed group is held to the same rule: R1 is moved to a group nobody else has.
+        self._edit(self.open_path, lambda row: row.update(approved_group="Moved") if row["client_id"] == "R1" else None)
+        self._edit(
+            self.open_path,
+            lambda row: row.update(link_existing_client="Joe's Cafe") if row["client_id"] == "J1" else None,
+        )
+
+        dry = self._import()
+        self.assertIn("Groups with 2+ clients: 1; left blank because only one client holds them: 5", dry)
+        self.assertFalse(Client.objects.exclude(pk=joes.pk).exists())
+
+        self._import(apply=True)
+
+        joes.refresh_from_db()
+        groups = {client.client_code: client.group for client in Client.objects.exclude(pk=joes.pk)}
+        self.assertEqual(
+            groups,
+            {"S1": "", "P1": "Pair", "P2": "Pair", "R1": "", "R2": "", "C1": "Pair", "C2": ""},
+        )
+        self.assertEqual((joes.client_code, joes.group), ("J1", ""))
+
+    def test_a_shared_group_counts_clients_found_by_name_and_clients_linked(self):
+        Client.objects.create(name="Twin Two")
+        linked = Client.objects.create(name="Twin Existing")
+        self._review(
+            self._row("T1", "Twin Two", "Twin Two North"),
+            self._row("T2", "Twin Two", "Twin Two Link"),
+        )
+        self._edit(
+            self.open_path,
+            lambda row: row.update(link_existing_client="Twin Existing") if row["client_id"] == "T2" else None,
+        )
+
+        self._import(apply=True)
+
+        linked.refresh_from_db()
+        # T1 is created, "Twin Two" (unlinked, named like the brand) is given the Group, T2 links: 3 clients.
+        self.assertEqual(linked.group, "Twin Two")
+        self.assertEqual(
+            {c.name: c.group for c in Client.objects.all()},
+            {"Twin Two": "Twin Two", "Twin Existing": "Twin Two", "Twin Two - North": "Twin Two"},
+        )
+
+    def test_new_clients_get_the_tasklogger_company_in_their_notes(self):
+        self._review(
+            self._row("A1", "Acme SARL - MOF# 12", "Acme Hamra SARL - MOF# 12"),
+            self._row("A2", "Plain Co", "Plain Co"),
+            self._row("A3", "Gone SAL", "Gone Place", closed="1"),
+        )
+        self._import(apply=True)
+
+        notes = {client.client_code: client.notes for client in Client.objects.all()}
+        self.assertEqual(notes["A1"], "Acme Hamra SARL - MOF# 12 (Tasklogger company: Acme SARL - MOF# 12)")
+        self.assertEqual(notes["A2"], "Plain Co (Tasklogger company: Plain Co)")
+        self.assertEqual(notes["A3"], "Tasklogger company: Gone SAL")
+
+    def test_a_closed_names_group_that_is_too_long_is_refused(self):
+        self._review(self._row("A1", "Acme"), self._row("A2", "Acme Old", "Acme Old Place", closed="1"))
+        longest = Client._meta.get_field("group").max_length
+        (self.folder / "closed-names.csv").write_text(
+            "client_id,name,group" + chr(10) + "A2,Acme - Old," + "G" * (longest + 1) + chr(10), encoding="utf-8"
+        )
+
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("import_tasklogger_clients", str(self.path), "--apply", stdout=out)
+        self.assertIn("closed-names.csv line 2 [A2]: group is too long", out.getvalue())
+        self.assertFalse(Client.objects.exists())
+
+    def test_the_groups_report_lists_only_groups_with_two_or_more_clients(self):
+        self._review(
+            self._row("P1", "Pair SAL", "Pair North"),
+            self._row("P2", "Pair SAL", "Pair South"),
+            self._row("S1", "Solo", "Solo Place"),
+        )
+        target = self.folder / "review-groups.csv"
+        out = StringIO()
+        call_command("import_tasklogger_clients", str(self.path), "--groups-report", str(target), stdout=out)
+
+        rows = self._read(target)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            (rows[0]["group"], rows[0]["client_count"], rows[0]["client_names"], rows[0]["client_ids"], rows[0]["tasklogger_companies"]),
+            ("Pair", "2", "Pair - North | Pair - South", "P1 | P2", "Pair SAL"),
+        )
+        self.assertFalse(Client.objects.exists())
+
     def test_it_refuses_blank_or_duplicated_names_and_lists_the_rows(self):
         Client.objects.create(name="Taken")
         self._review(
@@ -494,12 +593,12 @@ class TaskloggerImportTests(TestCase):
             client.refresh_from_db()
         self.assertEqual(
             (joes.name, joes.client_code, joes.group, joes.is_silverlight, joes.is_blacklisted, joes.is_closed, joes.isactive),
-            ("Joe's Cafe", "J1", "Joes Cafe", True, True, False, False),
+            ("Joe's Cafe", "J1", "", True, True, False, False),
         )
         self.assertEqual((hayat.name, hayat.client_code, hayat.group), ("Hayat Doner", "H1", "Hayat Doner"))
         self.assertEqual(
             (coded.name, coded.client_code, coded.group, coded.is_closed, coded.is_silverlight, coded.is_blacklisted),
-            ("Has Code", "K1", "Keeper", True, True, True),
+            ("Has Code", "K1", "", True, True, True),
         )
         self.assertEqual(
             sorted(Client.objects.exclude(pk__in=[joes.pk, hayat.pk, coded.pk]).values_list("name", "client_code")),
@@ -592,8 +691,8 @@ class TaskloggerImportTests(TestCase):
         self.assertEqual((has_group.group, other.group), ("Mine", ""))
         self.assertEqual(
             {c.client_code: (c.name, c.group) for c in Client.objects.exclude(pk__in=[chain.pk, has_group.pk, other.pk])},
-            {"H1": ("Hayat Doner - Bliss", "Hayat Doner"), "K1": ("Chain Two - North", "Chain Two"),
-             "X1": ("24/7 - Gemayzeh", "24/7"), "X2": ("Other - Place", "Other"),
+            {"H1": ("Hayat Doner - Bliss", "Hayat Doner"), "K1": ("Chain Two - North", ""),
+             "X1": ("24/7 - Gemayzeh", ""), "X2": ("Other - Place", ""),
              "Z1": ("Brand Z - North", "Brand Z"), "Z2": ("Brand Z", "Brand Z")},
         )
         self.assertIn("given a Group: 1 (left alone: 2)", report)

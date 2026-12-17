@@ -414,9 +414,12 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
 
     named = {entry["client_id"].casefold(): entry for entry in closed_names}
     known = {row["client_id"].casefold() for row in all_rows}
+    max_group = Client._meta.get_field("group").max_length
     for key, entry in named.items():
         if key not in known:
             problem(f"{CLOSED_NAMES_FILE} line {entry['line']} [{entry['client_id']}]", "not in the Tasklogger file")
+        elif len(entry["group"]) > max_group:
+            problem(f"{CLOSED_NAMES_FILE} line {entry['line']} [{entry['client_id']}]", "group is too long")
     for key, entry in out.items():
         if key not in known:
             problem(f"excluded-rows line {entry['line']} [{entry['client_id']}]", "not in the Tasklogger file")
@@ -442,7 +445,7 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
             problem(where, f"approved_name is longer than {max_name} characters")
         else:
             approved[normalize_name(entry["approved_name"])].append(entry)
-        if len(entry["approved_group"]) > Client._meta.get_field("group").max_length:
+        if len(entry["approved_group"]) > max_group:
             problem(where, "approved_group is too long")
     for entries in approved.values():
         if len(entries) > 1:
@@ -468,6 +471,7 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
 
     # --- links: an existing BIM client to the Tasklogger row it is
     links = {}  # client pk -> (source row, how)
+    link_groups = {}  # client pk -> the Group its row gives it
     row_client = {}  # row key -> client pk
 
     def link(client, row, how, where):
@@ -528,6 +532,7 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
             continue
         entry = review_by_id.get(row["client_id"].casefold())
         group = entry["approved_group"] if entry else closed_group(row)
+        link_groups[pk] = group
         markers = _markers(row)
         changes = {}
         if client.client_code.casefold() != row["client_id"].casefold():
@@ -646,8 +651,51 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
             taken.add(normalize_name(name))
             create.append((row, {**_new_values(row, name, item["brand"]), "client_code": ""}, "repeat"))
 
+    # A Group needs 2+ clients (imported or linked): a Group held by one is left blank.
+    # Group is the brand, not the legal owner, so a one-client "brand" is only noise.
+    holders = []  # (Group, client name, Client ID, Tasklogger company)
+    for row, values, _rule in create:
+        holders.append((values["group"], values["name"], values["client_code"], row["company"]))
+    for row, client, _changes, _how in changes_by_client:
+        holders.append((link_groups[client.pk], client.name, row["client_id"], row["company"]))
+    for client, group in grouped:
+        holders.append((group, client.name, client.client_code, ""))
+    members = defaultdict(list)
+    for holder in holders:
+        if holder[0]:
+            members[normalize_name(holder[0])].append(holder)
+    single = {key for key, found in members.items() if len(found) < 2}
+    blanked = sorted({found[0][0] for key, found in members.items() if key in single}, key=normalize_name)
+    for _row, values, _rule in create:
+        if values["group"] and normalize_name(values["group"]) in single:
+            values["group"] = ""
+    for _row, client, changes, _how in changes_by_client:
+        if normalize_name(link_groups[client.pk]) in single:
+            changes.pop("group", None)
+    kept_grouped = []
+    for client, group in grouped:
+        if normalize_name(group) in single:
+            untouched.append((client, f"Group {group} would have only one client"))
+        else:
+            kept_grouped.append((client, group))
+    grouped = kept_grouped
+    shared_groups = [
+        {
+            "group": Counter(h[0] for h in found).most_common(1)[0][0],
+            "clients": len(found),
+            "names": [h[1] for h in found],
+            "client_ids": [h[2] for h in found if h[2]],
+            "companies": sorted({h[3] for h in found if h[3]}),
+        }
+        for key, found in members.items()
+        if key not in single
+    ]
+    shared_groups.sort(key=lambda item: (-item["clients"], normalize_name(item["group"])))
+
     return {
         "problems": problems,
+        "shared_groups": shared_groups,
+        "blanked_groups": blanked,
         "excluded": [by_all for by_all in all_rows if by_all["client_id"].casefold() in out],
         "excluded_reasons": {key: entry["reason"] for key, entry in out.items()},
         "create": create,
@@ -663,13 +711,21 @@ def plan_import(source_rows, open_review, existing_review, excluded=(), closed_n
     }
 
 
+def _notes(row, name):
+    """The business name (when it differs from the client's name) with the Tasklogger company beside it."""
+    business, company = row["business_name"], row["company"]
+    business = business if business and normalize_name(business) != normalize_name(name) else ""
+    if business and company:
+        return f"{business} (Tasklogger company: {company})"
+    return business or (f"Tasklogger company: {company}" if company else "")
+
+
 def _new_values(row, name, group):
-    business = row["business_name"]
     return {
         "name": name,
         "client_code": row["client_id"],
         "group": group,
-        "notes": business if business and normalize_name(business) != normalize_name(name) else "",
+        "notes": _notes(row, name),
         **_markers(row),
     }
 
@@ -687,6 +743,27 @@ def apply_plan(plan):
         update_client(client, changed_by=None, group=group)
 
 
+GROUPS_COLUMNS = ("group", "client_count", "client_names", "client_ids", "tasklogger_companies")
+
+
+def write_groups_report(path, plan):
+    """review-groups.csv: every Group the import would leave with 2+ clients (report only,
+    nothing reads it back). UTF-8 with BOM so Excel opens it."""
+    with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=GROUPS_COLUMNS)
+        writer.writeheader()
+        for item in plan["shared_groups"]:
+            writer.writerow(
+                {
+                    "group": item["group"],
+                    "client_count": item["clients"],
+                    "client_names": " | ".join(item["names"]),
+                    "client_ids": " | ".join(item["client_ids"]),
+                    "tasklogger_companies": " | ".join(item["companies"]),
+                }
+            )
+
+
 TOTALS_END = "Linked to existing clients (client <- Tasklogger row):"
 
 
@@ -702,6 +779,7 @@ def format_report(plan, applied):
         f" (open, as approved: {kinds['open']}; closed: {kinds['closed']};"
         f" closed with Client ID appended: {kinds['shared']}; repeated Client ID, created without one: {kinds['repeat']})",
         f"Existing clients {done}linked: {len(link)} ({done}changed: {changed})",
+        f"Groups with 2+ clients: {len(plan['shared_groups'])}; left blank because only one client holds them: {len(plan['blanked_groups'])}",
         f"Unlinked existing clients {done}given a Group: {len(plan['grouped'])} (left alone: {len(plan['untouched'])})",
         f"Closed names changed by the brand naming rules: {len(plan['renamed'])}",
         f"Rows already imported (found by Client ID): {len(plan['already'])}",
@@ -720,6 +798,8 @@ def format_report(plan, applied):
         lines.append(f"  {client.name} <- {row['business_name'] or row['company']} [{row['client_id']}] ({how}); {fields or 'no change'}")
     lines += ["", "Existing clients given a Group only (not linked):"]
     lines += [f"  {client.name}: Group={group}" for client, group in plan["grouped"]]
+    lines += ["", "Groups left blank (only one client would hold them):"]
+    lines += [f"  {group}" for group in plan["blanked_groups"]]
     lines += ["", "Existing clients left without a change:"]
     lines += [f"  {client.name}: {why}" for client, why in plan["untouched"]]
     lines += ["", "Closed names changed by the brand naming rules (before -> after):"]
