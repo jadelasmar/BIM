@@ -2816,6 +2816,7 @@ CLIENT_REQUEST_HISTORY_FIELDS = (
     ("request_date", "Request date"),
     ("client", "Client"),
     ("reference", "Reference"),
+    ("quotation_number", "Quotation #"),
     ("handled_by", "Handled by"),
     ("status", "Stage"),
     ("po_sent_date", "PO sent date"),
@@ -2826,6 +2827,9 @@ CLIENT_REQUEST_HISTORY_FIELDS = (
     ("expected_date", "Expected date"),
     ("received_date", "Received date"),
     ("filled_from_stock", "Filled from stock"),
+    ("accounting_sent_date", "Sent to accounting date"),
+    ("invoice_number", "Invoice number"),
+    ("invoice_date", "Invoice date"),
     ("delivered_date", "Delivered date"),
     ("cancel_reason", "Cancel reason"),
     ("notes", "Notes"),
@@ -2835,6 +2839,8 @@ CLIENT_REQUEST_NEXT_STAGE = {
     ClientRequest.STATUS_REQUESTED: ClientRequest.STATUS_WAITING_PO,
     ClientRequest.STATUS_WAITING_PO: ClientRequest.STATUS_PO_APPROVED,
     ClientRequest.STATUS_PO_APPROVED: ClientRequest.STATUS_ORDERED,
+    ClientRequest.STATUS_RECEIVED: ClientRequest.STATUS_SENT_TO_ACCOUNTING,
+    ClientRequest.STATUS_SENT_TO_ACCOUNTING: ClientRequest.STATUS_INVOICED,
 }
 
 # The fields each manual stage asks for, all required once the stage is reached
@@ -2850,7 +2856,25 @@ CLIENT_REQUEST_STAGE_FIELDS = {
         ("supplier", "Supplier"),
         ("expected_date", "Expected date"),
     ),
+    ClientRequest.STATUS_SENT_TO_ACCOUNTING: (
+        ("accounting_sent_date", "Sent to accounting date"),
+    ),
+    ClientRequest.STATUS_INVOICED: (
+        ("invoice_number", "Invoice number"),
+        ("invoice_date", "Invoice date"),
+    ),
 }
+
+# The text fields among the stage fields: cleared to "" rather than None.
+CLIENT_REQUEST_TEXT_STAGE_FIELDS = {"po_number", "invoice_number"}
+
+# The stages after Received, in order, and their dates in the order they must
+# happen: (field, label, name when "before the ...").
+CLIENT_REQUEST_READY_DATE_ORDER = (
+    ("received_date", "Received date", "received date"),
+    ("accounting_sent_date", "Sent to accounting date", "sent to accounting date"),
+    ("invoice_date", "Invoice date", "invoice date"),
+)
 
 # Stage fields that may stay empty. With no expected date an ordered request is
 # never overdue.
@@ -3001,12 +3025,15 @@ def sync_client_request(client_request, *, changed_by=None, on_date=None):
     if complete("delivered"):
         status = ClientRequest.STATUS_DELIVERED
     elif complete("filled"):
-        status = ClientRequest.STATUS_RECEIVED
+        # Received, or the stage after it already recorded by hand. Those
+        # fields survive a fall back below Received, so a refilled request
+        # returns to where it was.
+        status = client_request.ready_stage
     else:
         status = client_request.manual_stage
 
     delivered_date = None
-    if status in (ClientRequest.STATUS_RECEIVED, ClientRequest.STATUS_DELIVERED):
+    if status in (*ClientRequest.READY_STATUSES, ClientRequest.STATUS_DELIVERED):
         client_request.received_date = (
             client_request.received_date or on_date or timezone.localdate()
         )
@@ -3079,6 +3106,33 @@ def _validate_request_stages(client_request, stage):
         previous = (value, name)
 
 
+def _validate_ready_stages(client_request, stage):
+    """Every stage after Received up to `stage` has its fields, and the dates
+    from the received date on are in order."""
+    ready = ClientRequest.READY_STATUSES
+    reached = ready[1 : ready.index(stage) + 1]
+    for name in reached:
+        for field, label in CLIENT_REQUEST_STAGE_FIELDS[name]:
+            if not getattr(client_request, field):
+                raise ValidationError(f"{label} is required.")
+    previous = None
+    for field, label, name in CLIENT_REQUEST_READY_DATE_ORDER:
+        value = getattr(client_request, field)
+        if value is None:
+            continue
+        if previous and value < previous[0]:
+            raise ValidationError(f"{label} cannot be before the {previous[1]}.")
+        previous = (value, name)
+
+
+def _validate_client_request_stage(client_request, stage):
+    if stage in ClientRequest.READY_STATUSES:
+        _validate_request_stages(client_request, client_request.manual_stage)
+        _validate_ready_stages(client_request, stage)
+    else:
+        _validate_request_stages(client_request, stage)
+
+
 @transaction.atomic
 def create_client_request(
     *,
@@ -3087,6 +3141,7 @@ def create_client_request(
     client_name_input="",
     request_date=None,
     reference="",
+    quotation_number="",
     handled_by=None,
     notes="",
     created_by=None,
@@ -3100,6 +3155,7 @@ def create_client_request(
         client=client,
         request_date=request_date or timezone.localdate(),
         reference=(reference or "").strip(),
+        quotation_number=(quotation_number or "").strip(),
         handled_by=handled_by,
         notes=notes or "",
         created_by=created_by,
@@ -3174,6 +3230,7 @@ def update_client_request(
     client_name_input="",
     request_date=None,
     reference=None,
+    quotation_number=None,
     handled_by=_UNSET,
     notes=None,
     po_sent_date=None,
@@ -3183,6 +3240,9 @@ def update_client_request(
     supplier=None,
     supplier_name_input="",
     expected_date=None,
+    accounting_sent_date=None,
+    invoice_number=None,
+    invoice_date=None,
 ):
     """Edit the header, the lines, or the fields of a stage already reached.
     None means unchanged; stage fields can be corrected but not cleared."""
@@ -3208,6 +3268,8 @@ def update_client_request(
         client_request.request_date = request_date
     if reference is not None:
         client_request.reference = reference.strip()
+    if quotation_number is not None:
+        client_request.quotation_number = quotation_number.strip()
     if handled_by is not _UNSET:
         _check_assignee_choice(handled_by, client_request.handled_by_id)
         client_request.handled_by = handled_by
@@ -3238,6 +3300,29 @@ def update_client_request(
                 )
             setattr(client_request, field, value)
     _validate_request_stages(client_request, ClientRequest.MANUAL_STATUSES[reached])
+
+    # The stages after Received, reached when their fields are stored.
+    ready_values = {
+        "accounting_sent_date": accounting_sent_date,
+        "invoice_number": None if invoice_number is None else invoice_number.strip(),
+        "invoice_date": invoice_date,
+    }
+    ready = ClientRequest.READY_STATUSES
+    ready_reached = ready.index(client_request.ready_stage)
+    for index, stage in enumerate(ready[1:], start=1):
+        for field, label in CLIENT_REQUEST_STAGE_FIELDS[stage]:
+            value = ready_values[field]
+            if value is None:
+                continue
+            if index > ready_reached:
+                if value == "":
+                    continue
+                raise ValidationError(
+                    f"The request has not reached the stage that records the {label}."
+                )
+            setattr(client_request, field, value)
+    if ready_reached:
+        _validate_ready_stages(client_request, ready[ready_reached])
     client_request.save()
     _log_client_request(
         client_request,
@@ -3263,6 +3348,9 @@ def advance_client_request(
     supplier=None,
     supplier_name_input="",
     expected_date=None,
+    accounting_sent_date=None,
+    invoice_number="",
+    invoice_date=None,
 ):
     """Move one stage forward, taking only that stage's fields. The caller names
     the stage it expects, so a repeated submit cannot move the request twice.
@@ -3283,10 +3371,13 @@ def advance_client_request(
         "order_date": order_date,
         "supplier": supplier,
         "expected_date": expected_date,
+        "accounting_sent_date": accounting_sent_date,
+        "invoice_number": (invoice_number or "").strip(),
+        "invoice_date": invoice_date,
     }
     for field, _label in CLIENT_REQUEST_STAGE_FIELDS[to_stage]:
         setattr(client_request, field, values[field])
-    _validate_request_stages(client_request, to_stage)
+    _validate_client_request_stage(client_request, to_stage)
     client_request.status = to_stage
     client_request.save()
     _log_client_request(
@@ -3314,8 +3405,11 @@ def step_back_client_request(client_request, *, reason, changed_by=None):
 
     before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
     for field, _label in fields:
-        setattr(client_request, field, "" if field == "po_number" else None)
-    client_request.status = client_request.manual_stage
+        setattr(client_request, field, "" if field in CLIENT_REQUEST_TEXT_STAGE_FIELDS else None)
+    if client_request.status in ClientRequest.READY_STATUSES:
+        client_request.status = client_request.ready_stage
+    else:
+        client_request.status = client_request.manual_stage
     client_request.save()
     _log_client_request_event(client_request, "Step back reason", reason, changed_by)
     _log_client_request(

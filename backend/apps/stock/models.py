@@ -1646,6 +1646,8 @@ class ClientRequest(models.Model):
     STATUS_PO_APPROVED = "po_approved"
     STATUS_ORDERED = "ordered"
     STATUS_RECEIVED = "received"
+    STATUS_SENT_TO_ACCOUNTING = "sent_to_accounting"
+    STATUS_INVOICED = "invoiced"
     STATUS_DELIVERED = "delivered"
     STATUS_CANCELLED = "cancelled"
 
@@ -1655,13 +1657,19 @@ class ClientRequest(models.Model):
         (STATUS_PO_APPROVED, "PO approved"),
         (STATUS_ORDERED, "Ordered"),
         (STATUS_RECEIVED, "Received"),
+        (STATUS_SENT_TO_ACCOUNTING, "Sent to accounting"),
+        (STATUS_INVOICED, "Invoiced"),
         (STATUS_DELIVERED, "Delivered"),
         (STATUS_CANCELLED, "Cancelled"),
     ]
     # Moved by hand, one stage at a time, in this order.
     MANUAL_STATUSES = (STATUS_REQUESTED, STATUS_WAITING_PO, STATUS_PO_APPROVED, STATUS_ORDERED)
+    # Every unit is held for the client. Received is set by the stock records;
+    # the two after it are moved by hand (the serial list goes to accounting,
+    # then their invoice number is recorded).
+    READY_STATUSES = (STATUS_RECEIVED, STATUS_SENT_TO_ACCOUNTING, STATUS_INVOICED)
     # Still being worked on.
-    OPEN_STATUSES = (*MANUAL_STATUSES, STATUS_RECEIVED)
+    OPEN_STATUSES = (*MANUAL_STATUSES, *READY_STATUSES)
     # Stock can be received against these.
     RECEIVABLE_STATUSES = (STATUS_PO_APPROVED, STATUS_ORDERED)
 
@@ -1669,6 +1677,8 @@ class ClientRequest(models.Model):
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="requests")
     request_date = models.DateField(default=timezone.localdate)
     reference = models.CharField(max_length=200, blank=True)
+    # Our quotation's number, a reference only: no amounts are kept.
+    quotation_number = models.CharField("Quotation #", max_length=100, blank=True)
     handled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -1694,6 +1704,11 @@ class ClientRequest(models.Model):
     # Set by services.sync_client_request(), never by hand.
     received_date = models.DateField(blank=True, null=True)
     filled_from_stock = models.BooleanField(default=False)
+    # Moved by hand after Received. The invoice is accounting's document: only
+    # its number is kept, never an amount.
+    accounting_sent_date = models.DateField("Sent to accounting date", blank=True, null=True)
+    invoice_number = models.CharField(max_length=100, blank=True)
+    invoice_date = models.DateField(blank=True, null=True)
     delivered_date = models.DateField(blank=True, null=True)
 
     cancel_reason = models.TextField(blank=True)
@@ -1746,6 +1761,16 @@ class ClientRequest(models.Model):
         if self.po_sent_date:
             return self.STATUS_WAITING_PO
         return self.STATUS_REQUESTED
+
+    @property
+    def ready_stage(self):
+        """Where a request whose units are all held stands, read from what the
+        stages after Received recorded."""
+        if self.invoice_number:
+            return self.STATUS_INVOICED
+        if self.accounting_sent_date:
+            return self.STATUS_SENT_TO_ACCOUNTING
+        return self.STATUS_RECEIVED
 
     def get_filled_from_stock_display(self):
         return "Yes" if self.filled_from_stock else "No"

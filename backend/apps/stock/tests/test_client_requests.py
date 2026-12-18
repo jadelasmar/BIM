@@ -929,6 +929,8 @@ class ClientRequestDashboardTests(ClientRequestTestCase):
                 ("requests_po_approved", 0),
                 ("requests_ordered", 3),
                 ("requests_received", 2),
+                ("requests_sent_to_accounting", 0),
+                ("requests_invoiced", 0),
             ],
         )
         self.assertEqual(section["headline"]["value"], 8)

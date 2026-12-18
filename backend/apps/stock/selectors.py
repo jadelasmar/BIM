@@ -135,12 +135,13 @@ def long_held_reservation_count(days=STALE_RECORD_DAYS):
 CLIENT_REQUEST_PO_WAIT_DAYS = 3
 CLIENT_REQUEST_UNDELIVERED_DAYS = 7
 
-# name -> (status, date field, days): late once the date is more than that many
-# days ago. The Command Center counts and the list rows both use this.
+# name -> (statuses, date field, days): late once the date is more than that
+# many days ago. The Command Center counts and the list rows both use this.
+# "undelivered" counts from the received date through the accounting stages.
 CLIENT_REQUEST_ATTENTION = {
-    "waiting_po": (ClientRequest.STATUS_WAITING_PO, "po_sent_date", CLIENT_REQUEST_PO_WAIT_DAYS),
-    "overdue_order": (ClientRequest.STATUS_ORDERED, "expected_date", 0),
-    "undelivered": (ClientRequest.STATUS_RECEIVED, "received_date", CLIENT_REQUEST_UNDELIVERED_DAYS),
+    "waiting_po": ((ClientRequest.STATUS_WAITING_PO,), "po_sent_date", CLIENT_REQUEST_PO_WAIT_DAYS),
+    "overdue_order": ((ClientRequest.STATUS_ORDERED,), "expected_date", 0),
+    "undelivered": (ClientRequest.READY_STATUSES, "received_date", CLIENT_REQUEST_UNDELIVERED_DAYS),
 }
 
 
@@ -148,17 +149,17 @@ def client_request_attention(client_request, today=None):
     """The CLIENT_REQUEST_ATTENTION names that apply to this request."""
     today = today or timezone.localdate()
     names = []
-    for name, (status, field, days) in CLIENT_REQUEST_ATTENTION.items():
+    for name, (statuses, field, days) in CLIENT_REQUEST_ATTENTION.items():
         value = getattr(client_request, field)
-        if client_request.status == status and value and value < today - timedelta(days=days):
+        if client_request.status in statuses and value and value < today - timedelta(days=days):
             names.append(name)
     return names
 
 
 def client_request_attention_count(name):
-    status, field, days = CLIENT_REQUEST_ATTENTION[name]
+    statuses, field, days = CLIENT_REQUEST_ATTENTION[name]
     cutoff = timezone.localdate() - timedelta(days=days)
-    return ClientRequest.objects.filter(status=status, **{f"{field}__lt": cutoff}).count()
+    return ClientRequest.objects.filter(status__in=statuses, **{f"{field}__lt": cutoff}).count()
 
 
 def client_request_stage_counts():
