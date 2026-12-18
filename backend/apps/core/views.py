@@ -161,6 +161,7 @@ def _command_center_initial_data(
     inventory_href = reverse("inventory") if can_view_stock else None
     can_use_operations = user_can_use_stock_operations(request.user)
     operations_href = reverse("operations") if can_use_operations else None
+    can_view_orders = user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)
     can_access_admin = user.is_staff or user.is_superuser
     current_path = current_path or request.path
     total_products = metrics[0]["value"]
@@ -353,6 +354,7 @@ def _command_center_initial_data(
             "createRemoval": reverse("operations_create_removal"),
             "createClientReturn": reverse("operations_create_client_return"),
             "createClientUpgrade": reverse("operations_create_client_upgrade"),
+            "orders": reverse("orders"),
             "clientRequests": reverse("operations_client_requests"),
             "createClientRequest": reverse("operations_create_client_request"),
             "suppliers": reverse("suppliers"),
@@ -390,7 +392,13 @@ def _command_center_initial_data(
                     "active": current_path.startswith(reverse("operations")),
                     "enabled": can_use_operations,
                     **ui_item("operations"),
-                }
+                },
+                {
+                    "href": reverse("orders") if can_view_orders else None,
+                    "active": current_path.startswith(reverse("orders")),
+                    "enabled": can_view_orders,
+                    **ui_item("orders"),
+                },
             ],
             "secondary": [
                 ui_item(

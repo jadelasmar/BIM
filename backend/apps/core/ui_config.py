@@ -14,6 +14,11 @@ UI_TOKENS = {
         "icon": "workflow",
         "tone": "green",
     },
+    "orders": {
+        "name": "Orders",
+        "icon": "kanban",
+        "tone": "orange",
+    },
     "settings": {
         "name": "Settings",
         "icon": "settings",

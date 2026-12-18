@@ -245,3 +245,44 @@ class ClientRequestBoardPayloadTests(OrdersApiTestCase):
         edited = self.client.patch(self._url(request), {"invoice_number": "INV-6", "quotation_number": "Q-6"}, content_type="application/json")
         self.assertEqual(edited.status_code, 200, edited.content)
         self.assertEqual((edited.json()["invoice_number"], edited.json()["quotation_number"]), ("INV-6", "Q-6"))
+
+
+class OrdersPageTests(OrdersApiTestCase):
+    def test_orders_page_renders_shell_with_navigation(self):
+        self._login("page-support", "IT Support")
+
+        response = self.client.get("/orders/")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.context["initial_data"]
+        orders = next(item for item in data["navigation"]["primary"] if item["name"] == "Orders")
+        self.assertEqual((orders["href"], orders["active"], orders["enabled"]), ("/orders/", True, True))
+        self.assertEqual(data["routes"]["orders"], "/orders/")
+        operations = next(item for item in data["navigation"]["primary"] if item["name"] == "Operations")
+        self.assertFalse(operations["active"])
+
+    def test_viewer_sees_board_without_write_flags(self):
+        request, _reservation = self._received("VW-1")
+        self._login("page-viewer", "Viewer")
+
+        response = self.client.get("/orders/")
+        permissions = response.context["initial_data"]["permissions"]
+        self.assertTrue(permissions["canViewClientRequest"])
+        for flag in ("canEditClientRequest", "canReserveForClientRequest", "canReceiveFromRequest", "canCreateDelivery", "canCreateClientRequest"):
+            self.assertFalse(permissions[flag], flag)
+        refused = self._post(self._url(request, "advance"), {"to_stage": "sent_to_accounting", "accounting_sent_date": str(self.today)})
+        self.assertEqual(refused.status_code, 403)
+
+    def test_orders_nav_is_disabled_without_the_request_view_permission(self):
+        self._login("page-nobody", codenames=())
+
+        data = self.client.get("/").context["initial_data"]
+        orders = next(item for item in data["navigation"]["primary"] if item["name"] == "Orders")
+        self.assertEqual((orders["href"], orders["enabled"]), (None, False))
+
+    def test_command_center_card_opens_the_board(self):
+        self._login("page-cc", "IT Support")
+
+        data = self.client.get("/").context["initial_data"]
+        section = next(s for s in data["dashboard"]["sections"] if s["key"] == "client_requests")
+        self.assertEqual((section["href"], section["linkLabel"]), ("/orders/", "Open Orders board"))

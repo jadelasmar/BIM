@@ -6,6 +6,7 @@ from . import views
 urlpatterns = [
     path("", views.module_launcher, name="module_launcher"),
     path("api/command-center/", views.command_center_data, name="command_center_data"),
+    path("orders/", views.module_launcher, name="orders"),
     path("operations/", views.module_launcher, name="operations"),
     path("operations/pending/", views.module_launcher, name="operations_pending"),
     path("operations/client-requests/", views.module_launcher, name="operations_client_requests"),

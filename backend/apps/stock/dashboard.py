@@ -240,8 +240,9 @@ def client_requests_dashboard(user):
         "title": "Client Requests",
         "icon": "clipboard",
         "tone": "orange",
-        "href": page,
-        "linkLabel": "Open Client Requests",
+        # Client orders are worked from the Orders board.
+        "href": reverse("orders"),
+        "linkLabel": "Open Orders board",
         "headline": {
             "value": open_total,
             "label": "open request" if open_total == 1 else "open requests",
