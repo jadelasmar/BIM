@@ -488,18 +488,19 @@ Fields:
 
 - `request_number`
 - `client` (required, protected)
-- `request_date`, `reference` (free text, e.g. the email subject), `handled_by` (optional user), `notes`
+- `request_date`, `reference` (free text, e.g. the email subject), `quotation_number` (our quotation's number, a reference), `handled_by` (optional user), `notes`
 - `status`
 - `po_sent_date`, `po_approved_date`, `po_number` (accounting's purchase order, stored as a reference)
 - `order_date`, `supplier` (protected), `expected_date`
 - `received_date`, `filled_from_stock`, `delivered_date` (set by `services.sync_client_request()`, never by hand)
+- `accounting_sent_date`, `invoice_number`, `invoice_date` (migration `0054`; references only, no amounts)
 - `cancel_reason`, `cancelled_at`, `cancelled_by`
 - `created_by`, `crdate`
 
 Rules:
 
 - Numbers are generated as `REQ-YYYY-0001`, by the year of the request date.
-- Status is `requested`, `waiting_po`, `po_approved`, `ordered`, `received`, `delivered` or `cancelled`. The first four are moved by hand one at a time; each stage's fields are required and dates cannot go backwards.
+- Status is `requested`, `waiting_po`, `po_approved`, `ordered`, `received`, `sent_to_accounting`, `invoiced`, `delivered` or `cancelled`. The first four, and Sent to accounting and Invoiced, are moved by hand one at a time; each stage's fields are required and dates cannot go backwards. `READY_STATUSES` are Received, Sent to accounting and Invoiced.
 - `received`: every line is reserved for the client or delivered. `delivered`: every line is delivered. Otherwise the request is at the furthest stage whose date is filled.
 - Never deleted. History is in `RecordChange` with record type `client_request`.
 - Custom permission `step_back_clientrequest` (Administrator only).

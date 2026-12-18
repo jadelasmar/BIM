@@ -74,6 +74,7 @@ Important rendered routes:
 - `/operations/updaters/new/` Add Updater
 - `/operations/updaters/<id>/` Updater detail
 - `/operations/updaters/<id>/rollout/` Plan Rollout
+- `/orders/` Orders board (`?new=1` opens New order)
 - `/operations/client-requests/` Client Requests list
 - `/operations/client-requests/new/` New Client Request
 - `/operations/client-requests/<id>/` Client Request detail
@@ -310,6 +311,15 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 - The client detail page shows its deliveries, reservations, repairs and client returns (`ClientRecordSections.jsx`, via `?client=`), closed or not.
 - `components/party/ClientPicker.jsx` shows open clients plus an "Include closed" checkbox; with `warnBlacklisted` (delivery, reservation, client request) it shows a non-blocking warning for a blacklisted client. Its search rules are `searchClients` in `utils/clientSearch.js`: name, Client ID and Group all match; when only closed clients match it offers "N closed clients match — show them" (ticks Include closed); Create appears below the results unless the text equals an existing client's name (case and spacing aside, open or closed) or is shaped like a Client ID (3 letters + digits); partial matches do not block it. `filterClients` is the same name/Client ID/Group match, also used by the updater rollout tick-list. While the list is `NOT_LOADED` it shows Loading and offers nothing.
 
+## Orders board
+
+`pages/orders/`: `OrdersBoardPage.jsx` (page, rail, cards), `orderPanels.jsx` (the `OrderPanel` drawer and the Ask for PO, Record PO, Order, Reserve from stock, Receive and Record invoice panels), `orderDeliveryPanels.jsx` (Send to accounting with Copy / Print / Email, Deliver with optional signature, New order) and `ordersBoard.js` (columns, next step per stage, age thresholds, URL filters, accounting list text, reserve-oldest helper).
+
+- One card per open request in the column the server names (`board_column`), oldest first. Filters Everyone / Mine, search and client live in the URL (`mine`, `q`, `client`, plus `col` for the phone tab).
+- Each card has one outline button for its next step, shown only with the permission that step needs, plus Reserve from stock while something it needs is on the shelf. Every step opens a side panel; Save reloads the board.
+- Receive posts one receiving record (`request_line` on each item, so the units are reserved for the client). Deliver posts one delivery per reservation holding the order's units. Neither sends a cost or price. Email is a `mailto:` link; the app sends nothing.
+- Below `md` the rail becomes a tab list and one column shows at a time.
+
 ## Client requests
 
 In `pages/operations/client-requests/`, `components/client-requests/` and `utils/clientRequests.js`. Stage, progress and attention come from the server.
@@ -318,6 +328,7 @@ In `pages/operations/client-requests/`, `components/client-requests/` and `utils
 - New request: Request Date, Client, Reference, Handled By, Notes (summary in the same order). Product lines show `AvailableCount`.
 - Detail: `ClientRequestStageTrack` (what each stage recorded, "Skipped" for stages stock jumped over), next-step panel with only that stage's fields, products with availability, progress and **Reserve from stock** (the shared unit picker, capped at what the line needs), request details, linked reservations (with Create Delivery on active ones), receivings and deliveries, and `ClientRequestTimeline` (record history, oldest first, one entry per action). Edit Details sends only what changed. Step Back shows only to Administrators. On narrow screens the next step comes first.
 - Receive Stock: **From Request** (`ReceiveFromRequests`, shown when requests are waiting for stock and the user may receive them) adds one line per outstanding request product, prefills the supplier when they agree and the PO number(s) without replacing typed values, and sends `request_line`. `?request=<id>` preselects one. A receipt made only of request lines hides Destination.
+- Detail and list show **Quotation #**; the detail header and next-step panel link to the Orders board while the request is open. The next step covers Mark Sent to Accounting and Mark Invoiced (Invoice Number); Deliver shows from Received on and is the primary action once Invoiced.
 - Reservation, receiving and delivery detail pages show a **Client Request** row (`ClientRequestLinksRow`) linking back to their request(s) when linked.
 - Client page: **Open Requests** (`ClientRequestSection`). Operations page: New Client Request card with the open count.
 

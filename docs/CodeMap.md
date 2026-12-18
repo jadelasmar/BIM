@@ -69,6 +69,7 @@ Important routes:
 - `/operations/upgrades/`, `new/`, `<id>/`
 - `/operations/updaters/`, `new/`, `<id>/`, `<id>/rollout/`
 - `/operations/client-requests/`, `new/`, `<id>/`
+- `/orders/` (Orders board)
 - `/suppliers/`
 - `/suppliers/new/`
 - `/suppliers/<id>/`
@@ -201,6 +202,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/upgrades/` | list, detail, create, `upgradeForm.jsx` |
 | `operations/updaters/` | list, create, detail, Plan Rollout |
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
+| `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
 | `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx` |
 | `admin/`, `system/` | Settings; placeholder and not-found pages |
 
@@ -628,6 +630,10 @@ React Add Unit page
 ### Client Request
 
 ```text
+React Orders board panels
+  -> the same endpoints as the pages below: client-requests/<id>/advance/ and reserve/,
+     client-requests/ (New order), receiving-records/ with request_line, deliveries/ with from_reservation, signatures/
+
 React Client Request detail
   -> POST /api/stock/client-requests/<id>/advance/ -> services.advance_client_request()
   -> POST /api/stock/client-requests/<id>/reserve/ -> services.reserve_client_request_stock()

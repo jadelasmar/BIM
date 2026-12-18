@@ -30,9 +30,11 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - 2026-12-16 A Group needs 2+ clients: the Tasklogger import leaves a Group blank when only one imported or linked client would hold it. Group is the brand, not the legal owner (Tasklogger's `company` is often the legal owner).
 - 2026-12-16 The client picker offers Create below its results unless the typed text equals an existing client's name (case, spacing aside; open or closed) or looks like a Client ID. Partial matches no longer block it.
 - 2026-12-18 Group is the brand; for one owner running several brands, the owner.
+- 2026-12-18 Client orders are worked from the Orders board; invoice and quotation numbers are references only.
 
 ## Items
 
+- Receiving | One supplier delivery received against several orders at once | feature | open
 - Operations | Signature and printed note for Reservation and Repair | feature | open
 - Frontend | Lazy-load pages (React.lazy) to cut the large bundle warning | small fix | open
 - UI | Muted text (`text-zinc-500`, `bim-helper-text`) is 3.7:1 on the dark panel, below AA; raise app-wide | small fix | open

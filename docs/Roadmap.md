@@ -44,6 +44,7 @@ This roadmap documents product direction, not implementation history.
 - Operations page grouped by purpose with live counts and its open work
 - Stock for office employees: assign on receipt or from an employee reservation; undated assignments read "Assigned"
 - Client Requests (`ClientRequest`, `REQ-YYYY-####`, `/operations/client-requests/`): one request tracked from the client's email through PO, order, receiving and delivery. It reserves stock and receives through the existing workflows, stores only the PO number (no prices, approvals or payments) and has no email integration
+- Orders board (`/orders/`): the daily screen for client orders, one card per open request in the column of what it waits for (PO, order, supplier, accounting, invoice, delivery), with a side panel for each step. Adds the Sent to accounting and Invoiced stages and Quotation #; invoice and quotation numbers are references only
 
 ## Current Product Focus
 
@@ -55,6 +56,7 @@ StockMovement now records receiving, receiving cancellation, delivery, delivery 
 
 ## Near-Term Modules
 
+- In order: the Orders board (done), then the employees import, then the shell redesign (glass on the shell and KPI cards only)
 - Decide how permanently assigned items count in Pending Actions and open assignments (today they count like loans)
 - Better stock history views
 - Broader office stock polish around operational usability

@@ -198,11 +198,15 @@ Current ProductUnit status badges:
 
 Do not expose `returned` or `damaged` as active stock-unit badge statuses.
 
-Client request stage badges (`statusStyles.js`): `requested`, `waiting_po`, `po_approved`, `ordered`, plus the existing `received`, `delivered` and `cancelled`. Late requests add an `overdue` badge ("PO overdue", "Order overdue", "Delivery overdue").
+Client request stage badges (`statusStyles.js`): `requested`, `waiting_po`, `po_approved`, `ordered`, `sent_to_accounting`, `invoiced`, plus the existing `received`, `delivered` and `cancelled`. Late requests add an `overdue` badge ("PO overdue", "Order overdue", "Delivery overdue").
 
 ## Stage Track
 
 A record that moves through fixed stages shows them as one horizontal bar of segments (`ClientRequestStageTrack`), stacked vertically on narrow screens: green with a check for done, orange for current (`aria-current="step"`), muted for not reached, each with what that stage recorded under it. It is the only progress display on the page; do not repeat its facts in a detail card.
+
+## Board (Orders)
+
+The Orders board is a pipeline rail: the column headers line up as one track (a bar, what the column waits for, the count and the oldest card's age), doubling as the KPI strip and, below `md`, as the tab list. Cards and panels are solid (`bg-nexus-panel`, no glass). A card's left edge warns at 3 days in its column (amber) and turns red at 7, always with the words ("5 days here"), never colour alone. The card's next-step button is `outline`; solid orange is kept for the panel's Save. Side panels are a right drawer (480px, full width on a phone) over a dark scrim; Escape, the scrim and Close dismiss them.
 
 ## Client Markers
 
