@@ -3,10 +3,16 @@ board's payload (column, days in stage, held units) and the /orders/ page."""
 
 from datetime import timedelta
 
+from django.contrib.auth.models import Group, Permission, User
 from django.core.exceptions import ValidationError
 
 from ..models import ClientRequest, ReservationRecord, StockMovement
-from ..selectors import client_request_attention, client_request_attention_count
+from ..selectors import (
+    client_request_attention,
+    client_request_attention_count,
+    client_request_board_column,
+    client_request_days_in_stage,
+)
 from ..services import (
     cancel_client_request,
     release_reservation_record,
@@ -144,3 +150,98 @@ class ClientRequestAccountingStageTests(OrdersStageTestCase):
 
         self.assertIn("undelivered", client_request_attention(ClientRequest.objects.get(pk=request.pk)))
         self.assertEqual(client_request_attention_count("undelivered"), 1)
+
+
+class OrdersApiTestCase(OrdersStageTestCase):
+    BASE = "/api/stock/client-requests/"
+
+    def _login(self, username, group=None, codenames=()):
+        user = User.objects.create_user(username=username, password="test-pass")
+        # New users join Viewer automatically; set the groups explicitly.
+        user.groups.set([Group.objects.get(name=group)] if group else [])
+        for codename in codenames:
+            user.user_permissions.add(Permission.objects.get(codename=codename))
+        self.client.force_login(user)
+        return user
+
+    def _post(self, url, data):
+        return self.client.post(url, data, content_type="application/json")
+
+    def _url(self, request, action=""):
+        return f"{self.BASE}{request.pk}/{action + '/' if action else ''}"
+
+
+class ClientRequestBoardPayloadTests(OrdersApiTestCase):
+    def test_board_column_and_days_for_each_stage(self):
+        request = self._request()
+        expected = {
+            "requested": ("waiting_po", "request_date"),
+            "waiting_po": ("waiting_po", "po_sent_date"),
+            "po_approved": ("to_order", "po_approved_date"),
+            "ordered": ("waiting_supplier", "order_date"),
+            "received": ("to_accounting", "received_date"),
+            "sent_to_accounting": ("waiting_invoice", "accounting_sent_date"),
+            "invoiced": ("to_deliver", "invoice_date"),
+        }
+        for status, (column, field) in expected.items():
+            with self.subTest(status=status):
+                request.status = status
+                setattr(request, field, self.today - timedelta(days=4))
+                self.assertEqual(client_request_board_column(status), column)
+                self.assertEqual(client_request_days_in_stage(request, today=self.today), 4)
+        for status in ("delivered", "cancelled"):
+            self.assertIsNone(client_request_board_column(status))
+
+    def test_payload_lists_held_units_for_the_board(self):
+        request, reservation = self._received("HU-1")
+        self._login("board-support", "IT Support")
+
+        row = self.client.get(self.BASE, {"open": "1"}).json()[0]
+
+        self.assertEqual((row["board_column"], row["days_in_stage"]), ("to_accounting", 0))
+        self.assertEqual(
+            [(unit["serial_number"], unit["reservation"], unit["reservation_number"]) for unit in row["units"]],
+            [("HU-1", reservation.pk, reservation.reservation_number)],
+        )
+        self.assertEqual(row["units"][0]["product_name"], str(self.product))
+
+        self._login("board-narrow", codenames=("view_clientrequest",))
+        self.assertIsNone(self.client.get(self._url(request)).json()["units"])
+
+    def test_quotation_number_is_searchable(self):
+        request = self._request(quotation_number="Q-77")
+        self._request()
+        self._login("board-search", "IT Support")
+
+        listed = self.client.get(self.BASE, {"q": "q-77"}).json()
+        self.assertEqual([row["id"] for row in listed], [request.pk])
+        self.assertEqual(listed[0]["quotation_number"], "Q-77")
+        search = self.client.get("/api/stock/search/", {"q": "Q-77"}).json()
+        group = next(group for group in search["groups"] if group["key"] == "client_requests")
+        self.assertEqual([item["id"] for item in group["results"]], [request.pk])
+
+    def test_create_and_advance_api_take_the_new_fields(self):
+        self._login("board-api", "IT Support")
+        created = self._post(
+            self.BASE,
+            {"client": self.acme.pk, "quotation_number": "Q-5", "line_inputs": [{"product": self.product.pk, "quantity": 1}]},
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        request = ClientRequest.objects.get(pk=created.json()["id"])
+        self.assertEqual(request.quotation_number, "Q-5")
+        self._reserve(request, [self._unit("API-1")])
+
+        sent = self._post(self._url(request, "advance"), {"to_stage": "sent_to_accounting", "accounting_sent_date": str(self.today)})
+        self.assertEqual(sent.status_code, 200, sent.content)
+        invoiced = self._post(
+            self._url(request, "advance"),
+            {"to_stage": "invoiced", "invoice_number": "INV-5", "invoice_date": str(self.today)},
+        )
+        self.assertEqual(invoiced.status_code, 200, invoiced.content)
+        self.assertEqual(
+            (invoiced.json()["status"], invoiced.json()["invoice_number"], invoiced.json()["board_column"]),
+            ("invoiced", "INV-5", "to_deliver"),
+        )
+        edited = self.client.patch(self._url(request), {"invoice_number": "INV-6", "quotation_number": "Q-6"}, content_type="application/json")
+        self.assertEqual(edited.status_code, 200, edited.content)
+        self.assertEqual((edited.json()["invoice_number"], edited.json()["quotation_number"]), ("INV-6", "Q-6"))

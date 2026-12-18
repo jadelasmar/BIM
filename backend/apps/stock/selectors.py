@@ -162,6 +162,45 @@ def client_request_attention_count(name):
     return ClientRequest.objects.filter(status__in=statuses, **{f"{field}__lt": cutoff}).count()
 
 
+# The Orders board: (key, label, statuses) in board order. The column says what
+# the request waits for; delivered and cancelled requests are not on the board.
+CLIENT_REQUEST_BOARD_COLUMNS = (
+    ("waiting_po", "Waiting for PO", (ClientRequest.STATUS_REQUESTED, ClientRequest.STATUS_WAITING_PO)),
+    ("to_order", "To order", (ClientRequest.STATUS_PO_APPROVED,)),
+    ("waiting_supplier", "Waiting for supplier", (ClientRequest.STATUS_ORDERED,)),
+    ("to_accounting", "To send to accounting", (ClientRequest.STATUS_RECEIVED,)),
+    ("waiting_invoice", "Waiting for invoice", (ClientRequest.STATUS_SENT_TO_ACCOUNTING,)),
+    ("to_deliver", "To deliver", (ClientRequest.STATUS_INVOICED,)),
+)
+
+# The date each stage was reached on.
+CLIENT_REQUEST_STAGE_SINCE = {
+    ClientRequest.STATUS_REQUESTED: "request_date",
+    ClientRequest.STATUS_WAITING_PO: "po_sent_date",
+    ClientRequest.STATUS_PO_APPROVED: "po_approved_date",
+    ClientRequest.STATUS_ORDERED: "order_date",
+    ClientRequest.STATUS_RECEIVED: "received_date",
+    ClientRequest.STATUS_SENT_TO_ACCOUNTING: "accounting_sent_date",
+    ClientRequest.STATUS_INVOICED: "invoice_date",
+}
+
+
+def client_request_board_column(status):
+    for key, _label, statuses in CLIENT_REQUEST_BOARD_COLUMNS:
+        if status in statuses:
+            return key
+    return None
+
+
+def client_request_days_in_stage(client_request, today=None):
+    """Whole days since the current stage was reached, by the server date."""
+    field = CLIENT_REQUEST_STAGE_SINCE.get(client_request.status)
+    since = getattr(client_request, field) if field else None
+    if since is None:
+        return None
+    return max(((today or timezone.localdate()) - since).days, 0)
+
+
 def client_request_stage_counts():
     """{status: number of requests} for the open stages."""
     rows = (
@@ -201,15 +240,35 @@ def client_request_stock(client_requests):
     # {request id: {record id: [record, {unit ids}]}}
     reservations = defaultdict(dict)
     reservation_units = {}
+    # {request id: [unit row]}: units still held for the request's client.
+    held_units = defaultdict(list)
     for item in (
         ReservationItem.objects.filter(request_line__request_id__in=ids)
-        .select_related("reservation", "request_line")
+        .select_related("reservation", "request_line__request", "product_unit__product")
         .order_by("reservation_id", "pk")
     ):
         request_id = item.request_line.request_id
         entry = reservations[request_id].setdefault(item.reservation_id, [item.reservation, set()])
         entry[1].add(item.product_unit_id)
         reservation_units[(item.reservation_id, item.product_unit_id)] = request_id
+        reservation = item.reservation
+        if (
+            item.isactive
+            and reservation.status == ReservationRecord.STATUS_ACTIVE
+            and reservation.reserved_for_client_id == item.request_line.request.client_id
+        ):
+            unit = item.product_unit
+            held_units[request_id].append(
+                {
+                    "id": unit.pk,
+                    "product": unit.product_id,
+                    "product_name": str(unit.product),
+                    "serial_number": unit.serial_number,
+                    "serial_is_generated": unit.serial_is_generated,
+                    "reservation": reservation.pk,
+                    "reservation_number": reservation.reservation_number,
+                }
+            )
 
     receivings = defaultdict(dict)
     for item in (
@@ -242,6 +301,7 @@ def client_request_stock(client_requests):
         "progress": client_request_line_progress(lines),
         "available": available,
         "reservations": reservations,
+        "held_units": held_units,
         "receivings": receivings,
         "deliveries": deliveries,
     }
@@ -1345,6 +1405,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             Q(request_number__icontains=query)
             | Q(client__name__icontains=query)
             | Q(reference__icontains=query)
+            | Q(quotation_number__icontains=query)
             | Q(po_number__icontains=query)
             | Q(supplier__name__icontains=query)
         ).order_by("-request_date", "-request_number")

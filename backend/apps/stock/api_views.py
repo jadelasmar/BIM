@@ -1705,6 +1705,7 @@ class ClientRequestListCreateAPIView(WritePermissionRequiredMixin, generics.List
                 Q(request_number__icontains=query)
                 | Q(client__name__icontains=query)
                 | Q(reference__icontains=query)
+                | Q(quotation_number__icontains=query)
                 | Q(po_number__icontains=query)
                 | Q(supplier__name__icontains=query)
             )

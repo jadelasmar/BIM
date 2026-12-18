@@ -39,6 +39,8 @@ from .models import (
 )
 from .selectors import (
     client_request_attention,
+    client_request_board_column,
+    client_request_days_in_stage,
     client_request_stock,
     group_members,
     group_stock_totals,
@@ -2996,8 +2998,11 @@ class ClientRequestSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     cancelled_by_name = serializers.SerializerMethodField()
     attention = serializers.SerializerMethodField()
+    board_column = serializers.SerializerMethodField()
+    days_in_stage = serializers.SerializerMethodField()
     lines = serializers.SerializerMethodField()
     total_quantity = serializers.SerializerMethodField()
+    units = serializers.SerializerMethodField()
     reservations = serializers.SerializerMethodField()
     receivings = serializers.SerializerMethodField()
     deliveries = serializers.SerializerMethodField()
@@ -3013,6 +3018,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "client_name",
             "client_name_input",
             "reference",
+            "quotation_number",
             "handled_by",
             "handled_by_name",
             "handled_by_me",
@@ -3027,6 +3033,9 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "expected_date",
             "received_date",
             "filled_from_stock",
+            "accounting_sent_date",
+            "invoice_number",
+            "invoice_date",
             "delivered_date",
             "cancel_reason",
             "cancelled_at",
@@ -3035,9 +3044,12 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "created_by_name",
             "crdate",
             "attention",
+            "board_column",
+            "days_in_stage",
             "total_quantity",
             "line_inputs",
             "lines",
+            "units",
             "reservations",
             "receivings",
             "deliveries",
@@ -3053,6 +3065,9 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "expected_date",
             "received_date",
             "filled_from_stock",
+            "accounting_sent_date",
+            "invoice_number",
+            "invoice_date",
             "delivered_date",
             "cancel_reason",
             "cancelled_at",
@@ -3061,6 +3076,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "request_date": {"required": False},
             "reference": {"required": False, "allow_blank": True},
+            "quotation_number": {"required": False, "allow_blank": True},
             "notes": {"required": False, "allow_blank": True},
         }
 
@@ -3089,6 +3105,18 @@ class ClientRequestSerializer(serializers.ModelSerializer):
 
     def get_attention(self, obj):
         return client_request_attention(obj)
+
+    def get_board_column(self, obj):
+        return client_request_board_column(obj.status)
+
+    def get_days_in_stage(self, obj):
+        return client_request_days_in_stage(obj)
+
+    def get_units(self, obj):
+        # Serials held for the client: the board's accounting list and delivery.
+        if not self._can_view(stock_constants.VIEW_RESERVATION_RECORD):
+            return None
+        return self._stock(obj)["held_units"].get(obj.pk, [])
 
     def get_lines(self, obj):
         stock = self._stock(obj)
@@ -3180,6 +3208,7 @@ class ClientRequestCorrectionSerializer(serializers.Serializer):
     client_name_input = serializers.CharField(required=False, allow_blank=True)
     request_date = serializers.DateField(required=False)
     reference = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    quotation_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     handled_by = serializers.PrimaryKeyRelatedField(
         queryset=get_user_model().objects.all(), required=False, allow_null=True
     )
@@ -3194,6 +3223,9 @@ class ClientRequestCorrectionSerializer(serializers.Serializer):
     )
     supplier_name_input = serializers.CharField(required=False, allow_blank=True)
     expected_date = serializers.DateField(required=False)
+    accounting_sent_date = serializers.DateField(required=False)
+    invoice_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    invoice_date = serializers.DateField(required=False)
 
     def update(self, instance, validated_data):
         lines = validated_data.pop("line_inputs", None)
@@ -3235,6 +3267,9 @@ class ClientRequestAdvanceSerializer(_ClientRequestActionSerializer):
     )
     supplier_name_input = serializers.CharField(required=False, allow_blank=True)
     expected_date = serializers.DateField(required=False, allow_null=True)
+    accounting_sent_date = serializers.DateField(required=False, allow_null=True)
+    invoice_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    invoice_date = serializers.DateField(required=False, allow_null=True)
 
     def save(self, **kwargs):
         return self._run(advance_client_request, changed_by=self._user(), **self.validated_data)
