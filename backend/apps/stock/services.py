@@ -3321,7 +3321,10 @@ def update_client_request(
                     f"The request has not reached the stage that records the {label}."
                 )
             setattr(client_request, field, value)
-    if ready_reached:
+    # Checked only when one of these fields is edited: a request refilled from
+    # stock on a later day gets a later received date than the dates it kept,
+    # and that must not block editing its notes or quotation.
+    if ready_reached and any(value is not None for value in ready_values.values()):
         _validate_ready_stages(client_request, ready[ready_reached])
     client_request.save()
     _log_client_request(

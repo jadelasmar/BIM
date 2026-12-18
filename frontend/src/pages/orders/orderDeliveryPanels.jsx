@@ -188,7 +188,7 @@ export function SendToAccountingPanel({ data, record, onClose, onDone }) {
 
 // Delivers every unit held for the order: one delivery per reservation through
 // the same endpoint as Create Delivery, then the optional signature on each.
-export function DeliverOrderPanel({ data, record, onClose, onDone }) {
+export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) {
   const reservations = heldReservations(record);
   const canSign = Boolean(data.permissions?.canAddSignature);
   const padRef = useRef(null);
@@ -204,6 +204,7 @@ export function DeliverOrderPanel({ data, record, onClose, onDone }) {
     const signerName = (signer || form.receiver).trim();
     if (signing && image && !signerName) throw new Error("Enter the signer's name.");
     const saved = [];
+    const signatureFailures = [];
     try {
       for (const reservation of reservations) {
         const delivery = await postJson(
@@ -222,19 +223,34 @@ export function DeliverOrderPanel({ data, record, onClose, onDone }) {
         );
         saved.push(delivery);
         if (signing && image) {
-          await postJson(
-            data,
-            data.api.signatures,
-            { type: "delivery", id: delivery.id, image, signer_name: signerName, role_label: "Receiver" },
-            `${delivery.delivery_number} was saved, but its signature was not.`
-          );
+          // A refused signature does not stop the other deliveries; it can be
+          // added on the delivery page afterwards.
+          try {
+            await postJson(
+              data,
+              data.api.signatures,
+              { type: "delivery", id: delivery.id, image, signer_name: signerName, role_label: "Receiver" },
+              "Signature not saved."
+            );
+          } catch {
+            signatureFailures.push(delivery.delivery_number);
+          }
         }
       }
     } catch (deliverError) {
       if (saved.length) {
+        // Reload the board so the panel shows only what is still reserved and
+        // a retry posts just that.
+        onChanged();
         throw new Error(`${saved.map((delivery) => delivery.delivery_number).join(", ")} saved. ${deliverError.message}`);
       }
       throw deliverError;
+    }
+    if (signatureFailures.length) {
+      onChanged();
+      throw new Error(
+        `Delivered: ${saved.map((delivery) => delivery.delivery_number).join(", ")}. The signature was not saved on ${signatureFailures.join(", ")}; add it on the delivery page.`
+      );
     }
     return `Delivered: ${saved.map((delivery) => delivery.delivery_number).join(", ")}.`;
   }

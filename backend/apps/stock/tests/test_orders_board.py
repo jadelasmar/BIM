@@ -106,6 +106,22 @@ class ClientRequestAccountingStageTests(OrdersStageTestCase):
         self._reserve(request, [self._unit("OB-2")])
         self.assertEqual(self._status(request), "invoiced")
 
+    def test_request_refilled_on_a_later_day_stays_editable(self):
+        request, reservation = self._invoiced()
+        earlier = self.today - timedelta(days=9)
+        ClientRequest.objects.filter(pk=request.pk).update(
+            request_date=earlier, received_date=earlier, accounting_sent_date=earlier, invoice_date=earlier
+        )
+        release_reservation_record(reservation, released_by=self.user, release_reason="Wrong unit")
+        self._reserve(ClientRequest.objects.get(pk=request.pk), [self._unit("OB-2")])
+        request = ClientRequest.objects.get(pk=request.pk)
+        self.assertEqual((request.status, request.received_date), ("invoiced", self.today))
+
+        update_client_request(request, notes="Refilled", quotation_number="Q-3", changed_by=self.user)
+
+        request.refresh_from_db()
+        self.assertEqual((request.notes, request.quotation_number), ("Refilled", "Q-3"))
+
     def test_delivery_from_invoiced_is_delivered(self):
         request, reservation = self._invoiced()
 
@@ -308,6 +324,14 @@ class OrdersPanelTests(OrdersApiTestCase):
             source = (orders / name).read_text(encoding="utf-8").lower()
             for word in ("price", "cost"):
                 self.assertNotIn(word, source, f"{name} mentions {word}")
+
+    def test_deliver_reloads_the_board_after_a_partial_save(self):
+        # A failed second delivery (or signature) must not leave the panel on
+        # stale units: the board reloads, so a retry posts only what is left.
+        deliver = react_declarations("DeliverOrderPanel")
+        self.assertIn("onChanged()", deliver)
+        self.assertIn("signatureFailures", deliver)
+        self.assertIn("onChanged={reloadBoard}", react_declarations("OrdersBoardPage"))
 
     def _ordered(self):
         request = self._order(self._request(lines=[(self.product, 2)]))

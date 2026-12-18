@@ -77,6 +77,7 @@ export function OrdersBoardPage({ data }) {
     },
     [showSuccess]
   );
+  const reloadBoard = useCallback(() => setReloadKey((current) => current + 1), []);
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
 
   const clients = [...new Map(records.map((record) => [record.client, { id: record.client, name: record.client_name }])).values()].sort(
@@ -221,7 +222,14 @@ export function OrdersBoardPage({ data }) {
 
       {panel?.name === "new" ? <NewOrderPanel data={data} onClose={closePanel} onDone={finishPanel} /> : null}
       {PanelComponent && openRecord ? (
-        <PanelComponent key={`${panel.name}-${openRecord.id}`} data={data} record={openRecord} onClose={closePanel} onDone={finishPanel} />
+        <PanelComponent
+          key={`${panel.name}-${openRecord.id}`}
+          data={data}
+          record={openRecord}
+          onClose={closePanel}
+          onDone={finishPanel}
+          onChanged={reloadBoard}
+        />
       ) : null}
     </Shell>
   );
