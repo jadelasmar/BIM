@@ -2,11 +2,12 @@
 board's payload (column, days in stage, held units) and the /orders/ page."""
 
 from datetime import timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import Group, Permission, User
 from django.core.exceptions import ValidationError
 
-from ..models import ClientRequest, ReservationRecord, StockMovement
+from ..models import ClientRequest, DeliveryRecord, ReceivingRecord, ReservationRecord, StockMovement
 from ..selectors import (
     client_request_attention,
     client_request_attention_count,
@@ -19,7 +20,7 @@ from ..services import (
     step_back_client_request,
     update_client_request,
 )
-from .helpers import ClientRequestTestCase
+from .helpers import ClientRequestTestCase, react_declarations
 
 
 class OrdersStageTestCase(ClientRequestTestCase):
@@ -286,3 +287,108 @@ class OrdersPageTests(OrdersApiTestCase):
         data = self.client.get("/").context["initial_data"]
         section = next(s for s in data["dashboard"]["sections"] if s["key"] == "client_requests")
         self.assertEqual((section["href"], section["linkLabel"]), ("/orders/", "Open Orders board"))
+
+
+class OrdersPanelTests(OrdersApiTestCase):
+    """The board's panels post to the same endpoints as the normal pages, so
+    their payloads must write the same records and movements."""
+
+    ORDER_FILES = ("ordersBoard.js", "OrdersBoardPage.jsx", "orderPanels.jsx", "orderDeliveryPanels.jsx")
+
+    def test_board_panels_use_the_existing_endpoints(self):
+        receive = react_declarations("ReceiveOrderPanel")
+        self.assertIn("receivingRecords", receive)
+        self.assertIn("request_line", receive)
+        deliver = react_declarations("DeliverOrderPanel")
+        self.assertIn("api.deliveries", deliver)
+        self.assertIn("from_reservation", deliver)
+        self.assertNotIn("unit_sale_prices", deliver)
+        orders = Path(__file__).resolve().parents[4] / "frontend" / "src" / "pages" / "orders"
+        for name in self.ORDER_FILES:
+            source = (orders / name).read_text(encoding="utf-8").lower()
+            for word in ("price", "cost"):
+                self.assertNotIn(word, source, f"{name} mentions {word}")
+
+    def _ordered(self):
+        request = self._order(self._request(lines=[(self.product, 2)]))
+        return request, self._line(request)
+
+    def test_panel_receiving_payload_writes_the_same_records(self):
+        request, line = self._ordered()
+        self._login("panel-receive", "IT Support")
+
+        # The exact shape ReceiveOrderPanel sends: one serial typed, one generated.
+        response = self._post(
+            "/api/stock/receiving-records/",
+            {
+                "supplier": self.supplier.pk,
+                "received_date": str(self.today),
+                "po_number": request.po_number,
+                "notes": "",
+                "idempotency_key": "rcv-test-1",
+                "item_inputs": [
+                    {"product": self.product.pk, "quantity": 2, "serial_numbers": ["PNL-1"], "auto_serial_count": 1, "request_line": line.pk}
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        receiving = ReceivingRecord.objects.get(pk=response.json()["id"])
+        self.assertEqual((receiving.supplier, receiving.po_number), (self.supplier, "PO-1"))
+        units = [item.product_unit for item in receiving.items.all()]
+        self.assertEqual(len(units), 2)
+        self.assertTrue(all(unit.status == "reserved" for unit in units))
+        reservation = ReservationRecord.objects.get(items__product_unit=units[0])
+        self.assertEqual((reservation.reserved_for_client, reservation.status), (self.acme, ReservationRecord.STATUS_ACTIVE))
+        for unit in units:
+            self.assertEqual(
+                list(StockMovement.objects.filter(product_unit=unit).order_by("pk").values_list("movement_type", flat=True)),
+                [StockMovement.TYPE_RECEIVED, StockMovement.TYPE_RESERVED],
+            )
+        request.refresh_from_db()
+        self.assertEqual(request.status, "received")
+        row = self.client.get(self._url(request)).json()
+        self.assertEqual((row["board_column"], len(row["units"])), ("to_accounting", 2))
+
+    def test_panel_delivery_payload_writes_the_same_records(self):
+        request, _line = self._ordered()
+        first = self._reserve(request, [self._unit("DLV-1")])
+        second = self._reserve(request, [self._unit("DLV-2")])
+        request.refresh_from_db()
+        self._advance(request, "sent_to_accounting", accounting_sent_date=self.today)
+        self._advance(request, "invoiced", invoice_number="INV-8", invoice_date=self.today)
+        self._login("panel-deliver", "IT Support")
+        row = self.client.get(self._url(request)).json()
+
+        # DeliverOrderPanel: one delivery per reservation held for the order.
+        reservations = {}
+        for unit in row["units"]:
+            reservations.setdefault(unit["reservation"], []).append(unit["id"])
+        self.assertEqual(set(reservations), {first.pk, second.pk})
+        for reservation_id, unit_ids in reservations.items():
+            response = self._post(
+                "/api/stock/deliveries/",
+                {
+                    "client": self.acme.pk,
+                    "from_reservation": reservation_id,
+                    "unit_ids": unit_ids,
+                    "delivery_date": str(self.today),
+                    "receiver_name": "Front desk",
+                    "invoice_number": row["invoice_number"],
+                    "notes": "",
+                },
+            )
+            self.assertEqual(response.status_code, 201, response.content)
+
+        deliveries = DeliveryRecord.objects.filter(from_reservation__in=[first, second])
+        self.assertEqual(sorted(deliveries.values_list("invoice_number", flat=True)), ["INV-8", "INV-8"])
+        for reservation in (first, second):
+            unit = reservation.items.get().product_unit
+            unit.refresh_from_db()
+            self.assertEqual(unit.status, "sold")
+            self.assertEqual(
+                StockMovement.objects.filter(product_unit=unit).order_by("pk").last().movement_type,
+                StockMovement.TYPE_DELIVERED,
+            )
+        request.refresh_from_db()
+        self.assertEqual(request.status, "delivered")

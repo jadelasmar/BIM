@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useState } from "react";
+import { Plus } from "../../constants/icons";
+import Icon from "../../components/common/Icon";
+import { Button, EmptyState, SearchBar, useToast } from "../../components/ui";
+import { Status } from "../../components/common/display";
+import { RecordNumberLink } from "../../components/common/links";
+import { ClientMarkers } from "../../components/common/ClientMarkers";
+import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
+import { Shell } from "../../components/layout/Shell";
+import { useUpgradeResource } from "../../hooks/useUpgradeResource";
+import { formatCount } from "../../utils/formatters";
+import {
+  CLIENT_REQUEST_ATTENTION_LABELS,
+  clientRequestHref,
+  clientRequestStanding
+} from "../../utils/clientRequests";
+import {
+  ORDER_COLUMNS,
+  ORDER_STEPS,
+  ageText,
+  ageTone,
+  canReserveFromStock,
+  itemSummary,
+  orderMatchesSearch,
+  readBoardFilters,
+  writeBoardFilters
+} from "./ordersBoard";
+import {
+  AskForPoPanel,
+  RecordPoPanel,
+  OrderFromSupplierPanel,
+  ReserveFromStockPanel,
+  ReceiveOrderPanel,
+  RecordInvoicePanel
+} from "./orderPanels";
+import { SendToAccountingPanel, DeliverOrderPanel, NewOrderPanel } from "./orderDeliveryPanels";
+
+const ORDER_PANELS = {
+  askPo: AskForPoPanel,
+  recordPo: RecordPoPanel,
+  order: OrderFromSupplierPanel,
+  reserve: ReserveFromStockPanel,
+  receive: ReceiveOrderPanel,
+  accounting: SendToAccountingPanel,
+  invoice: RecordInvoicePanel,
+  deliver: DeliverOrderPanel
+};
+
+// The age edge of a card and its words: never colour alone.
+const AGE_TONES = {
+  neutral: { edge: "", text: "text-zinc-400" },
+  warning: { edge: "var(--tone-amber-text)", text: "text-[var(--tone-amber-text)]" },
+  danger: { edge: "var(--tone-red-text)", text: "text-[var(--tone-red-text)]" }
+};
+
+// The daily screen for client orders: one card per open request, in the column
+// of what it waits for, and a side panel for each next step.
+export function OrdersBoardPage({ data }) {
+  const [filters, setFilters] = useState(readBoardFilters);
+  const [panel, setPanel] = useState(() => (readBoardFilters().newOrder ? { name: "new" } : null));
+  const [reloadKey, setReloadKey] = useState(0);
+  const resource = useUpgradeResource(`${data.api.clientRequests}?open=1`, "Could not load the orders.", reloadKey);
+  const { showSuccess } = useToast();
+  const permissions = data.permissions || {};
+  const records = resource.value || [];
+
+  useEffect(() => {
+    writeBoardFilters({ ...filters, newOrder: panel?.name === "new" });
+  }, [filters, panel]);
+
+  const closePanel = useCallback(() => setPanel(null), []);
+  const finishPanel = useCallback(
+    (message) => {
+      setPanel(null);
+      if (message) showSuccess(message);
+      setReloadKey((current) => current + 1);
+    },
+    [showSuccess]
+  );
+  const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
+
+  const clients = [...new Map(records.map((record) => [record.client, { id: record.client, name: record.client_name }])).values()].sort(
+    (left, right) => left.name.localeCompare(right.name)
+  );
+  const shown = records.filter(
+    (record) =>
+      (!filters.mine || record.handled_by_me) &&
+      (!filters.client || String(record.client) === String(filters.client)) &&
+      orderMatchesSearch(record, filters.query)
+  );
+  const columns = ORDER_COLUMNS.map((column) => {
+    const cards = shown
+      .filter((record) => record.board_column === column.key)
+      .sort((left, right) => (right.days_in_stage ?? 0) - (left.days_in_stage ?? 0));
+    return { ...column, cards, oldest: cards.length ? cards[0].days_in_stage : null };
+  });
+  const phoneColumn = columns.find((column) => column.key === filters.column) || columns[0];
+  const openRecord = panel?.id ? records.find((record) => record.id === panel.id) : null;
+  const PanelComponent = panel?.name && panel.name !== "new" ? ORDER_PANELS[panel.name] : null;
+  const filtered = filters.mine || filters.client || filters.query;
+
+  return (
+    <Shell data={data}>
+      <header className="mb-5 flex flex-col gap-4 border-b border-nexus-line pb-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="bim-page-title">Orders</h1>
+          <p className="bim-page-description">Every open client order, in the column of what it waits for.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a href={data.routes.clientRequests} className="inline-flex h-9 items-center rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
+            List view
+          </a>
+          {permissions.canCreateClientRequest ? (
+            <Button type="button" variant="primary" onClick={() => setPanel({ name: "new" })}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New order
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex shrink-0 gap-2" role="group" aria-label="Whose orders">
+          {[
+            [false, "Everyone"],
+            [true, "Mine"]
+          ].map(([mine, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={filters.mine === mine}
+              onClick={() => setFilter("mine", mine)}
+              className={`h-10 rounded-control border px-3 text-sm font-semibold ${
+                filters.mine === mine
+                  ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
+                  : "border-nexus-line text-zinc-300 hover:bg-nexus-panel2"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <SearchBar
+          className="flex-1"
+          value={filters.query}
+          onChange={(event) => setFilter("query", event.target.value)}
+          placeholder="Search order, client, quotation, PO, invoice, product or serial..."
+        />
+        <div className="lg:w-64">
+          <SearchableCreatableSelect
+            ariaLabel="Client"
+            value={filters.client}
+            onChange={(value) => setFilter("client", value ? String(value) : "")}
+            options={clients}
+            clearLabel="All clients"
+            maxOptions={Infinity}
+            placeholder="All clients"
+          />
+        </div>
+      </div>
+
+      {resource.error ? (
+        <p className="rounded-lg border border-[rgb(var(--bim-red-rgb)/60%)] bg-red-500/10 p-4 text-sm text-[var(--tone-red-text)]">{resource.error}</p>
+      ) : resource.loading && !resource.value ? (
+        <p className="rounded-lg border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-400">Loading orders...</p>
+      ) : !records.length ? (
+        <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <EmptyState
+            icon="kanban"
+            title="No open orders"
+            description="A client order appears here from the day it is asked for until it is delivered."
+            action={
+              permissions.canCreateClientRequest ? (
+                <Button type="button" variant="primary" onClick={() => setPanel({ name: "new" })}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New order
+                </Button>
+              ) : null
+            }
+          />
+        </section>
+      ) : (
+        <>
+          {filtered && !shown.length ? (
+            <p className="mb-3 text-sm text-zinc-400">No open order matches these filters.</p>
+          ) : null}
+
+          {/* Phone: the rail is the tab list and one column shows at a time. */}
+          <div className="md:hidden">
+            <div role="tablist" aria-label="Order columns" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
+              {columns.map((column) => (
+                <RailSegment
+                  key={column.key}
+                  column={column}
+                  compact
+                  selected={column.key === phoneColumn.key}
+                  onSelect={() => setFilter("column", column.key)}
+                />
+              ))}
+            </div>
+            <div role="tabpanel" aria-label={phoneColumn.label} className="mt-3">
+              <ColumnCards column={phoneColumn} permissions={permissions} onOpen={setPanel} />
+            </div>
+          </div>
+
+          {/* Wider screens: every column, its rail segment on top. */}
+          <div className="hidden overflow-x-auto pb-2 md:block">
+            <div className="grid min-w-max grid-flow-col auto-cols-[minmax(15.5rem,1fr)] gap-3 xl:min-w-0">
+              {columns.map((column) => (
+                <section key={column.key} aria-label={column.label} className="min-w-0">
+                  <RailSegment column={column} />
+                  <div className="mt-3">
+                    <ColumnCards column={column} permissions={permissions} onOpen={setPanel} />
+                  </div>
+                </section>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {panel?.name === "new" ? <NewOrderPanel data={data} onClose={closePanel} onDone={finishPanel} /> : null}
+      {PanelComponent && openRecord ? (
+        <PanelComponent key={`${panel.name}-${openRecord.id}`} data={data} record={openRecord} onClose={closePanel} onDone={finishPanel} />
+      ) : null}
+    </Shell>
+  );
+}
+
+// One segment of the pipeline rail: a bar, what the column waits for, how many
+// orders and how long the oldest has waited. The bars line up into one track.
+function RailSegment({ column, compact = false, selected = false, onSelect }) {
+  const count = column.cards.length;
+  const tone = AGE_TONES[ageTone(column.oldest)];
+  const bar = count ? "bg-nexus-orange" : "bg-[var(--bim-card-border-neutral)] opacity-40";
+  const body = (
+    <>
+      <span className={`block h-1 w-full rounded-full ${bar}`} aria-hidden="true" />
+      <span className={`mt-2 block text-sm font-semibold ${selected ? "text-[var(--bim-orange-text)]" : "text-zinc-200"}`}>{column.label}</span>
+      <span className="mt-1 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold tabular-nums text-white">{formatCount(count)}</span>
+        {count && column.oldest != null ? (
+          <span className={`text-xs ${tone.text}`}>oldest {column.oldest === 1 ? "1 day" : `${column.oldest} days`}</span>
+        ) : null}
+      </span>
+    </>
+  );
+  if (compact) {
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={selected}
+        onClick={onSelect}
+        className={`w-40 shrink-0 rounded-lg border bg-nexus-panel px-3 pb-2 pt-3 text-left ${selected ? "border-[var(--bim-orange-focus)]" : "border-nexus-line"}`}
+      >
+        {body}
+      </button>
+    );
+  }
+  return <div className="rounded-lg border border-nexus-line bg-nexus-panel px-3 pb-2 pt-3">{body}</div>;
+}
+
+function ColumnCards({ column, permissions, onOpen }) {
+  if (!column.cards.length) {
+    return <p className="rounded-lg border border-dashed border-nexus-line px-3 py-6 text-center text-sm text-zinc-400">Nothing waiting here.</p>;
+  }
+  return (
+    <ul className="space-y-3">
+      {column.cards.map((record) => (
+        <li key={record.id}>
+          <OrderCard record={record} permissions={permissions} onOpen={onOpen} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OrderCard({ record, permissions, onOpen }) {
+  const step = ORDER_STEPS[record.status];
+  const canStep = step && permissions[step.permission];
+  const canReserve = permissions.canReserveForClientRequest && canReserveFromStock(record);
+  const tone = AGE_TONES[ageTone(record.days_in_stage)];
+  const href = clientRequestHref(record.id);
+  return (
+    <article
+      className="rounded-lg border border-l-[3px] border-nexus-line bg-nexus-panel p-3"
+      style={tone.edge ? { borderLeftColor: tone.edge } : undefined}
+      aria-label={`${record.request_number}, ${record.client_name}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <RecordNumberLink href={href}>{record.request_number}</RecordNumberLink>
+        {record.attention.map((name) => (
+          <Status key={name} status={CLIENT_REQUEST_ATTENTION_LABELS[name]} statusClass="overdue" />
+        ))}
+      </div>
+      <p className="mt-2 font-semibold text-white">
+        {record.client_name} <ClientMarkers id={record.client} />
+      </p>
+      {record.quotation_number ? (
+        <p className="mt-1 text-xs text-zinc-400">
+          Quotation <span className="font-mono text-zinc-300">{record.quotation_number}</span>
+        </p>
+      ) : null}
+      <p className="mt-2 line-clamp-2 text-sm text-zinc-300">{itemSummary(record)}</p>
+      <p className="mt-1 text-xs text-zinc-400">{clientRequestStanding(record)}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+        <span className={`inline-flex items-center gap-1 font-semibold ${tone.text}`}>
+          {ageTone(record.days_in_stage) === "neutral" ? null : <Icon name="clock-3" className="h-3.5 w-3.5" aria-hidden="true" />}
+          {ageText(record.days_in_stage)}
+        </span>
+        <span className="text-zinc-400">{record.handled_by_name ? `Handled by ${record.handled_by_name}` : "Not assigned"}</span>
+      </div>
+      {canStep || canReserve ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {canStep ? (
+            <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => onOpen({ name: step.panel, id: record.id })}>
+              {step.label}
+            </Button>
+          ) : null}
+          {canReserve ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpen({ name: "reserve", id: record.id })}>
+              Reserve from stock
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  );
+}

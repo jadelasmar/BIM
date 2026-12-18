@@ -8,6 +8,7 @@ import { ProductDetailsPage } from "../pages/inventory/ProductDetailsPage";
 import { MasterDataDetailPage } from "../pages/master-data/MasterDataDetailPage";
 import { MasterDataListPage } from "../pages/master-data/MasterDataListPage";
 import { OperationsPage } from "../pages/operations/OperationsPage";
+import { OrdersBoardPage } from "../pages/orders/OrdersBoardPage";
 import { PendingActionsPage } from "../pages/operations/PendingActionsPage";
 import { ClientRequestDetailPage } from "../pages/operations/client-requests/ClientRequestDetailPage";
 import { ClientRequestsPage } from "../pages/operations/client-requests/ClientRequestsPage";
@@ -81,6 +82,10 @@ const appRoutes = [
   {
     match: (path) => path.startsWith("/knowledge-base"),
     render: (data) => <PlaceholderPage data={data} title="Knowledge Base" />
+  },
+  {
+    match: (path) => path === "/orders/",
+    render: (data) => <OrdersBoardPage data={data} />
   },
   {
     match: (path) => /^\/operations\/client-requests\/\d+\//.test(path),

@@ -1,0 +1,199 @@
+import { formatDate } from "../../utils/formatters";
+import { firstApiError } from "../../utils/apiErrors";
+import { oldestGenericUnits } from "../../components/stock/genericUnits";
+
+// The Orders board: every open client request in the column that says what it
+// waits for. The server decides the column (board_column) and how long the
+// request has been in it (days_in_stage); these keys match
+// selectors.CLIENT_REQUEST_BOARD_COLUMNS.
+export const ORDER_COLUMNS = [
+  { key: "waiting_po", label: "Waiting for PO" },
+  { key: "to_order", label: "To order" },
+  { key: "waiting_supplier", label: "Waiting for supplier" },
+  { key: "to_accounting", label: "To send to accounting" },
+  { key: "waiting_invoice", label: "Waiting for invoice" },
+  { key: "to_deliver", label: "To deliver" }
+];
+
+// The card's one next step per request stage: the button text, the panel it
+// opens and the permission flag that shows it.
+export const ORDER_STEPS = {
+  requested: { label: "Ask for PO", panel: "askPo", permission: "canEditClientRequest" },
+  waiting_po: { label: "Record PO", panel: "recordPo", permission: "canEditClientRequest" },
+  po_approved: { label: "Order", panel: "order", permission: "canEditClientRequest" },
+  ordered: { label: "Receive", panel: "receive", permission: "canReceiveFromRequest" },
+  received: { label: "Send to accounting", panel: "accounting", permission: "canEditClientRequest" },
+  sent_to_accounting: { label: "Record invoice", panel: "invoice", permission: "canEditClientRequest" },
+  invoiced: { label: "Deliver", panel: "deliver", permission: "canCreateDelivery" }
+};
+
+// Reserving from stock is offered until the units are all held.
+const RESERVABLE_STAGES = ["requested", "waiting_po", "po_approved", "ordered"];
+
+// Days in a column before the card's edge warns, then turns red.
+export const AGE_WARNING_DAYS = 3;
+export const AGE_DANGER_DAYS = 7;
+
+export function ageTone(days) {
+  if (days == null) return "neutral";
+  if (days >= AGE_DANGER_DAYS) return "danger";
+  if (days >= AGE_WARNING_DAYS) return "warning";
+  return "neutral";
+}
+
+export function ageText(days) {
+  if (days == null) return "";
+  if (days === 0) return "Since today";
+  return days === 1 ? "1 day here" : `${days} days here`;
+}
+
+export function canReserveFromStock(record) {
+  return (
+    RESERVABLE_STAGES.includes(record.status) &&
+    record.lines.some((line) => line.outstanding > 0 && line.available_units > 0)
+  );
+}
+
+export function itemSummary(record) {
+  return record.lines.map((line) => `${line.quantity} × ${line.product_name}`).join(", ");
+}
+
+export function orderMatchesSearch(record, query) {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return true;
+  const text = [
+    record.request_number,
+    record.client_name,
+    record.quotation_number,
+    record.reference,
+    record.po_number,
+    record.invoice_number,
+    record.supplier_name,
+    ...record.lines.map((line) => line.product_name),
+    ...(record.units || []).map((unit) => unit.serial_number)
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return text.includes(wanted);
+}
+
+// Filters live in the URL so a refresh or a shared link keeps them.
+export function readBoardFilters() {
+  const params = new URLSearchParams(window.location.search);
+  const column = params.get("col");
+  return {
+    mine: params.get("mine") === "1",
+    client: params.get("client") || "",
+    query: params.get("q") || "",
+    column: ORDER_COLUMNS.some((entry) => entry.key === column) ? column : ORDER_COLUMNS[0].key,
+    newOrder: params.get("new") === "1"
+  };
+}
+
+export function writeBoardFilters({ mine, client, query, column, newOrder }) {
+  const params = new URLSearchParams();
+  if (mine) params.set("mine", "1");
+  if (client) params.set("client", client);
+  if (query) params.set("q", query);
+  if (column && column !== ORDER_COLUMNS[0].key) params.set("col", column);
+  if (newOrder) params.set("new", "1");
+  const search = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
+}
+
+// The units held for the request, as lines: a real serial one line each, the
+// generic (no-serial) units of one product one line with a count.
+export function heldUnitLines(units) {
+  const lines = [];
+  const generic = new Map();
+  for (const unit of units || []) {
+    if (!unit.serial_is_generated) {
+      lines.push({ key: `unit-${unit.id}`, product: unit.product_name, serial: unit.serial_number, count: 1 });
+      continue;
+    }
+    let line = generic.get(unit.product);
+    if (!line) {
+      line = { key: `generic-${unit.product}`, product: unit.product_name, serial: "", count: 0 };
+      generic.set(unit.product, line);
+      lines.push(line);
+    }
+    line.count += 1;
+  }
+  return lines;
+}
+
+// The serial list accounting invoices from: reference numbers only, never money.
+export function accountingListText(record) {
+  const header = [
+    `Serial list for ${record.client_name}`,
+    `Request: ${record.request_number}`,
+    `Quotation #: ${record.quotation_number || "-"}`,
+    `PO number: ${record.po_number || "-"}`,
+    `Received: ${record.received_date ? formatDate(record.received_date) : "-"}`
+  ];
+  const lines = heldUnitLines(record.units).map((line) =>
+    line.serial ? `${line.product}: ${line.serial}` : `${line.product}: no serial × ${line.count}`
+  );
+  return [...header, "", ...lines].join("\n");
+}
+
+export function accountingMailto(record) {
+  const subject = `Serial list ${record.request_number} - ${record.client_name}`;
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(accountingListText(record))}`;
+}
+
+// The reservations holding the request's units, each with its unit ids: a
+// delivery from a reservation must take all of them.
+export function heldReservations(record) {
+  const byReservation = new Map();
+  for (const unit of record.units || []) {
+    let entry = byReservation.get(unit.reservation);
+    if (!entry) {
+      entry = { id: unit.reservation, number: unit.reservation_number, units: [] };
+      byReservation.set(unit.reservation, entry);
+    }
+    entry.units.push(unit);
+  }
+  return [...byReservation.values()];
+}
+
+export async function postJson(data, url, body, failureMessage) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": data.csrfToken },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    throw new Error(firstApiError(details) || failureMessage);
+  }
+  return response.json();
+}
+
+export async function availableUnitsFor(data, productId) {
+  const response = await fetch(`${data.api.productUnits}?status=available&product=${productId}`);
+  if (!response.ok) throw new Error("Could not load available stock units.");
+  return response.json();
+}
+
+// Reserve the oldest available units for each line (quantities: {line id: n})
+// through the request's own reserve endpoint. Returns the number reserved.
+export async function reserveOldestUnits(data, record, quantities) {
+  const selections = [];
+  for (const line of record.lines) {
+    const wanted = Number(quantities[line.id]) || 0;
+    if (wanted < 1) continue;
+    const units = await availableUnitsFor(data, line.product);
+    const picked = oldestGenericUnits(units, Math.min(wanted, line.outstanding));
+    if (picked.length) selections.push({ line: line.id, unit_ids: picked.map((unit) => unit.id) });
+  }
+  if (!selections.length) throw new Error("Nothing is available to reserve.");
+  await postJson(
+    data,
+    `${data.api.clientRequestDetail.replace("{id}", record.id)}reserve/`,
+    { lines: selections },
+    "Could not reserve the units."
+  );
+  return selections.reduce((total, selection) => total + selection.unit_ids.length, 0);
+}
