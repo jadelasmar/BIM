@@ -24,7 +24,9 @@ const statusStyles = {
   requested: TONE_COLORS.skySoft15,
   waiting_po: TONE_COLORS.amberSoft15Amber,
   po_approved: TONE_COLORS.cyanSoft15,
-  ordered: TONE_COLORS.indigoSoft15
+  ordered: TONE_COLORS.indigoSoft15,
+  sent_to_accounting: TONE_COLORS.amberSoft15Nexus,
+  invoiced: TONE_COLORS.greenSoft15
 };
 
 export const statusMeta = {
@@ -51,5 +53,7 @@ export const statusMeta = {
   requested: { icon: "clipboard", className: statusStyles.requested },
   waiting_po: { icon: "clock-3", className: statusStyles.waiting_po },
   po_approved: { icon: "check-circle-2", className: statusStyles.po_approved },
-  ordered: { icon: "delivery", className: statusStyles.ordered }
+  ordered: { icon: "delivery", className: statusStyles.ordered },
+  sent_to_accounting: { icon: "upload", className: statusStyles.sent_to_accounting },
+  invoiced: { icon: "check-circle-2", className: statusStyles.invoiced }
 };

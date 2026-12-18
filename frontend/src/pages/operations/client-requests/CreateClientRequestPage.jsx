@@ -22,6 +22,7 @@ export function CreateClientRequestPage({ data }) {
   const [form, setForm] = useState(() => ({
     requestDate: todayLocal(),
     client: new URLSearchParams(window.location.search).get("client") || "",
+    quotationNumber: "",
     reference: "",
     handledBy: "",
     notes: ""
@@ -50,6 +51,7 @@ export function CreateClientRequestPage({ data }) {
         {
           request_date: form.requestDate,
           ...clientUpgradeClientPayload(form.client, partyLookups.clients),
+          quotation_number: form.quotationNumber,
           reference: form.reference,
           handled_by: form.handledBy ? Number(form.handledBy) : null,
           notes: form.notes,
@@ -100,6 +102,9 @@ export function CreateClientRequestPage({ data }) {
                   options={partyLookups.clients}
                   onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
                 />
+                <Field label="Quotation #">
+                  <TextInput value={form.quotationNumber} onChange={(value) => updateField("quotationNumber", value)} placeholder="Our quotation's number" />
+                </Field>
                 <Field label="Reference">
                   <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} placeholder="For example the email subject" />
                 </Field>
@@ -124,6 +129,7 @@ export function CreateClientRequestPage({ data }) {
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Request Date" value={form.requestDate ? formatDate(form.requestDate) : "-"} />
               <DetailRow label="Client" value={<>{clientName || "-"} <ClientMarkers id={form.client} /></>} strong />
+              <DetailRow label="Quotation #" value={form.quotationNumber || "-"} />
               <DetailRow label="Reference" value={form.reference || "-"} />
               <DetailRow label="Handled By" value={handlerOptions.find(([id]) => id === form.handledBy)?.[1] || "-"} />
               <DetailRow label="Notes" value={form.notes || "-"} />

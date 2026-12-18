@@ -65,7 +65,12 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
                         <EntityLink href={`/clients/${record.client}/`}>{record.client_name}</EntityLink>
                       </td>
                     ) : null}
-                    <td className="px-4 py-4 text-zinc-300">{record.reference || "-"}</td>
+                    <td className="px-4 py-4 text-zinc-300">
+                      {record.reference || "-"}
+                      {record.quotation_number ? (
+                        <span className="mt-1 block text-xs text-zinc-400">Quotation <span className="font-mono">{record.quotation_number}</span></span>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-4 text-zinc-300">
                       {record.lines.map((line) => (
                         <p key={line.id} className="mb-1 last:mb-0">

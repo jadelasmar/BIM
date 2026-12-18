@@ -116,7 +116,7 @@ export function ClientRequestsPage({ data }) {
               className="md:flex-1"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search number, client, reference, supplier, or PO number..."
+              placeholder="Search number, client, reference, quotation, supplier, or PO number..."
             />
             <div className="grid gap-3 sm:grid-cols-2 md:w-96">
               <SelectInput value={handledBy} onChange={setHandledBy} options={optionsFor("handled_by", "handled_by_name", handledBy, "Selected user")} placeholder="Handled by anyone" />

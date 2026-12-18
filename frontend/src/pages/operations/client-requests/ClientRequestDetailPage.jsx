@@ -10,7 +10,9 @@ import { Shell } from "../../../components/layout/Shell";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import {
   CLIENT_REQUEST_OPEN_STAGES,
+  CLIENT_REQUEST_STEP_BACK_STAGES,
   CLIENT_REQUEST_ATTENTION_LABELS,
+  ORDERS_BOARD_PATH,
   sendClientRequest
 } from "../../../utils/clientRequests";
 import {
@@ -77,7 +79,7 @@ export function ClientRequestDetailPage({ data }) {
   const isCancelled = record.status === "cancelled";
   const isOpen = CLIENT_REQUEST_OPEN_STAGES.includes(record.status);
   const canStepBack =
-    Boolean(data.permissions?.canStepBackClientRequest) && ["waiting_po", "po_approved", "ordered"].includes(record.status);
+    Boolean(data.permissions?.canStepBackClientRequest) && CLIENT_REQUEST_STEP_BACK_STAGES.includes(record.status);
   const canReserve = Boolean(data.permissions?.canReserveForClientRequest) && isOpen;
   const reserveLine = record.lines.find((line) => line.id === panel);
   const activeReservations = (record.reservations || []).filter((reservation) => reservation.status === "active");
@@ -87,9 +89,16 @@ export function ClientRequestDetailPage({ data }) {
     <Shell data={data}>
       <header className="mb-5 border-b border-nexus-line pb-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <a href={data.routes.clientRequests} className="mb-2 inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
-            Back to client requests
-          </a>
+          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+            <a href={data.routes.clientRequests} className="inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+              Back to client requests
+            </a>
+            {isOpen ? (
+              <a href={ORDERS_BOARD_PATH} className="inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+                Open on the Orders board
+              </a>
+            ) : null}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="bim-page-title">{record.request_number}</h1>
             <Status status={record.status_label} statusClass={record.status} />
@@ -184,6 +193,7 @@ export function ClientRequestDetailPage({ data }) {
               <dl className="mt-4 divide-y divide-nexus-line">
                 <DetailRow label="Request Date" value={formatDate(record.request_date)} />
                 <DetailRow label="Client" strong value={<EntityLink href={`/clients/${record.client}/`}>{record.client_name}</EntityLink>} />
+                <DetailRow label="Quotation #" value={record.quotation_number || "-"} />
                 <DetailRow label="Reference" value={record.reference || "-"} />
                 <DetailRow label="Handled By" value={record.handled_by_name || "-"} />
                 <DetailRow label="Notes" value={record.notes || "-"} />

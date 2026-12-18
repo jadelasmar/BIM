@@ -21,7 +21,7 @@ import {
   SelectedUnitsTable
 } from "../../../components/stock/unitPickers";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
-import { CLIENT_REQUEST_STAGES, CLIENT_REQUEST_NEXT_STEPS } from "../../../utils/clientRequests";
+import { CLIENT_REQUEST_STAGES, CLIENT_REQUEST_NEXT_STEPS, ORDERS_BOARD_PATH } from "../../../utils/clientRequests";
 import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 // The request's journey: where it is, and what each stage recorded.
@@ -38,6 +38,8 @@ export function ClientRequestStageTrack({ record }) {
       record.expected_date ? `Expected ${date(record.expected_date)}` : ""
     ],
     received: [date(record.received_date), record.received_date && record.filled_from_stock ? "Filled from stock" : ""],
+    sent_to_accounting: [date(record.accounting_sent_date)],
+    invoiced: [date(record.invoice_date), record.invoice_number ? `Invoice ${record.invoice_number}` : ""],
     delivered: [date(record.delivered_date)]
   };
   const reached = {
@@ -46,12 +48,14 @@ export function ClientRequestStageTrack({ record }) {
     po_approved: Boolean(record.po_approved_date),
     ordered: Boolean(record.order_date),
     received: Boolean(record.received_date),
+    sent_to_accounting: Boolean(record.accounting_sent_date),
+    invoiced: Boolean(record.invoice_number),
     delivered: Boolean(record.delivered_date)
   };
 
   return (
     <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4" aria-label="Stages">
-      <ol className="grid gap-4 md:grid-cols-6 md:gap-2">
+      <ol className="grid gap-4 md:grid-cols-4 md:gap-x-2 xl:grid-cols-8">
         {CLIENT_REQUEST_STAGES.map(([key, label], index) => {
           const current = record.status === key;
           const done = reached[key] && !current;
@@ -85,13 +89,13 @@ export function ClientRequestStageTrack({ record }) {
 export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
   const step = CLIENT_REQUEST_NEXT_STEPS[record.status];
   const canEdit = Boolean(data.permissions?.canEditClientRequest);
-  const [form, setForm] = useState({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "" });
+  const [form, setForm] = useState({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "", invoiceNumber: "" });
   const partyLookups = usePartyLookups(data, { suppliers: true, enabled: canEdit && record.status === "po_approved" });
   const receiveHref = `${data.routes.receiveStock}?request=${record.id}`;
   const activeReservations = (record.reservations || []).filter((reservation) => reservation.status === "active");
 
   useEffect(() => {
-    setForm({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "" });
+    setForm({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "", invoiceNumber: "" });
   }, [record.status]);
 
   function updateField(name, value) {
@@ -110,6 +114,11 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
       Object.assign(payload, supplierPayload(form.supplier, partyLookups.suppliers, "supplier", "supplier_name_input"));
       payload.expected_date = form.expectedDate || null;
     }
+    if (step.toStage === "sent_to_accounting") payload.accounting_sent_date = form.date || null;
+    if (step.toStage === "invoiced") {
+      payload.invoice_number = form.invoiceNumber;
+      payload.invoice_date = form.date || null;
+    }
     onAdvance(payload);
   }
 
@@ -121,21 +130,39 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
       </Button>
     ) : null;
 
-  if (record.status === "received") {
+  // Delivering is always possible once units are held; it is the next step
+  // only once the invoice is recorded.
+  const isReady = ["received", "sent_to_accounting", "invoiced"].includes(record.status);
+  const deliverButtons =
+    isReady && data.permissions?.canCreateDelivery
+      ? activeReservations.map((reservation) => (
+          <Button
+            key={reservation.id}
+            as="a"
+            href={`/operations/deliveries/new/?reservation=${reservation.id}`}
+            variant={record.status === "invoiced" ? "primary" : "outline"}
+            className="mt-3 w-full justify-center"
+          >
+            <Icon name={workflowMeta.create_delivery.icon} className="h-4 w-4" />
+            Deliver {reservation.reservation_number} ({formatCount(reservation.units)})
+          </Button>
+        ))
+      : null;
+  const boardLink = (
+    <a href={ORDERS_BOARD_PATH} className="mt-3 inline-flex text-sm font-semibold text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
+      Open on the Orders board
+    </a>
+  );
+
+  if (record.status === "invoiced") {
     return (
       <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
         <h2 className="bim-section-title">Deliver to the Client</h2>
         <p className="mt-2 text-sm text-zinc-400">
           Create a delivery from each reservation. The request becomes Delivered when every unit has gone out.
         </p>
-        {data.permissions?.canCreateDelivery
-          ? activeReservations.map((reservation) => (
-              <Button key={reservation.id} as="a" href={`/operations/deliveries/new/?reservation=${reservation.id}`} variant="primary" className="mt-3 w-full justify-center">
-                <Icon name={workflowMeta.create_delivery.icon} className="h-4 w-4" />
-                Deliver {reservation.reservation_number} ({formatCount(reservation.units)})
-              </Button>
-            ))
-          : null}
+        {deliverButtons}
+        {boardLink}
       </section>
     );
   }
@@ -152,7 +179,13 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
   }
   if (!step || !canEdit) return null;
 
-  const dateLabel = { waiting_po: "PO Sent Date", po_approved: "PO Approved Date", ordered: "Order Date" }[step.toStage];
+  const dateLabel = {
+    waiting_po: "PO Sent Date",
+    po_approved: "PO Approved Date",
+    ordered: "Order Date",
+    sent_to_accounting: "Sent to Accounting Date",
+    invoiced: "Invoice Date"
+  }[step.toStage];
   return (
     <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
       <h2 className="bim-section-title">{step.title}</h2>
@@ -181,11 +214,18 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
             </Field>
           </>
         ) : null}
+        {step.toStage === "invoiced" ? (
+          <Field label="Invoice Number" required>
+            <TextInput value={form.invoiceNumber} onChange={(value) => updateField("invoiceNumber", value)} placeholder="Accounting's invoice number" />
+          </Field>
+        ) : null}
         <Button type="button" variant="primary" className="w-full justify-center" loading={busy} onClick={submit}>
           {step.action}
         </Button>
         {receiveLink}
       </div>
+      {deliverButtons}
+      {isReady ? boardLink : null}
     </section>
   );
 }

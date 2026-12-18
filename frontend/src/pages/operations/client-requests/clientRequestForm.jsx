@@ -194,6 +194,7 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
     requestDate: record.request_date || "",
     client: String(record.client),
     reference: record.reference || "",
+    quotationNumber: record.quotation_number || "",
     handledBy: record.handled_by ? String(record.handled_by) : "",
     poSentDate: record.po_sent_date || "",
     poApprovedDate: record.po_approved_date || "",
@@ -201,6 +202,9 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
     orderDate: record.order_date || "",
     supplier: record.supplier ? String(record.supplier) : "",
     expectedDate: record.expected_date || "",
+    accountingSentDate: record.accounting_sent_date || "",
+    invoiceNumber: record.invoice_number || "",
+    invoiceDate: record.invoice_date || "",
     notes: record.notes || ""
   };
   const originalLines = record.lines.map((line) => ({
@@ -238,6 +242,7 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
       };
       send("requestDate", "request_date", "Request Date");
       if (changed("client")) Object.assign(payload, clientUpgradeClientPayload(form.client, clients));
+      send("quotationNumber", "quotation_number");
       send("reference", "reference");
       if (changed("handledBy")) payload.handled_by = form.handledBy ? Number(form.handledBy) : null;
       send("poSentDate", "po_sent_date", "PO Sent Date");
@@ -252,6 +257,9 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
         if (!form.expectedDate) throw new Error("A saved Expected Date cannot be cleared here. Step back to remove it.");
         payload.expected_date = form.expectedDate;
       }
+      send("accountingSentDate", "accounting_sent_date", "Sent to Accounting Date");
+      send("invoiceNumber", "invoice_number", "Invoice Number");
+      send("invoiceDate", "invoice_date", "Invoice Date");
       send("notes", "notes");
       const signature = (rows) => JSON.stringify(rows.map((line) => [line.product, Number(line.quantity)]));
       if (!isDelivered && signature(lines) !== signature(originalLines)) {
@@ -292,6 +300,9 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
           loading={partyLookups.clients === NOT_LOADED}
           onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
         />
+        <Field label="Quotation #">
+          <TextInput value={form.quotationNumber} onChange={(value) => updateField("quotationNumber", value)} />
+        </Field>
         <Field label="Reference">
           <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} />
         </Field>
@@ -329,6 +340,21 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
             />
             <Field label="Expected Date">
               <DateInput value={form.expectedDate} onChange={(value) => updateField("expectedDate", value)} />
+            </Field>
+          </>
+        ) : null}
+        {record.accounting_sent_date ? (
+          <Field label="Sent to Accounting Date" required>
+            <DateInput value={form.accountingSentDate} onChange={(value) => updateField("accountingSentDate", value)} />
+          </Field>
+        ) : null}
+        {record.invoice_number ? (
+          <>
+            <Field label="Invoice Number" required>
+              <TextInput value={form.invoiceNumber} onChange={(value) => updateField("invoiceNumber", value)} />
+            </Field>
+            <Field label="Invoice Date" required>
+              <DateInput value={form.invoiceDate} onChange={(value) => updateField("invoiceDate", value)} />
             </Field>
           </>
         ) : null}
