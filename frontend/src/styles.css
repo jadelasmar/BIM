@@ -81,14 +81,16 @@
   --bim-blue-rgb: 96 165 250;
   --bim-orange-rgb: 255 155 35;
   --bim-orange-focus-rgb: 255 155 35;
-  --bim-page: #0f0f10;
-  --bim-panel: #18181b;
-  --bim-panel-2: #202024;
-  --bim-border: #2f3037;
-  --bim-border-soft: #27272f;
-  --bim-text: #f4f4f5;
+  --bim-page: #101011;
+  --bim-panel: #18181a;
+  --bim-panel-2: #1f1f22;
+  --bim-border: #2a2a2e;
+  --bim-border-soft: #222226;
+  --bim-line-strong: #38383d;
+  --bim-orange-soft: rgb(255 155 35 / 13%);
+  --bim-text: #f5f5f6;
   --bim-muted: #a1a1aa;
-  --bim-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(0, 0, 0, 0.12);
+  --bim-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -14px rgba(0, 0, 0, 0.8);
   /* Deeper/more spread than --bim-card-shadow, for a hover-elevation lift on
      clickable cards (KPI/Overview). The plain bg-shift alone measured ~1.05-1.09
      luminance ratio -- near-imperceptible -- so this carries real signal alongside
@@ -116,9 +118,9 @@
   --bim-card-border-neutral: rgba(244, 244, 245, 0.7);
   --bim-error-surface: rgba(239, 68, 68, 0.1);
   --bim-error-text: #fca5a5;
-  --bim-disabled-surface: #27272a;
-  --bim-radius-control: 0.5rem;
-  --bim-radius-panel: 0.625rem;
+  --bim-disabled-surface: #1f1f22;
+  --bim-radius-control: 0.625rem;
+  --bim-radius-panel: 1rem;
   color-scheme: dark;
   font-family: var(--bim-font-family);
   background: var(--bim-page);
@@ -139,17 +141,19 @@
   --bim-green-rgb: 21 128 61;
   --bim-blue-rgb: 37 99 235;
   --bim-orange-rgb: 255 155 35;
-  --bim-page: #fafafa;
+  --bim-page: #f6f5f2;
   --bim-panel: #ffffff;
-  --bim-panel-2: #f8fafc;
-  --bim-border: #dde3ea;
-  --bim-border-soft: #e5e7eb;
-  --bim-text: #111827;
+  --bim-panel-2: #faf9f7;
+  --bim-border: #e8e5df;
+  --bim-border-soft: #efece6;
+  --bim-line-strong: #d9d5cc;
+  --bim-orange-soft: rgb(255 155 35 / 14%);
+  --bim-text: #17130d;
   --bim-text-secondary: #4b5563;
   --bim-muted: #6b7280;
-  --bim-sidebar: #ffffff;
-  --bim-hover-surface: #f9fafb;
-  --bim-table-header: #f8fafc;
+  --bim-sidebar: #f6f5f2;
+  --bim-hover-surface: #faf9f7;
+  --bim-table-header: #faf9f7;
   --bim-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.04);
   --bim-card-shadow-hover: 0 2px 4px rgba(15, 23, 42, 0.08), 0 16px 40px rgba(15, 23, 42, 0.12);
   --bim-focus-ring: rgba(234, 120, 18, 0.24);
@@ -221,7 +225,7 @@ textarea {
 
 @layer components {
   .bim-page-title {
-    @apply text-2xl font-semibold leading-8 text-white;
+    @apply text-[1.625rem] font-semibold leading-8 tracking-tight text-white;
   }
 
   .bim-page-description {
@@ -247,7 +251,7 @@ textarea {
   .bim-surface {
     border-color: var(--bim-border);
     border-radius: var(--bim-radius-panel);
-    background: var(--bim-panel);
+    background: linear-gradient(180deg, var(--bim-panel-2), var(--bim-panel) 60px);
     box-shadow: var(--bim-card-shadow);
   }
 }

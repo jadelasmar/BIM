@@ -5,6 +5,7 @@ from apps.core.ui_config import UI_TOKENS, ui_item
 from .helpers import (
     DELIVERY_RECORD_DETAIL_DECLARATIONS,
     PRODUCT_DETAILS_DECLARATIONS,
+    FRONTEND_SRC,
     REACT_APP_SOURCE,
     REACT_REGISTRY_SOURCE,
     REACT_STATUS_STYLES_SOURCE,
@@ -661,3 +662,23 @@ class SearchBarSourceTests(SimpleTestCase):
         )
 
         self.assertIn("flex h-10 min-h-10 ", source)
+
+
+class LookAndFeelSourceTests(SimpleTestCase):
+    """The approved "B Modern" look: neutral black and warm off-white themes."""
+
+    def test_theme_tokens_use_neutral_black_dark_and_warm_light(self):
+        css = (FRONTEND_SRC / "styles.css").read_text(encoding="utf-8")
+
+        for token in (
+            "--bim-page: #101011;",
+            "--bim-panel: #18181b;".replace("#18181b", "#18181a"),
+            "--bim-panel-2: #1f1f22;",
+            "--bim-border: #2a2a2e;",
+            "--bim-page: #f6f5f2;",
+            "--bim-radius-panel: 1rem;",
+            "--bim-radius-control: 0.625rem;",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, css)
+        self.assertNotIn("#1b1a18", css)
