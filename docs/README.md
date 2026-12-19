@@ -19,6 +19,7 @@ Find your task and read only the docs on that row, going to the named section wh
 | Printing and signatures | [Backend: Record signatures](Backend.md#record-signatures), [Frontend: Signatures and printable notes](Frontend.md#signatures-and-printable-notes) |
 | Client versions and upgrades | [Backend](Backend.md#client-versions-and-upgrades), [Frontend](Frontend.md#client-versions-and-upgrades) |
 | Client requests | [Backend](Backend.md#client-requests), [Frontend](Frontend.md#client-requests) |
+| Quotation import from email | [Backend](Backend.md#quotation-import-from-email), [Frontend](Frontend.md#incoming-quotations), [Development](Development.md#quotation-import-production-only) |
 | Generic (no-serial) units | [Backend](Backend.md#generic-no-serial-units), [Frontend](Frontend.md#generic-no-serial-units-in-the-ui) |
 | Tests, local setup, tooling, UI checks | [Development](Development.md) |
 | Deploy and ops: release, backups, rollback | [Development: Deployment Notes](Development.md#deployment-notes) |

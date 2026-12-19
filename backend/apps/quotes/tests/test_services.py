@@ -1,0 +1,241 @@
+from datetime import timedelta
+
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
+
+from apps.stock.models import (
+    Brand,
+    Category,
+    Client,
+    ClientRequest,
+    Product,
+    ProductModel,
+    ProductUnit,
+    RecordChange,
+    StockMovement,
+)
+
+from ..matching import match_client, match_product
+from ..models import IncomingQuotation
+from ..services import (
+    OUTCOME_CREATED,
+    OUTCOME_DUPLICATE_MESSAGE,
+    OUTCOME_DUPLICATE_QUOTE,
+    OUTCOME_PENDING,
+    create_request_from_quotation,
+    dismiss_quotation,
+    import_quotation,
+)
+from . import fixtures
+
+
+class QuotationTestData(TestCase):
+    def setUp(self):
+        self.acme = Client.objects.create(name="Acme Restaurants", phone="03 123456", email="it@acme.example")
+        self.beta = Client.objects.create(name="Beta Cafe", phone="+961 3 555777")
+        terminals = Category.objects.create(name="Terminals")
+        scanners = Category.objects.create(name="Scanners")
+        sunmi = Brand.objects.create(brandname="Sunmi")
+        zebra = Brand.objects.create(brandname="Zebra")
+        self.t2 = Product.objects.create(
+            descript="Sunmi POS", category=terminals, model=ProductModel.objects.create(brand=sunmi, modelname="T2")
+        )
+        self.ds22 = Product.objects.create(
+            descript="Zebra scanner", category=scanners, model=ProductModel.objects.create(brand=zebra, modelname="DS22")
+        )
+        self.unit = ProductUnit.objects.create(product=self.t2, serial_number="T2-1")
+        self.user = User.objects.create_user(username="reviewer", password="test-pass")
+
+    def _import(self, text, message_id="<m1@example>", **fields):
+        fields.setdefault("attachment_name", "Quotation Q-42.pdf")
+        fields.setdefault("subject", "Quotation for Acme")
+        fields.setdefault("sender", "accounting@bimpos.example")
+        return import_quotation(message_id=message_id, text=text, **fields)
+
+
+class MatchingTests(QuotationTestData):
+    def test_client_by_name_then_email_then_phone(self):
+        self.assertEqual(match_client("  acme   restaurants "), self.acme)
+        self.assertEqual(match_client("Unknown", email="IT@acme.example"), self.acme)
+        self.assertEqual(match_client("Unknown", phone="+961 3 555 777"), self.beta)
+        self.assertIsNone(match_client("Unknown", phone="12"))
+        self.assertIsNone(match_client(""))
+
+    def test_an_ambiguous_phone_matches_nobody(self):
+        Client.objects.create(name="Beta Cafe Jounieh", phone="03-555777")
+        self.assertIsNone(match_client("Unknown", phone="03 555 777"))
+
+    def test_inactive_clients_are_not_matched(self):
+        self.acme.isactive = False
+        self.acme.save()
+        self.assertIsNone(match_client("Acme Restaurants"))
+
+    def test_product_by_brand_and_model_description_or_code(self):
+        self.assertEqual(match_product("Sunmi T2 POS Terminal"), self.t2)
+        self.assertEqual(match_product("zebra scanner"), self.ds22)
+        self.assertEqual(match_product("Scanner DS22 by Zebra"), self.ds22)
+        self.assertEqual(match_product("Terminal", code=self.t2.sku), self.t2)
+        self.assertIsNone(match_product("Epson receipt printer"))
+
+    def test_an_ambiguous_product_matches_nothing(self):
+        other = Category.objects.create(name="Handhelds")
+        Product.objects.create(descript="Sunmi T2 handheld", category=other, model=self.t2.model)
+        self.assertIsNone(match_product("Sunmi T2"))
+
+
+class ImportQuotationTests(QuotationTestData):
+    def test_matched_client_and_product_create_a_requested_request(self):
+        outcome, quotation = self._import(fixtures.SECTIONED_TABLE, received_at=timezone.now() - timedelta(days=1))
+
+        self.assertEqual(outcome, OUTCOME_CREATED)
+        request = quotation.client_request
+        self.assertEqual(request.status, ClientRequest.STATUS_REQUESTED)
+        self.assertEqual(request.client, self.acme)
+        self.assertEqual(request.quotation_number, "Q-2026-0042")
+        self.assertEqual(request.reference, "Quotation for Acme")
+        self.assertEqual(request.request_date, timezone.localdate() - timedelta(days=1))
+        self.assertTrue(request.notes.startswith("Imported from email."))
+        self.assertEqual(
+            {line.product: line.quantity for line in request.lines.all()}, {self.t2: 2, self.ds22: 3}
+        )
+        labels = set(
+            RecordChange.objects.filter(record_type="client_request", record_id=request.pk).values_list(
+                "field_label", flat=True
+            )
+        )
+        self.assertIn("Source", labels)
+        self.assertIn("Stage", labels)
+        self.assertEqual(
+            (quotation.status, quotation.reviewed_by, quotation.client), ("approved", None, self.acme)
+        )
+        # A request never touches a unit.
+        self.unit.refresh_from_db()
+        self.assertEqual(self.unit.status, ProductUnit.STATUS_AVAILABLE)
+        self.assertFalse(StockMovement.objects.exists())
+
+    def test_no_price_is_stored(self):
+        _outcome, quotation = self._import(fixtures.SECTIONED_TABLE)
+        stored = repr(IncomingQuotation.objects.filter(pk=quotation.pk).values().get())
+        stored += quotation.client_request.notes
+        for price in ("450", "95.00", "1,935", "$"):
+            self.assertNotIn(price, stored)
+        for line in quotation.lines:
+            self.assertLessEqual(set(line), {"description", "quantity", "code", "product"})
+
+    def test_unmatched_lines_are_named_in_the_notes(self):
+        text = fixtures.SECTIONED_TABLE.replace("Zebra DS22 Scanner ", "Epson receipt printer")
+        _outcome, quotation = self._import(text)
+
+        request = quotation.client_request
+        self.assertEqual([line.product for line in request.lines.all()], [self.t2])
+        self.assertIn("Epson receipt printer x 3", request.notes)
+
+    def test_lines_naming_the_same_product_are_added_up(self):
+        text = "Quote No: 9\nCustomer: Acme Restaurants\nDescription   Qty   Price\nSunmi T2   2   1.00\nSunmi T2 POS   1   1.00\n"
+        _outcome, quotation = self._import(text)
+        self.assertEqual([(line.product, line.quantity) for line in quotation.client_request.lines.all()], [(self.t2, 3)])
+
+    def test_unknown_client_waits_for_review_with_product_suggestions(self):
+        text = fixtures.SECTIONED_TABLE.replace("Acme Restaurants", "New Place").replace("it@acme.example", "x@new.example").replace("+961 3 123 456", "01 999999")
+        outcome, quotation = self._import(text)
+
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertEqual(quotation.status, "pending")
+        self.assertIsNone(quotation.client)
+        self.assertEqual(quotation.client_name, "New Place")
+        self.assertEqual([line["product"] for line in quotation.lines], [self.t2.pk, self.ds22.pk])
+        self.assertIn("client", quotation.problem)
+        self.assertFalse(ClientRequest.objects.exists())
+
+    def test_known_client_without_a_matched_product_waits_for_review(self):
+        outcome, quotation = self._import(fixtures.QTY_FIRST)
+
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertEqual(quotation.client, self.beta)
+        self.assertIn("product", quotation.problem)
+        self.assertFalse(ClientRequest.objects.exists())
+
+    def test_an_unreadable_pdf_waits_for_review(self):
+        outcome, quotation = self._import(None, problem="The PDF could not be read (PdfReadError).")
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertEqual(quotation.problem, "The PDF could not be read (PdfReadError).")
+
+    def test_the_same_message_is_never_imported_twice(self):
+        self._import(fixtures.SECTIONED_TABLE)
+        outcome, quotation = self._import(fixtures.SECTIONED_TABLE)
+        self.assertEqual((outcome, quotation), (OUTCOME_DUPLICATE_MESSAGE, None))
+        self.assertEqual(ClientRequest.objects.count(), 1)
+        self.assertEqual(IncomingQuotation.objects.count(), 1)
+
+    def test_the_same_quote_number_from_another_email_is_kept_dismissed(self):
+        self._import(fixtures.SECTIONED_TABLE)
+        outcome, _quotation = self._import(fixtures.SECTIONED_TABLE, message_id="<m2@example>")
+
+        self.assertEqual(outcome, OUTCOME_DUPLICATE_QUOTE)
+        self.assertEqual(ClientRequest.objects.count(), 1)
+        second = IncomingQuotation.objects.get(message_id="<m2@example>")
+        self.assertEqual(second.status, "dismissed")
+        self.assertIn("Already imported", second.dismiss_reason)
+
+    def test_a_quote_number_already_typed_on_a_request_is_not_imported(self):
+        ClientRequest.objects.create(client=self.acme, quotation_number="q-2026-0042")
+        outcome, _quotation = self._import(fixtures.SECTIONED_TABLE)
+        self.assertEqual(outcome, OUTCOME_DUPLICATE_QUOTE)
+        self.assertEqual(ClientRequest.objects.count(), 1)
+
+
+class ReviewTests(QuotationTestData):
+    def setUp(self):
+        super().setUp()
+        _outcome, self.quotation = self._import(fixtures.QTY_FIRST)
+
+    def test_create_request_uses_the_reviewers_choices(self):
+        request = create_request_from_quotation(
+            self.quotation,
+            client=self.beta,
+            lines=[{"product": self.ds22, "quantity": 2}],
+            reviewed_by=self.user,
+        )
+
+        self.assertEqual(request.status, ClientRequest.STATUS_REQUESTED)
+        self.assertEqual((request.client, request.quotation_number, request.created_by), (self.beta, "7781", self.user))
+        self.assertEqual(request.notes, "Imported from email.")
+        self.quotation.refresh_from_db()
+        self.assertEqual(
+            (self.quotation.status, self.quotation.client_request, self.quotation.reviewed_by),
+            ("approved", request, self.user),
+        )
+        self.assertTrue(
+            RecordChange.objects.filter(record_id=request.pk, field_label="Source", changed_by=self.user).exists()
+        )
+        self.assertFalse(StockMovement.objects.exists())
+
+    def test_create_request_can_name_a_new_client(self):
+        request = create_request_from_quotation(
+            self.quotation,
+            client_name_input="Brand New Client",
+            lines=[{"product": self.ds22, "quantity": 1}],
+            reviewed_by=self.user,
+        )
+        self.assertEqual(request.client.name, "Brand New Client")
+
+    def test_a_handled_quotation_cannot_be_handled_again(self):
+        dismiss_quotation(self.quotation, dismissed_by=self.user, reason="Not ours")
+        self.quotation.refresh_from_db()
+        self.assertEqual((self.quotation.status, self.quotation.dismiss_reason), ("dismissed", "Not ours"))
+
+        with self.assertRaises(ValidationError):
+            create_request_from_quotation(
+                self.quotation, client=self.beta, lines=[{"product": self.ds22, "quantity": 1}], reviewed_by=self.user
+            )
+        with self.assertRaises(ValidationError):
+            dismiss_quotation(self.quotation, dismissed_by=self.user)
+        self.assertFalse(ClientRequest.objects.exists())
+
+    def test_a_refused_request_leaves_the_quotation_pending(self):
+        with self.assertRaises(ValidationError):
+            create_request_from_quotation(self.quotation, client=self.beta, lines=[], reviewed_by=self.user)
+        self.quotation.refresh_from_db()
+        self.assertEqual(self.quotation.status, "pending")

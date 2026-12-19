@@ -1,0 +1,18 @@
+from django.urls import path
+
+from . import api_views
+
+urlpatterns = [
+    path("incoming/", api_views.IncomingQuotationListAPIView.as_view(), name="api_incoming_quotations"),
+    path("incoming/<int:pk>/", api_views.IncomingQuotationDetailAPIView.as_view(), name="api_incoming_quotation"),
+    path(
+        "incoming/<int:pk>/create-request/",
+        api_views.IncomingQuotationCreateRequestAPIView.as_view(),
+        name="api_incoming_quotation_create_request",
+    ),
+    path(
+        "incoming/<int:pk>/dismiss/",
+        api_views.IncomingQuotationDismissAPIView.as_view(),
+        name="api_incoming_quotation_dismiss",
+    ),
+]

@@ -14,12 +14,15 @@ from apps.stock.dashboard import (
     stock_dashboard,
 )
 
+from apps.quotes.dashboard import incoming_quotations_dashboard
+
 from .backup_status import backup_dashboard
 
 DASHBOARD_PROVIDERS = (
     stock_dashboard,
     operations_dashboard,
     client_requests_dashboard,
+    incoming_quotations_dashboard,
     clients_dashboard,
     backup_dashboard,
 )

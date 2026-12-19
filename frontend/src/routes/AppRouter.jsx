@@ -14,6 +14,7 @@ import { PendingActionsPage } from "../pages/operations/PendingActionsPage";
 import { ClientRequestDetailPage } from "../pages/operations/client-requests/ClientRequestDetailPage";
 import { ClientRequestsPage } from "../pages/operations/client-requests/ClientRequestsPage";
 import { CreateClientRequestPage } from "../pages/operations/client-requests/CreateClientRequestPage";
+import { IncomingQuotationsPage } from "../pages/operations/incoming-quotations/IncomingQuotationsPage";
 import {
   ClientReturnRecordDetailPage
 } from "../pages/operations/client-returns/ClientReturnRecordDetailPage";
@@ -103,6 +104,10 @@ const appRoutes = [
   {
     match: (path) => path === "/operations/client-requests/",
     render: (data) => <ClientRequestsPage data={data} />
+  },
+  {
+    match: (path) => path === "/operations/incoming-quotations/",
+    render: (data) => <IncomingQuotationsPage data={data} />
   },
   {
     match: (path) => /^\/operations\/receiving\/\d+\//.test(path),

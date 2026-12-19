@@ -152,6 +152,10 @@ Important API routes:
 - `/api/stock/serial-lookup/` (`?q=`) and `/api/stock/serial-lookup/<id>/` (read-only)
 - `/api/stock/client-requests/` (`<id>/`, `<id>/advance/`, `<id>/step-back/`, `<id>/cancel/`, `<id>/reserve/`, `handlers/`)
 
+### `backend/apps/quotes/`
+
+Quotation import from email (app label `bim_quotes`): `models.py` (`IncomingQuotation`), `parser.py` (`parse_quotation_text`), `pdf_text.py` (`extract_pdf_text`, pypdf), `matching.py` (client and product matching), `mailbox.py` (read-only IMAP reader, `ImapSettings` from `BIM_IMAP_*`), `services.py` (import, create request, dismiss), `management/commands/import_quotations.py`, `api_views.py` / `api_urls.py` / `serializers.py` (`/api/quotes/incoming/...`), `dashboard.py` (Needs Attention row), `admin.py` (read-only), `tests/` (synthetic quotation texts in `fixtures.py`, a fake IMAP client in `test_command.py`). `deploy/import-quotations.ps1` runs the command on production.
+
 ## Templates And Static
 
 ### `backend/templates/bim/react_app.html`
@@ -204,6 +208,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/upgrades/` | list (with the This week and Upgraded report views from `upgradeViews.jsx`), detail, create, `upgradeForm.jsx` |
 | `operations/updaters/` | list, create, detail, Plan Rollout |
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
+| `operations/incoming-quotations/` | `IncomingQuotationsPage.jsx` (list, dismiss), `incomingQuotationReview.jsx` (Create request form) |
 | `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
 | `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx` |
 | `admin/`, `system/` | Settings; placeholder and not-found pages |

@@ -70,3 +70,8 @@ CHANGE_CLIENT = f"{APP_LABEL}.change_client"
 
 VIEW_RECORD_SIGNATURE = f"{APP_LABEL}.view_recordsignature"
 ADD_RECORD_SIGNATURE = f"{APP_LABEL}.add_recordsignature"
+
+# Quotations read from accounting's email (apps.quotes, its own app label).
+QUOTES_APP_LABEL = "bim_quotes"
+VIEW_INCOMING_QUOTATION = f"{QUOTES_APP_LABEL}.view_incomingquotation"
+CHANGE_INCOMING_QUOTATION = f"{QUOTES_APP_LABEL}.change_incomingquotation"

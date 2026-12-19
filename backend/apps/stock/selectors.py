@@ -1734,6 +1734,39 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         if group:
             groups.append(group)
 
+    if user.has_perm(stock_constants.VIEW_INCOMING_QUOTATION):
+        from apps.quotes.models import IncomingQuotation
+
+        matches = IncomingQuotation.objects.select_related("client").filter(
+            Q(quote_number__icontains=query)
+            | Q(client_name__icontains=query)
+            | Q(client__name__icontains=query)
+            | Q(subject__icontains=query)
+        )
+        page = reverse("operations_incoming_quotations")
+        group = _search_group(
+            "incoming_quotations",
+            "Incoming Quotations",
+            matches,
+            lambda quotation: {
+                "id": quotation.pk,
+                "title": quotation.quote_number or quotation.attachment_name,
+                "subtitle": " - ".join(
+                    part
+                    for part in (
+                        quotation.client.name if quotation.client_id else quotation.client_name,
+                        quotation.get_status_display(),
+                    )
+                    if part
+                ),
+                "href": f"{page}?"
+                + urlencode({"status": quotation.status, "q": quotation.quote_number or quotation.attachment_name}),
+            },
+            limit,
+        )
+        if group:
+            groups.append(group)
+
     return groups
 
 

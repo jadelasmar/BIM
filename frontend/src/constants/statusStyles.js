@@ -26,7 +26,11 @@ const statusStyles = {
   po_approved: TONE_COLORS.cyanSoft15,
   ordered: TONE_COLORS.indigoSoft15,
   sent_to_accounting: TONE_COLORS.amberSoft15Nexus,
-  invoiced: TONE_COLORS.greenSoft15
+  invoiced: TONE_COLORS.greenSoft15,
+  // Incoming quotations (read from accounting's email).
+  pending: TONE_COLORS.amberSoft15Amber,
+  approved: TONE_COLORS.greenSoft15,
+  dismissed: TONE_COLORS.zincSoft15
 };
 
 export const statusMeta = {
@@ -55,5 +59,8 @@ export const statusMeta = {
   po_approved: { icon: "check-circle-2", className: statusStyles.po_approved },
   ordered: { icon: "delivery", className: statusStyles.ordered },
   sent_to_accounting: { icon: "upload", className: statusStyles.sent_to_accounting },
-  invoiced: { icon: "check-circle-2", className: statusStyles.invoiced }
+  invoiced: { icon: "check-circle-2", className: statusStyles.invoiced },
+  pending: { icon: "inbox", className: statusStyles.pending },
+  approved: { icon: "check-circle-2", className: statusStyles.approved },
+  dismissed: { icon: "package-x", className: statusStyles.dismissed }
 };

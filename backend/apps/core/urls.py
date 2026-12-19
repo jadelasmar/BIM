@@ -12,6 +12,7 @@ urlpatterns = [
     path("operations/client-requests/", views.module_launcher, name="operations_client_requests"),
     path("operations/client-requests/new/", views.module_launcher, name="operations_create_client_request"),
     path("operations/client-requests/<int:pk>/", views.module_launcher, name="operations_client_request_detail"),
+    path("operations/incoming-quotations/", views.module_launcher, name="operations_incoming_quotations"),
     path("operations/receiving/", views.module_launcher, name="operations_receiving"),
     path("operations/receiving/new/", views.module_launcher, name="operations_receive_stock"),
     path("operations/receiving/<int:pk>/", views.module_launcher, name="operations_receiving_detail"),

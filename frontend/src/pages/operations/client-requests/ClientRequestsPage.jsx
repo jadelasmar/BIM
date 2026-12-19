@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, X } from "../../../constants/icons";
+import Icon from "../../../components/common/Icon";
 import { Button, SearchBar } from "../../../components/ui";
 import { formatCount } from "../../../utils/formatters";
 import { ClientRequestTable } from "../../../components/client-requests/ClientRequestTable";
@@ -101,12 +102,20 @@ export function ClientRequestsPage({ data }) {
           <h1 className="bim-page-title">Client Requests</h1>
           <p className="bim-page-description">What clients have asked for, from the email to the delivery.</p>
         </div>
-        {canCreate ? (
-          <Button as="a" href={data.routes.createClientRequest} variant="primary">
-            <Plus className="h-4 w-4" />
-            New Request
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-3">
+          {data.permissions?.canViewIncomingQuotations ? (
+            <Button as="a" href={data.routes.incomingQuotations}>
+              <Icon name="inbox" className="h-4 w-4" />
+              Incoming Quotations
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button as="a" href={data.routes.createClientRequest} variant="primary">
+              <Plus className="h-4 w-4" />
+              New Request
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">

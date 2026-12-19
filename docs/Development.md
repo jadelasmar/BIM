@@ -173,6 +173,7 @@ Django reads these values from the OS environment, or from `backend/.env` if pre
 - `BIM_ADMIN_EMAIL`: recipient for login-page account access requests; defaults to `jad.alasmar@bimpos.com` when unset.
 - `BIM_VITE_DEV_SERVER`
 - `BIM_SKIP_DOTENV`: set to `1` by `run_production.py` only; `settings.py` then does not read `backend/.env`. Do not set it for development.
+- `BIM_IMAP_ENABLED` (default off), `BIM_IMAP_HOST`, `BIM_IMAP_PORT` (default 993), `BIM_IMAP_USER`, `BIM_IMAP_PASSWORD`, `BIM_IMAP_FOLDER`, `BIM_IMAP_ACCEPTED_SENDERS` (comma-separated addresses): the [quotation import](#quotation-import-production-only). Production only; leave them out of a development `.env`.
 
 ## Database Concurrency
 
@@ -266,6 +267,36 @@ python manage.py import_tasklogger_clients ..\imports\tasklogger-lebanon-all-com
 On production run `deploy\import-tasklogger.ps1` (dry run) and `deploy\import-tasklogger.ps1 -Apply` after `deploy.bat`: it needs the five files above in `imports\`, backs up the database, applies, and reruns. If the rerun created or changed anything (clients created, linked clients changed, or clients given a Group) the script stops with `IMPORT FAILED` and says the import is not stable; the data was already applied, so restore the pre-import backup if that is not acceptable.
 
 `--dry-run` is the default and writes nothing. The full report goes to the `--report` file; the console prints totals only. Run `--apply` a second time: it should report 0 created and 0 changed, because everything it wrote is found again by Client ID. Back up the database first (production: the daily backup, or copy the file while the service is stopped).
+
+## Quotation import (production only)
+
+`manage.py import_quotations` reads accounting's quotation emails from one folder of an **Outlook mailbox over IMAP** (the accounts are IMAP/SMTP, not Microsoft 365) and creates client requests or Incoming Quotations ([Backend](Backend.md#quotation-import-from-email)). It opens the folder read-only and never marks, moves or deletes mail.
+
+**Enable it only on production, never in development.** It is off unless `BIM_IMAP_ENABLED` is true; a development checkout must not set any `BIM_IMAP_*` value, so development never reads the real mailbox (the tests use a fake IMAP client). Off, it prints that it is off and reads nothing; on with a value missing, it stops and names the missing variables.
+
+One-time setup on the production server:
+
+1. In Outlook, make a mail rule that copies accounting's quotation emails into a dedicated folder (for example `Quotations`), so the import only looks there.
+2. Add to `backend\.env.production` (never to code, docs or git):
+   ```text
+   BIM_IMAP_ENABLED=true
+   BIM_IMAP_HOST=<the account's incoming (IMAP) server, as shown in Outlook's account settings>
+   BIM_IMAP_PORT=993
+   BIM_IMAP_USER=<mailbox address>
+   BIM_IMAP_PASSWORD=<its password or app password>
+   BIM_IMAP_FOLDER=Quotations
+   BIM_IMAP_ACCEPTED_SENDERS=<accounting address>,<another accounting address>
+   ```
+   Only the IMAP protocol is used (SSL, port 993). Do not put these in system-wide environment variables: the development checkout on the same PC would see them.
+3. After `deploy.bat` has brought the code (it installs `pypdf` from `requirements.txt` and migrates), run it once by hand from the release checkout: `powershell -NoProfile -ExecutionPolicy Bypass -File C:\Projects\BIM-Release\deploy\import-quotations.ps1`, then read the end of `backend\backups\quotation-import.log`.
+4. Schedule it every 5 minutes, in an Administrator prompt (Windows asks for the account's password, as for the backup tasks):
+   ```bat
+   schtasks /Create /F /TN "BIM Nexus Quotation Import" /SC MINUTE /MO 5 /RU "<PC\account>" /RP * /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Projects\BIM-Release\deploy\import-quotations.ps1"
+   ```
+
+`deploy\import-quotations.ps1` imports `backend\run_production.py` before running the command, so it uses `.env.production` (production database and `BIM_IMAP_*`) and never `backend\.env`, exactly like the service, and it appends each output line to `backend\backups\quotation-import.log` with `OK` or `FAILED`. A failed run exits non-zero, so Task Scheduler's "Last Run Result" shows it. To stop the import, set `BIM_IMAP_ENABLED=false` or disable the task.
+
+The parser was written without a real accounting quotation. When the first real ones arrive, check the Incoming Quotations page: if the client or lines are read wrongly, take the PDF's text (with prices replaced) as a new fixture in `backend/apps/quotes/tests/fixtures.py` and adjust `parser.py`.
 
 ## UI smoke testing (Playwright)
 

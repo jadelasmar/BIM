@@ -24,3 +24,6 @@ sqlparse==0.5.5
 
 # Time zone database, especially useful on Windows.
 tzdata==2026.2
+
+# Reads the text of accounting's quotation PDFs (pure Python) for the quotation import.
+pypdf==7.4.2
