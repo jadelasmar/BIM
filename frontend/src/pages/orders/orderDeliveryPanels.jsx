@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Mail, Printer } from "../../constants/icons";
-import { Button, DateInput, useToast } from "../../components/ui";
+import { Printer } from "../../constants/icons";
+import { Button, DateInput } from "../../components/ui";
 import { Field, TextInput, SelectInput } from "../../components/common/forms";
+import { ShareActions } from "../../components/common/ShareActions";
 import { ClientPicker } from "../../components/party/ClientPicker";
 import { usePartyLookups, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import SignaturePad from "../../components/signature/SignaturePad";
 import logoPrimary from "../../assets/brand/logo-primary.svg";
-import { copyText } from "../../utils/clipboard";
 import { formatCount, formatDate, todayLocal } from "../../utils/formatters";
+import { clientSerialsMessage } from "../../utils/shareMessages";
 import { clientUpgradeClientPayload } from "../../utils/upgrades";
 import { NOT_LOADED } from "../../utils/clientSearch";
 import {
@@ -20,7 +21,7 @@ import {
 import { OrderLines, OrderPanel, OrderSaveButton, advanceOrder, useOrderSave } from "./orderPanels";
 import {
   accountingListText,
-  accountingMailto,
+  accountingSubject,
   heldReservations,
   heldUnitLines,
   postJson,
@@ -102,7 +103,6 @@ export function SendToAccountingPanel({ data, record, onClose, onDone }) {
   const [date, setDate] = useState(todayLocal());
   const [printing, setPrinting] = useState(false);
   const [busy, save] = useOrderSave(onDone);
-  const { showSuccess, showError } = useToast();
   const lines = heldUnitLines(record.units);
   const unitsHidden = record.units === null;
 
@@ -152,32 +152,14 @@ export function SendToAccountingPanel({ data, record, onClose, onDone }) {
         </section>
         {unitsHidden ? null : (
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={async () => {
-                try {
-                  await copyText(accountingListText(record));
-                  showSuccess("Serial list copied.");
-                } catch {
-                  showError("Could not copy. Select the list and copy it by hand.");
-                }
-              }}
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-              Copy
-            </Button>
+            <ShareActions subject={accountingSubject(record)} body={accountingListText(record)} copyLabel="Serial list copied." />
             <Button type="button" variant="outline" onClick={() => setPrinting(true)}>
               <Printer className="h-4 w-4" aria-hidden="true" />
               Print
             </Button>
-            <Button as="a" href={accountingMailto(record)} variant="outline">
-              <Mail className="h-4 w-4" aria-hidden="true" />
-              Email
-            </Button>
           </div>
         )}
-        <p className="text-xs text-zinc-400">Email opens your mail program with the list filled in; BIM Nexus sends nothing.</p>
+        <p className="text-xs text-zinc-400">Email and WhatsApp open a draft with the list filled in; you choose who gets it and press Send. BIM Nexus sends nothing.</p>
         <Field label="Sent On" required>
           <DateInput value={date} onChange={setDate} />
         </Field>
@@ -305,6 +287,30 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
         <Field label="Notes">
           <TextInput value={form.notes} onChange={(value) => update("notes", value)} />
         </Field>
+        {reservations.length ? (
+          <section aria-label="Send serials to client">
+            <h3 className="mb-1 text-sm font-semibold text-white">Send serials to client</h3>
+            <p className="mb-2 text-xs text-zinc-400">
+              A draft to {record.client_name} with these items, their serials and the delivery date. You press Send.
+            </p>
+            <ShareActions
+              {...clientSerialsMessage({
+                clientName: record.client_name,
+                requestNumber: record.request_number,
+                deliveryDate: form.date,
+                invoiceNumber: form.invoiceNumber.trim(),
+                poNumber: record.po_number,
+                lines: heldUnitLines(record.units)
+              })}
+              email={record.client_email}
+              phone={record.client_phone}
+              recipientRequired
+              missingEmail="This client has no email. Add it on the client's page."
+              missingPhone="This client has no phone number. Add it on the client's page."
+              copyLabel="Message copied."
+            />
+          </section>
+        ) : null}
         {canSign ? (
           <section aria-label="Signature">
             <label className="flex items-center gap-2 text-sm font-semibold text-white">
