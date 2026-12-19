@@ -26,6 +26,7 @@ urlpatterns = [
     path('accounts/', include('django.contrib.auth.urls')),
     path('admin/', admin.site.urls),
     path('api/stock/', include('apps.stock.api_urls')),
+    path('api/quotes/', include('apps.quotes.api_urls')),
 ]
 
 # Served unconditionally, not just under DEBUG: this app runs on an internal
