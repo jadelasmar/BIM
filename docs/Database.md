@@ -70,8 +70,8 @@ Fields:
 
 - `name` unique
 - `contact_person`
-- `phone`
-- `email`
+- `phone` (optional; the Orders board's WhatsApp PO draft uses its digits)
+- `email` (optional; the PO email draft's recipient)
 - `notes`
 - `crdate`
 - `isactive`

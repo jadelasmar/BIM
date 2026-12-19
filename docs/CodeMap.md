@@ -272,6 +272,7 @@ Display formatting helpers for counts, dates, and currency.
 - `recordStatus.js`: status labels and classes per record type.
 - `apiErrors.js` (`firstApiError`), `navigation.js` (`navigateAfterDelay`).
 - `clientRequests.js` (stages, filters, links), `upgrades.js`.
+- `shareMessages.js`: pure message drafts (`shareLinks` for `mailto:` / `wa.me`, `supplierPoMessage`, `clientSerialsMessage`); rendered by `components/common/ShareActions.jsx`; unit tests in `frontend/tests/shareMessages.test.js`.
 
 ### `frontend/src/assets/brand/`
 
