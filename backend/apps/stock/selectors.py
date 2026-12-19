@@ -419,6 +419,55 @@ def current_versions(client_ids=None):
     return latest
 
 
+def upgrade_week(day, today=None):
+    """The Monday-to-Sunday week holding `day`, for the "This week" board:
+    (week start, week end, overdue, upgrades). Overdue is every open upgrade
+    past its date (whatever week is shown); upgrades are the week's open ones
+    not yet overdue plus the week's done ones. Cancelled ones never show."""
+    today = today or timezone.localdate()
+    start = day - timedelta(days=day.weekday())
+    end = start + timedelta(days=6)
+    records = ClientUpgradeRecord.objects.select_related(
+        "created_by", "cancelled_by", "updater", "assigned_to"
+    ).order_by("upgrade_date", "upgrade_time", "client_name", "pk")
+    overdue = records.filter(
+        status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE, upgrade_date__lt=today
+    )
+    week = records.filter(upgrade_date__range=(start, end)).filter(
+        Q(status=ClientUpgradeRecord.STATUS_UPGRADED)
+        | Q(status=ClientUpgradeRecord.STATUS_NEEDS_UPGRADE, upgrade_date__gte=today)
+    )
+    return start, end, list(overdue), list(week)
+
+
+def upgraded_report(date_from, date_to):
+    """Upgraded records done between the two dates (inclusive), oldest first,
+    each with `from_version`: the updater number of the same client's previous
+    Upgraded record (same order as current_versions), or "" for none."""
+    rows = list(
+        ClientUpgradeRecord.objects.filter(
+            status=ClientUpgradeRecord.STATUS_UPGRADED,
+            upgrade_date__range=(date_from, date_to),
+        )
+        .select_related("updater", "assigned_to")
+        .order_by("upgrade_date", "pk")
+    )
+    history = defaultdict(list)
+    for record in ClientUpgradeRecord.objects.filter(
+        status=ClientUpgradeRecord.STATUS_UPGRADED,
+        client_id__in={row.client_id for row in rows if row.client_id},
+    ).select_related("updater"):
+        history[record.client_id].append(record)
+    previous = {}
+    for records in history.values():
+        records.sort(key=lambda row: (row.upgrade_date or date.min, row.pk))
+        for before, after in zip(records, records[1:]):
+            previous[after.pk] = before.updater.number if before.updater else ""
+    for row in rows:
+        row.from_version = previous.get(row.pk, "")
+    return rows
+
+
 def rollout_candidates(updater):
     """Every active client, with its current version and the open or completed
     upgrade it already has for this updater (None when it can be planned)."""

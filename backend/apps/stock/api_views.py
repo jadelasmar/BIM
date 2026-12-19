@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -55,6 +55,8 @@ from .selectors import (
     updaters_with_counts,
     current_versions,
     receivable_client_request_ids,
+    upgrade_week,
+    upgraded_report,
 )
 from .serializers import (
     ClientRequestSerializer,
@@ -1614,6 +1616,75 @@ class ClientUpgradeAssigneeListAPIView(APIView):
             _require_perm(request.user, stock_constants.CHANGE_CLIENT_UPGRADE_RECORD)
         rows = [{"id": user.pk, "name": user_display_name(user)} for user in assignable_users()]
         return Response(sorted(rows, key=lambda row: row["name"].casefold()))
+
+
+def _query_date(params, name):
+    """A YYYY-MM-DD query parameter as a date, None when absent; anything else
+    raises ValidationError."""
+    value = params.get(name, "").strip()
+    if not value:
+        return None
+    if len(value) != 10 or value[4] != "-" or value[7] != "-":
+        raise DRFValidationError({name: "Use a date as YYYY-MM-DD."})
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise DRFValidationError({name: "Use a date as YYYY-MM-DD."}) from exc
+
+
+class ClientUpgradeWeekAPIView(APIView):
+    """The "This week" board: `date` (any day, default today by the server)
+    picks its Monday-to-Sunday week."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        _require_perm(request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
+        today = timezone.localdate()
+        day = _query_date(request.query_params, "date") or today
+        start, end, overdue, upgrades = upgrade_week(day, today)
+        context = {"request": request}
+        return Response(
+            {
+                "today": today.isoformat(),
+                "week_start": start.isoformat(),
+                "week_end": end.isoformat(),
+                "overdue": ClientUpgradeRecordSerializer(overdue, many=True, context=context).data,
+                "upgrades": ClientUpgradeRecordSerializer(upgrades, many=True, context=context).data,
+            }
+        )
+
+
+class ClientUpgradeReportAPIView(APIView):
+    """The "Upgraded" report: `from` and `to` (inclusive, default the server's
+    current month). Version, date and technician only; never a price."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        _require_perm(request.user, stock_constants.VIEW_CLIENT_UPGRADE_RECORD)
+        today = timezone.localdate()
+        month_start = today.replace(day=1)
+        next_month = (month_start + timedelta(days=32)).replace(day=1)
+        date_from = _query_date(request.query_params, "from") or month_start
+        date_to = _query_date(request.query_params, "to") or next_month - timedelta(days=1)
+        if date_from > date_to:
+            raise DRFValidationError({"to": "The end date cannot be before the start date."})
+        rows = [
+            {
+                "id": row.pk,
+                "upgrade_number": row.upgrade_number,
+                "client": row.client_id,
+                "client_name": row.client_name,
+                "upgrade_date": row.upgrade_date.isoformat(),
+                "from_version": row.from_version,
+                "updater": row.updater_id,
+                "updater_number": row.updater.number if row.updater else "",
+                "assigned_to_name": user_display_name(row.assigned_to),
+            }
+            for row in upgraded_report(date_from, date_to)
+        ]
+        return Response({"from": date_from.isoformat(), "to": date_to.isoformat(), "rows": rows})
 
 
 class ClientUpgradeCalendarAPIView(APIView):

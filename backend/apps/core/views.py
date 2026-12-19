@@ -322,6 +322,8 @@ def _command_center_initial_data(
             "clientUpgradeDetail": "/api/stock/client-upgrades/{id}/",
             "clientUpgradeAssignees": "/api/stock/client-upgrades/assignees/",
             "clientUpgradeCalendar": "/api/stock/client-upgrades/{id}/calendar/",
+            "clientUpgradeWeek": "/api/stock/client-upgrades/week/",
+            "clientUpgradeReport": "/api/stock/client-upgrades/report/",
             "clientUpgradeHistory": "/api/stock/clients/{id}/upgrades/",
             "updaters": "/api/stock/updaters/",
             "updaterDetail": "/api/stock/updaters/{id}/",

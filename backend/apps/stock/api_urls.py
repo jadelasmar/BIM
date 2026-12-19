@@ -177,6 +177,16 @@ urlpatterns = [
         name="client-upgrade-assignees",
     ),
     path(
+        "client-upgrades/week/",
+        api_views.ClientUpgradeWeekAPIView.as_view(),
+        name="client-upgrade-week",
+    ),
+    path(
+        "client-upgrades/report/",
+        api_views.ClientUpgradeReportAPIView.as_view(),
+        name="client-upgrade-report",
+    ),
+    path(
         "client-upgrades/<int:pk>/calendar/",
         api_views.ClientUpgradeCalendarAPIView.as_view(),
         name="client-upgrade-calendar",

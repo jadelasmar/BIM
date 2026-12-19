@@ -1108,3 +1108,138 @@ class UpdaterPageTests(UpgradeTrackingTestCase):
         for page in ("UpdaterRecordsPage", "CreateUpdaterPage", "UpdaterDetailPage", "UpdaterRolloutPage"):
             with self.subTest(page=page):
                 self.assertIn(f"<{page} data={{data}} />", routes)
+
+
+class UpgradeWeekTests(UpgradeTrackingTestCase):
+    """The "This week" board. 2026-12-02 is a Wednesday; its week is
+    Monday 2026-11-30 to Sunday 2026-12-06."""
+
+    URL = "/api/stock/client-upgrades/week/"
+    WEDNESDAY = date(2026, 12, 2)
+
+    def _on(self, day):
+        return patch("django.utils.timezone.localdate", return_value=day)
+
+    def test_current_week_by_server_date_with_an_overdue_lane(self):
+        old_overdue = self._upgrade(upgrade_date=date(2026, 11, 2))
+        monday_open = self._upgrade(upgrade_date=date(2026, 11, 30))
+        monday_done = self._upgrade(status="upgraded", upgrade_date=date(2026, 11, 30))
+        today = self._upgrade(upgrade_date=self.WEDNESDAY, upgrade_time=time(9, 0))
+        sunday = self._upgrade(upgrade_date=date(2026, 12, 6), assigned_to=self.support)
+        self._upgrade(upgrade_date=date(2026, 12, 7))  # next week
+        self._upgrade()  # undated
+        self._upgrade(status="cancelled", upgrade_date=self.WEDNESDAY)
+        self.client.force_login(self.viewer)
+
+        with self._on(self.WEDNESDAY):
+            body = self.client.get(self.URL).json()
+
+        self.assertEqual(
+            (body["today"], body["week_start"], body["week_end"]),
+            ("2026-12-02", "2026-11-30", "2026-12-06"),
+        )
+        # Every open upgrade past its date, oldest first, whatever week is shown.
+        self.assertEqual([row["id"] for row in body["overdue"]], [old_overdue.pk, monday_open.pk])
+        # The week: done ones and open ones not yet overdue, by date. An open
+        # upgrade already in the Overdue lane is not repeated on its day.
+        self.assertEqual(
+            [row["id"] for row in body["upgrades"]], [monday_done.pk, today.pk, sunday.pk]
+        )
+        row = body["upgrades"][-1]
+        self.assertEqual((row["client_name"], row["updater_number"]), ("Acme", "741"))
+        self.assertTrue(row["assigned_to_name"])
+
+    def test_any_day_picks_its_monday_to_sunday_week(self):
+        planned = self._upgrade(upgrade_date=date(2026, 12, 9))
+        self.client.force_login(self.viewer)
+
+        with self._on(self.WEDNESDAY):
+            body = self.client.get(self.URL, {"date": "2026-12-13"}).json()
+
+        self.assertEqual((body["week_start"], body["week_end"]), ("2026-12-07", "2026-12-13"))
+        self.assertEqual([row["id"] for row in body["upgrades"]], [planned.pk])
+
+    def test_a_bad_date_is_refused(self):
+        self.client.force_login(self.viewer)
+        for value in ("tomorrow", "2026-13-01", "2026-12-02T00:00"):
+            with self.subTest(value=value):
+                self.assertEqual(self.client.get(self.URL, {"date": value}).status_code, 400)
+
+    def test_needs_the_upgrade_view_permission(self):
+        self.assertIn(self.client.get(self.URL).status_code, (401, 403))
+        self.client.force_login(self._user("up-week-none", "view_client", "view_updater"))
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(self.URL).status_code, 200)
+        self.assertEqual(self.client.post(self.URL).status_code, 405)
+
+
+class UpgradedReportTests(UpgradeTrackingTestCase):
+    """The "Upgraded" report: completed upgrades in a date range, with the
+    version each client came from. Never a price."""
+
+    URL = "/api/stock/client-upgrades/report/"
+
+    def test_defaults_to_the_current_month_by_server_date(self):
+        inside = self._upgrade(status="upgraded", upgrade_date=date(2026, 12, 31))
+        self._upgrade(status="upgraded", upgrade_date=date(2026, 11, 30))
+        self._upgrade(upgrade_date=date(2026, 12, 3))  # still open
+        self._upgrade(status="cancelled", upgrade_date=date(2026, 12, 3))
+        self.client.force_login(self.viewer)
+
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 12, 19)):
+            body = self.client.get(self.URL).json()
+
+        self.assertEqual((body["from"], body["to"]), ("2026-12-01", "2026-12-31"))
+        self.assertEqual([row["id"] for row in body["rows"]], [inside.pk])
+
+    def test_rows_carry_the_previous_version_and_the_technician(self):
+        u740 = Updater.objects.create(number="740")
+        u742 = Updater.objects.create(number="742")
+        other = Client.objects.create(name="Beta")
+        self._upgrade(updater=u740, status="upgraded", upgrade_date=date(2026, 5, 1))
+        first = self._upgrade(updater=self.u741, status="upgraded", upgrade_date=date(2026, 12, 2), assigned_to=self.support)
+        # Same day, newer record: it came from the one above.
+        second = self._upgrade(updater=u742, status="upgraded", upgrade_date=date(2026, 12, 2))
+        fresh = self._upgrade(client=other, updater=u742, status="upgraded", upgrade_date=date(2026, 12, 1))
+        self.client.force_login(self.viewer)
+
+        body = self.client.get(self.URL, {"from": "2026-12-01", "to": "2026-12-02"}).json()
+
+        self.assertEqual(
+            [
+                (row["id"], row["client_name"], row["from_version"], row["updater_number"], row["upgrade_date"])
+                for row in body["rows"]
+            ],
+            [
+                (fresh.pk, "Beta", "", "742", "2026-12-01"),
+                (first.pk, "Acme", "740", "741", "2026-12-02"),
+                (second.pk, "Acme", "741", "742", "2026-12-02"),
+            ],
+        )
+        self.assertTrue(body["rows"][1]["assigned_to_name"])
+        self.assertEqual(body["rows"][1]["upgrade_number"], first.upgrade_number)
+        for key in body["rows"][0]:
+            self.assertNotIn("price", key)
+            self.assertNotIn("cost", key)
+
+    def test_bad_or_reversed_ranges_are_refused(self):
+        self.client.force_login(self.viewer)
+        for params in ({"from": "nope"}, {"to": "2026-02-30"}, {"from": "2026-12-05", "to": "2026-12-01"}):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get(self.URL, params).status_code, 400)
+
+    def test_needs_the_upgrade_view_permission(self):
+        self.assertIn(self.client.get(self.URL).status_code, (401, 403))
+        self.client.force_login(self._user("up-report-none", "view_client", "view_updater"))
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(self.URL).status_code, 200)
+
+    def test_initial_data_names_both_endpoints(self):
+        self.client.force_login(self.viewer)
+        api = self.client.get("/").context["initial_data"]["api"]
+        self.assertEqual(
+            (api["clientUpgradeWeek"], api["clientUpgradeReport"]),
+            ("/api/stock/client-upgrades/week/", "/api/stock/client-upgrades/report/"),
+        )
