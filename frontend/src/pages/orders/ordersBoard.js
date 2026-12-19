@@ -156,9 +156,8 @@ export function accountingListText(record) {
   return [...header, "", ...lines].join("\n");
 }
 
-export function accountingMailto(record) {
-  const subject = `Serial list ${record.request_number} - ${record.client_name}`;
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(accountingListText(record))}`;
+export function accountingSubject(record) {
+  return `Serial list ${record.request_number} - ${record.client_name}`;
 }
 
 // The reservations holding the request's units, each with its unit ids: a

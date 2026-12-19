@@ -2982,6 +2982,9 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     client_name = serializers.CharField(source="client.name", read_only=True)
+    # For the Orders board's message drafts (email / WhatsApp to the client).
+    client_phone = serializers.CharField(source="client.phone", read_only=True, default="")
+    client_email = serializers.CharField(source="client.email", read_only=True, default="")
     client_name_input = serializers.CharField(required=False, write_only=True, allow_blank=True)
     line_inputs = ClientRequestLineInputSerializer(
         many=True, write_only=True, required=True, allow_empty=False
@@ -3016,6 +3019,8 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "request_date",
             "client",
             "client_name",
+            "client_phone",
+            "client_email",
             "client_name_input",
             "reference",
             "quotation_number",

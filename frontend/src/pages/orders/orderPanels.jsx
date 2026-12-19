@@ -6,9 +6,11 @@ import { Field, TextInput } from "../../components/common/forms";
 import { AvailableCount } from "../../components/common/AvailableCount";
 import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
+import { ShareActions } from "../../components/common/ShareActions";
 import { usePartyLookups, supplierPayload, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { formatCount, todayLocal } from "../../utils/formatters";
+import { supplierPoMessage } from "../../utils/shareMessages";
 import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
 
 // The side panel every step opens in: a solid drawer on the right (full
@@ -195,6 +197,7 @@ export function OrderFromSupplierPanel({ data, record, onClose, onDone }) {
   const lookups = usePartyLookups(data, { suppliers: true });
   const [busy, save] = useOrderSave(onDone);
   const update = (name, value) => setForm((current) => ({ ...current, [name]: value }));
+  const supplier = lookups.suppliers.find((option) => String(option.id) === String(form.supplier));
   return (
     <OrderPanel
       title="Order"
@@ -238,6 +241,28 @@ export function OrderFromSupplierPanel({ data, record, onClose, onDone }) {
         <Field label="Expected Date">
           <DateInput value={form.expectedDate} onChange={(value) => update("expectedDate", value)} />
         </Field>
+        {supplier ? (
+          <section aria-label="Draft PO email to supplier">
+            <h3 className="mb-1 text-sm font-semibold text-white">Draft PO email to supplier</h3>
+            <p className="mb-2 text-xs text-zinc-400">
+              A draft to {supplier.name} with the PO number and the quantities to order. You press Send.
+            </p>
+            <ShareActions
+              {...supplierPoMessage({
+                supplierName: supplier.name,
+                poNumber: record.po_number,
+                requestNumber: record.request_number,
+                lines: record.lines.map((line) => ({ product: line.product_name, quantity: line.outstanding }))
+              })}
+              email={supplier.email}
+              phone={supplier.phone}
+              recipientRequired
+              missingEmail="This supplier has no email. Add it on the supplier's page."
+              missingPhone="This supplier has no phone number. Add it on the supplier's page."
+              copyLabel="PO message copied."
+            />
+          </section>
+        ) : null}
       </div>
     </OrderPanel>
   );
