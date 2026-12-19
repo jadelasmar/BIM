@@ -1,6 +1,6 @@
 # Design System
 
-BIM Nexus uses a compact enterprise dashboard style: dark-first, restrained, operational, and built around black, white, zinc neutrals, and orange accent.
+BIM Nexus uses a compact enterprise dashboard style ("B Modern"): dark-first, restrained, operational, built on neutral black or warm off-white surfaces with orange as the only strong colour.
 
 ## Brand
 
@@ -36,9 +36,15 @@ Core tokens:
 - `text-nexus-blue`
 - `text-nexus-purple`
 
-Use orange for primary actions and active states. Use red for danger/error. Use green for success/available.
+Theme values (`frontend/src/styles.css`):
 
-For dashboard KPIs and System Overview cards, use orange only for active, hover/focus, or warning states such as Low Stock. Normal operational counts, including Reserved Stock, should use neutral card styling by default unless they are actively selected as a filter. Warning/problem counts such as Low Stock, Out of Stock, and Repair use muted/neutral icon styling when the count is zero and warning color only when the count is greater than zero.
+- Dark (default, neutral black with no warm tint): page `#101011`, panel `#18181a`, panel 2 `#1f1f22`, border `#2a2a2e`, strong line `#38383d`, text `#f5f5f6`.
+- Light (warm off-white): page `#f6f5f2`, panel `#ffffff`, panel 2 `#faf9f7`, border `#e8e5df`, strong line `#d9d5cc`, text `#17130d`. Orange text and focus keep the audited contrast values (`--bim-orange-text`, `--bim-orange-focus`).
+- `--bim-orange-soft` is the tinted fill behind an active item.
+
+Use orange for primary actions and active states. Use red for danger/error. Use green for success/available. Orange is the only strong colour: green, red, blue and purple appear only in small chips, icon chips, avatars and thin bars. Never use glass or blur on cards, tables or forms (the sticky top bar is the one blurred surface).
+
+KPI and System Overview cards are neutral (`border-nexus-line`, white number) with a small tinted icon chip; only severity cards (Low Stock, Out of Stock, Needs Upgrade, Overdue) get an orange or red border and number, and only while their count is above zero. For dashboard KPIs and System Overview cards, use orange only for active, hover/focus, or warning states such as Low Stock. Normal operational counts, including Reserved Stock, should use neutral card styling by default unless they are actively selected as a filter. Warning/problem counts such as Low Stock, Out of Stock, and Repair use muted/neutral icon styling when the count is zero and warning color only when the count is greater than zero.
 
 ## Icons
 
@@ -60,9 +66,9 @@ Rules:
 
 Primary typeface:
 
-- Inter, bundled locally from the [official Inter project](https://github.com/rsms/inter) under the SIL Open Font License 1.1.
-- Source files and license: `frontend/src/assets/fonts/inter/`.
-- Supported bundled weights: 400 Regular, 500 Medium, 600 SemiBold, and 700 Bold.
+- Geist (and Geist Mono for technical values), bundled locally from the [Geist project](https://github.com/vercel/geist-font) under the SIL Open Font License 1.1, Latin subset only: other scripts fall back to the system font.
+- Source files and license: `frontend/src/assets/fonts/geist/`. The old Inter files in `assets/fonts/inter/` are unused and go in the dead-code cleanup.
+- Bundled weights: Geist 400, 500, 600, 700; Geist Mono 400, 500.
 - Global fallback stack: `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`.
 - Use `font-mono` only for technical values: record references, SKUs, serial numbers, IDs, and codes. Do not use it for labels, body copy, amounts, placeholders, or disabled form text.
 
@@ -91,7 +97,7 @@ Shell:
 
 Cards:
 
-- Default: `bim-surface border`
+- Default: `bim-surface border` (16px radius, faint top gradient, soft shadow). A hand-written panel wrapper uses `rounded-panel border border-nexus-line bg-nexus-panel`, never `rounded-lg`.
 - Dense padding: `p-3` or `p-4`
 - Form/detail padding: `p-5`
 
@@ -105,10 +111,10 @@ Reusable component:
 
 - `frontend/src/components/ui/Button.jsx`
 
-Primary:
+Primary (orange gradient with a soft glow, 10px radius):
 
 ```text
-inline-flex h-9 items-center gap-2 rounded-control bg-nexus-orange px-4 font-semibold text-black
+inline-flex h-9 items-center gap-2 rounded-control bg-gradient-to-b from-[#ffb04a] to-[#ff8f0a] px-4 font-semibold text-black
 ```
 
 Secondary:
@@ -135,7 +141,7 @@ Reusable component:
 Standard input:
 
 ```text
-h-10 w-full rounded-control border border-nexus-line bg-black px-3 text-sm text-zinc-200 outline-none placeholder:text-zinc-600
+h-10 w-full rounded-control border border-nexus-line bg-nexus-page px-3 text-sm text-zinc-200 outline-none placeholder:text-zinc-600
 ```
 
 Auth input:
@@ -163,13 +169,13 @@ Apply this to any new workflow page. Keep the form and its Summary panel in the 
 
 ## Tables
 
-- Wrapper: `overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel`
+- Wrapper: `overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel`
 - Inner: `overflow-x-auto`
 - Table: `min-w-full text-left text-sm`
 - Header: `bg-zinc-800/80 text-zinc-400`
 - Header cells: `px-4 py-3 font-medium`
 - Body cells: `px-4 py-4`
-- Row hover: `hover:bg-zinc-900/70`
+- Row hover: `hover:bg-nexus-panel2`
 
 ## Status Badges
 
@@ -178,10 +184,10 @@ Source:
 - `frontend/src/constants/statusStyles.js`
 - `frontend/src/components/ui/Badge.jsx`
 
-Badge shape:
+Badge shape (a soft tinted pill):
 
 ```text
-inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold
+inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium
 ```
 
 Do not invent per-page status colors.
