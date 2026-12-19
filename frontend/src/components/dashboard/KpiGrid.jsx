@@ -13,11 +13,9 @@ function parseCardCount(value) {
   return Number.isFinite(parsed) ? parsed : NaN;
 }
 
-// One colour per KPI card, looked up by label. The same tone drives the card's
-// icon, border and number, so to recolour a card change its line here and nothing
-// else. Rules: every card on a page has a different colour (check the page's whole
-// set when adding or changing a line); amber and red are reserved for the severity
-// cards; "Latest ..." cards and any card not listed stay neutral (white border).
+// Icon-chip colour per KPI card, looked up by label (the card itself stays neutral,
+// see KPI_TONE_ACCENTS). Amber and red are reserved for the severity cards;
+// "Latest ..." cards and any card not listed get a neutral icon.
 const KPI_CARD_TONES = {
   // Command Center and Inventory
   "Total Products": "green",
@@ -72,20 +70,13 @@ const KPI_SEVERITY_TONES = {
   "Overdue": "danger"
 };
 
-// Border + number colour for each tone (the icon uses toneClasses in uiRegistry.js).
+// Border + number colour. Orange is the only strong colour in the app, so a card is
+// neutral unless it is a severity card with something to look at (warning = orange,
+// danger = red). The icon chip keeps its own tone from uiRegistry.js.
 const KPI_TONE_ACCENTS = {
-  neutral: { border: "border-[var(--bim-card-border-neutral)]", value: "text-white" },
-  green: { border: "border-[rgb(var(--bim-green-rgb)/70%)]", value: "text-nexus-green" },
-  blue: { border: "border-[rgb(var(--bim-blue-rgb)/70%)]", value: "text-nexus-blue" },
+  neutral: { border: "border-nexus-line", value: "text-white" },
   danger: { border: "border-[rgb(var(--bim-red-rgb)/70%)]", value: "text-nexus-red" },
-  warning: { border: "border-[rgb(var(--bim-orange-focus-rgb)/70%)]", value: "text-[var(--bim-orange-text)]" },
-  purple: { border: "border-violet-500/70", value: "text-nexus-purple" },
-  indigo: { border: "border-indigo-500/70", value: "text-[var(--tone-indigo-text)]" },
-  sky: { border: "border-sky-500/70", value: "text-[var(--tone-sky-text)]" },
-  cyan: { border: "border-cyan-500/70", value: "text-[var(--tone-cyan-text)]" },
-  yellow: { border: "border-yellow-500/70", value: "text-[var(--tone-yellow-text)]" },
-  teal: { border: "border-teal-500/70", value: "text-[var(--tone-teal-text)]" },
-  pink: { border: "border-pink-500/70", value: "text-[var(--tone-pink-text)]" }
+  warning: { border: "border-[rgb(var(--bim-orange-focus-rgb)/70%)]", value: "text-[var(--bim-orange-text)]" }
 };
 
 function dynamicIconTone(item) {
@@ -101,8 +92,8 @@ export function KpiGrid({ items }) {
     <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Key metrics">
       {items.map((item) => {
         const iconTone = dynamicIconTone(item);
-        const accent = KPI_TONE_ACCENTS[iconTone] || KPI_TONE_ACCENTS.neutral;
-        const className = `group block min-h-28 min-w-0 rounded-lg border bg-nexus-panel p-3 shadow-panel sm:min-h-32 sm:p-4 ${accent.border} ${
+        const accent = KPI_TONE_ACCENTS[KPI_SEVERITY_TONES[item.label] ? iconTone : "neutral"] || KPI_TONE_ACCENTS.neutral;
+        const className = `group block min-h-28 min-w-0 rounded-panel border bg-nexus-panel p-3 shadow-panel sm:min-h-32 sm:p-4 ${accent.border} ${
             item.href || item.onClick ? "cursor-pointer hover:bg-nexus-panel2 hover:shadow-[var(--bim-card-shadow-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--bim-orange-focus)]" : ""} ${item.active ? "ring-2 ring-[var(--bim-orange-focus)]" : ""}`;
         const content = (
           <>

@@ -695,3 +695,14 @@ class LookAndFeelSourceTests(SimpleTestCase):
         source = (FRONTEND_SRC / "components" / "ui" / "Input.jsx").read_text(encoding="utf-8")
 
         self.assertNotIn("bg-black", source)
+
+    def test_kpi_cards_use_one_accent_colour_except_severity(self):
+        source = (FRONTEND_SRC / "components" / "dashboard" / "KpiGrid.jsx").read_text(encoding="utf-8")
+
+        for colour in ("violet-500/70", "indigo-500/70", "sky-500/70", "cyan-500/70", "yellow-500/70", "teal-500/70", "pink-500/70"):
+            with self.subTest(colour=colour):
+                self.assertNotIn(colour, source)
+        for label in ("Needs Upgrade", "Overdue", "Low Stock Alerts", "Out of Stock Products"):
+            with self.subTest(label=label):
+                self.assertIn(f'"{label}"', source)
+        self.assertNotIn("rounded-lg border bg-nexus-panel", source)
