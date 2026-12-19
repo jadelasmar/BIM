@@ -11,7 +11,10 @@ from .helpers import FRONTEND_SRC, PROJECT_ROOT, react_declarations
 from .test_orders_board import OrdersApiTestCase
 
 SHARE_HELPER = FRONTEND_SRC / "utils" / "shareMessages.js"
-NODE_TESTS = PROJECT_ROOT / "frontend" / "tests" / "shareMessages.test.js"
+NODE_TESTS = [
+    PROJECT_ROOT / "frontend" / "tests" / "shareMessages.test.js",
+    PROJECT_ROOT / "frontend" / "tests" / "csv.test.js",
+]
 NODE = shutil.which("node")
 
 
@@ -19,7 +22,7 @@ class ShareMessagesHelperTests(OrdersApiTestCase):
     @skipUnless(NODE, "Node.js is not installed")
     def test_helper_unit_tests_pass_under_node(self):
         result = subprocess.run(
-            [NODE, "--test", str(NODE_TESTS)],
+            [NODE, "--test", *(str(path) for path in NODE_TESTS)],
             capture_output=True,
             text=True,
             encoding="utf-8",
