@@ -68,7 +68,7 @@ Primary typeface:
 
 - Geist (and Geist Mono for technical values), bundled locally from the [Geist project](https://github.com/vercel/geist-font) under the SIL Open Font License 1.1, Latin subset only: other scripts fall back to the system font.
 - Source files and license: `frontend/src/assets/fonts/geist/`.
-- Bundled weights: Geist 400, 500, 600, 700; Geist Mono 400, 500.
+- Bundled weights: Geist 400, 500, 600, 700; Geist Mono 400, 500, 600, 700.
 - Global fallback stack: `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`.
 - Use `font-mono` only for technical values: record references, SKUs, serial numbers, IDs, and codes. Do not use it for labels, body copy, amounts, placeholders, or disabled form text.
 
