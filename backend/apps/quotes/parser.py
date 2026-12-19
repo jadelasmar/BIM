@@ -79,10 +79,16 @@ TIMES_LINE = re.compile(r"^(\d{1,5})\s*[x×]\s+(.+)$", re.IGNORECASE)
 COLUMN_SPLIT = re.compile(r"\s{2,}")
 
 
+# Some patterns above take time quadratic in a line's length; a quotation's
+# lines are short, so a hostile PDF's enormous line or text is cut first.
+MAX_TEXT_LENGTH = 300_000
+MAX_LINE_LENGTH = 500
+
+
 def _normalise(text):
-    text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = (text or "")[:MAX_TEXT_LENGTH].replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\u00a0", " ").replace("\t", "    ")
-    return [line.rstrip() for line in text.split("\n")]
+    return [line[:MAX_LINE_LENGTH].rstrip() for line in text.split("\n")]
 
 
 def _cells(line):

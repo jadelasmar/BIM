@@ -115,3 +115,16 @@ class ParseQuotationTextTests(SimpleTestCase):
     def test_quantity_followed_by_a_unit_word(self):
         text = "Quote No: 12\nCustomer: Acme\nDescription   Qty   Price\nSunmi T2   2 pcs   450.00\n"
         self.assertEqual(_lines(parse_quotation_text(text)), [("Sunmi T2", 2)])
+
+    def test_hostile_long_lines_are_read_in_bounded_time(self):
+        # A PDF can hold enormous lines; the email and quote patterns take time
+        # quadratic in a line's length, so the parser caps lines and text.
+        import time
+
+        one_huge_line = "\n".join(["a" * 400_000, "quote-" * 60_000, "x@" * 100_000])
+        many_long_lines = "\n".join(["a" * 2000] * 2000)
+        for hostile in (one_huge_line, many_long_lines):
+            started = time.monotonic()
+            result = parse_quotation_text(hostile)
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertEqual(result["lines"], [])
