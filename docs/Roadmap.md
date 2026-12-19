@@ -38,6 +38,7 @@ This roadmap documents product direction, not implementation history.
 - Django admin for stock and users
 - Login and password setup
 - Dark/light theme
+- Quotation import from email (`apps.quotes`): a read-only IMAP poller on production turns accounting's quotation PDFs into Requested client requests, or keeps them on Incoming Quotations for review. The parser was built without a real quotation sample and still needs tuning on one
 - React/Vite/Tailwind frontend shell
 - Command Center as a module dashboard: Needs Attention list plus one summary card per module, fed by per-module dashboard providers (`apps/core/dashboard.py`)
 - Inventory Stock Units view (every serial with where it is now, editable) and CSV export of products or units

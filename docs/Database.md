@@ -514,6 +514,20 @@ Rules:
 - One active line per product per request. Removing a line deactivates it.
 - `ReservationItem.request_line` and `ReceivingItem.request_line` (nullable, protected) are the only links between a request and stock records. Reservations, receivings, deliveries and per-line progress are derived from them.
 
+### IncomingQuotation (`apps.quotes`, app label `bim_quotes`)
+
+One quotation PDF read from accounting's email by `import_quotations`. Migration `bim_quotes.0001_incoming_quotation` (depends on `bim_stock.0054`). It holds **no prices and no PDF**: only what was read from the text.
+
+Fields:
+
+- `message_id`, `attachment_name` (unique together), `sender`, `subject`, `received_at`
+- `quote_number`, `client_name`, `client_phone`, `client_email` (as read), `client` (the one matched client, set null)
+- `lines` (JSON `[{description, quantity, code?, product}]`, `product` the matched product id or null), `skipped_lines` (software and services lines left out)
+- `problem` (why it was not imported automatically)
+- `status` (`pending`, `approved` = request created, `dismissed`), `client_request` (protected), `reviewed_by` (empty when created automatically), `reviewed_at`, `dismiss_reason`, `created_at`
+
+Rules: never deleted (a row is what stops the same email or quote number being imported again); changed only by `apps/quotes/services.py`.
+
 ### StockMovement
 
 Durable operational movement ledger for physical product units.

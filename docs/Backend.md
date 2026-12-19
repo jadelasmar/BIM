@@ -67,6 +67,10 @@ Owns Inventory:
 
 The package path is `apps.stock`, but the Django app label remains `bim_stock` for migration and permission compatibility.
 
+### `apps.quotes`
+
+The [quotation import](#quotation-import-from-email) (app label `bim_quotes`, its own migrations): `IncomingQuotation`, the text parser, the PDF text extractor, the read-only IMAP reader and the `import_quotations` command, plus the review API under `/api/quotes/`. Its permission constants live in `stock/constants.py` and `roles.py` grants them with the stock ones.
+
 ## Domain model
 
 `Product` is a catalogue entry (category + brand + model, generates its own SKU). `ProductUnit` is one physical, serialized item, the thing that actually moves through statuses: `available → reserved/issued/repair/sold`, and back.
@@ -265,6 +269,25 @@ The payload carries each line's `available_units`, counts and `progress` label, 
 For the Orders board each payload also carries `board_column` (`selectors.CLIENT_REQUEST_BOARD_COLUMNS`: `waiting_po`, `to_order`, `waiting_supplier`, `to_accounting`, `waiting_invoice`, `to_deliver`; null when delivered or cancelled), `days_in_stage` (days since the current stage's date; for Sent to accounting and Invoiced, since the later of that date and the received date, so a refilled request counts from the refill) and `units` (the units held for the request: id, product, serial, reservation id and number; null without the reservation view permission). The board's panels use only the endpoints above plus `receiving-records/` (with `request_line`), `deliveries/` (`from_reservation`, all of that reservation's units) and `signatures/`. The "undelivered" attention covers Received, Sent to accounting and Invoiced.
 
 Command Center (`client_requests_dashboard`): a card with counts per open stage, and Needs Attention rows (shown on Operations too) for `selectors.CLIENT_REQUEST_ATTENTION`: waiting for a PO more than `CLIENT_REQUEST_PO_WAIT_DAYS` (3) days, ordered and past the expected date (which is optional; a request with none is never overdue), received more than `CLIENT_REQUEST_UNDELIVERED_DAYS` (7) days ago and not delivered. The same rule marks the list rows each link filters to.
+
+## Quotation import from email
+
+Accounting emails quotation PDFs; `manage.py import_quotations` (in `apps.quotes`) turns them into client requests. It is **off unless `BIM_IMAP_ENABLED`** is set, and runs only on production from a scheduled task ([Development](Development.md#quotation-import-production-only)).
+
+- **Mailbox, read-only** (`mailbox.py`): one IMAP folder (`BIM_IMAP_FOLDER`) is selected read-only and every fetch is `BODY.PEEK`, so no mail is marked read, flagged, moved or deleted. Mail from the last 14 days (`--days`) from each `BIM_IMAP_ACCEPTED_SENDERS` address is searched; the From address is then checked exactly (IMAP matches parts of it). The header is read first and a known Message-ID is skipped without downloading the message. Each attachment whose name starts with `quotation` (any case) and is a PDF is imported. A message without a Message-ID gets a stable stand-in key from From, Date and Subject. The IMAP client comes from `Command.imap_factory`, so tests use a fake.
+- **PDF text** (`pdf_text.py`, `pypdf`): in memory, layout mode with plain mode as fallback, at most 20 pages. The PDF, its bytes and its raw text (which holds prices) are never stored. An unreadable or password-protected PDF is kept as a pending quotation with the reason.
+- **Parser** (`parser.parse_quotation_text(text)`): quote number (`Quotation No`, `Quote #`, `Ref`, `Proforma`, ...), client name (`Customer`, `Client`, `Bill To`, `To:` ..., value on the same or the next line), client phone and email (from the client's block, else the last one before the table, since a letterhead comes first), and lines (`description`, `quantity`, optional `code`) from the table under a header holding a description word and a quantity word: columns lined up with the header when they are, else quantity first or last with trailing prices dropped; `2 x item @ price` lines also without a header. A wrapped description joins the line above. The table ends at totals or terms. Software, licence and services lines (by section heading, Type column, or words like licence, subscription, installation, support) are only counted (`skipped_lines`). Prices are recognised only to be dropped. **Built without a real accounting sample: tune it on one** (the synthetic layouts are in `apps/quotes/tests/fixtures.py`).
+- **Matching** (`matching.py`): a client by exact name, else email, else the last 7 digits of a phone; a product by code (SKU or barcode), exact description, SKU inside the text, brand and model words, or every word of the product's description. Only a single candidate counts; anything ambiguous is left for review. Only active records.
+- **Services** (`apps/quotes/services.py`): `import_quotation()` skips a Message-ID already seen and keeps a quote number already seen (on an `IncomingQuotation` or typed on a `ClientRequest`) as Dismissed, "Already imported", so it is not read again. When the client matches and at least one hardware line matches a product it creates the request through `create_client_request` (Requested, no unit touched, lines naming one product added up, reference = email subject, request date = the email's date), notes "Imported from email." plus the lines it could not match, and a `Source` row in the request's history; the quotation is `approved` with no reviewer. Otherwise it waits as `pending` with the reason in `problem`. `create_request_from_quotation()` (the reviewer's client, possibly a new one by name, and lines) and `dismiss_quotation()` act on pending ones only, under a row lock.
+- **Outcomes** are logged (logger `apps.quotes.import`) and printed one per attachment, then a totals line. Missing settings while enabled stop the run naming the missing variables, never their values; a refused login or a server error stops the run; one failing message is logged and retried next run.
+
+| Endpoint (under `/api/quotes/`) | Methods | Permission |
+|---|---|---|
+| `incoming/` (`status`: `pending` default, `approved`, `dismissed`, `all`; `q`), `incoming/<id>/` | GET | view incoming quotation |
+| `incoming/<id>/create-request/` `{client or client_name_input, line_inputs, quotation_number?, reference?, request_date?, notes?}` | POST | change incoming quotation + add client request |
+| `incoming/<id>/dismiss/` `{reason?}` | POST | change incoming quotation |
+
+Roles: Administrator and IT Support get view and change, Viewer view only; nobody gets `delete_incomingquotation` (`roles.NEVER_GRANTED`; the admin is read-only), since the rows are what stops an email being imported twice. Global search has an Incoming Quotations group (quote number, client, subject). Command Center: `incoming_quotations_dashboard` adds a Needs Attention row (module `operations`) while any quotation is pending.
 
 ## Generic (no-serial) units
 
