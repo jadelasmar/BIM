@@ -44,7 +44,7 @@ export function Shell({ data, children }) {
 function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 w-[min(82vw,248px)] overflow-y-auto border-r border-nexus-line bg-black/95 px-4 py-5 transition-transform duration-200 lg:static lg:z-auto lg:block lg:min-h-screen lg:w-auto lg:translate-x-0 ${
+      className={`fixed inset-y-0 left-0 z-50 w-[min(82vw,248px)] overflow-y-auto border-r border-nexus-line bg-nexus-page px-4 py-5 transition-transform duration-200 lg:static lg:z-auto lg:block lg:min-h-screen lg:w-auto lg:translate-x-0 ${
         isOpen ? "translate-x-0" : "-translate-x-full"
       }`}
       aria-label="Main navigation"
@@ -78,12 +78,13 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
         </button>
       </div>
 
-      <nav className="mt-8 space-y-2" aria-label="Primary navigation">
+      <p className="mt-8 px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-500">Workspace</p>
+      <nav className="space-y-1" aria-label="Primary navigation">
         {data.navigation.primary.map((item) =>
           item.enabled === false || !item.href ? (
             <span
               key={item.name}
-              className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-zinc-600"
+              className="flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium text-zinc-600"
             >
               <Icon name={item.icon} className="h-4 w-4" />
               {item.name}
@@ -93,10 +94,10 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
               key={item.name}
               href={item.href}
               onClick={onClose}
-              className={`group flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold ${
+              className={`group flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium ${
                 item.active
-                  ? "border border-nexus-line bg-nexus-panel text-white"
-                  : "text-zinc-400 hover:bg-nexus-panel hover:text-zinc-200"
+                  ? "bg-[var(--bim-orange-soft)] text-[var(--bim-orange-text)] shadow-[inset_0_0_0_1px_rgb(var(--bim-orange-focus-rgb)/40%)]"
+                  : "text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-100"
               }`}
             >
               <Icon
@@ -111,19 +112,18 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
 
       {secondaryNavigation.length ? (
         <>
-          <div className="my-5 h-px bg-nexus-line" />
-
-          <nav className="space-y-2" aria-label="Secondary navigation">
+          <p className="mt-6 px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-500">System</p>
+          <nav className="space-y-1" aria-label="Secondary navigation">
             {secondaryNavigation.map((item) =>
               item.enabled && item.href ? (
                 <a
                   key={item.name}
                   href={item.href}
                   onClick={onClose}
-                  className={`group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold ${
+                  className={`group flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium ${
                     item.active
-                      ? "border border-nexus-line bg-nexus-panel text-white"
-                      : "text-zinc-400 hover:bg-nexus-panel hover:text-zinc-200"
+                      ? "bg-[var(--bim-orange-soft)] text-[var(--bim-orange-text)] shadow-[inset_0_0_0_1px_rgb(var(--bim-orange-focus-rgb)/40%)]"
+                      : "text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-100"
                   }`}
                 >
                   <Icon
@@ -135,7 +135,7 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
               ) : (
                 <span
                   key={item.name}
-                  className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-zinc-600"
+                  className="flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium text-zinc-600"
                   title={item.detail || undefined}
                 >
                   <Icon name={item.icon} className="h-4 w-4" />
@@ -152,7 +152,7 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
 
 function Topbar({ data, onOpenSidebar }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-nexus-line pb-4 text-xs">
+    <div className="sticky top-0 z-30 -mx-4 -mt-5 mb-5 flex flex-wrap items-center gap-3 border-b border-nexus-line bg-[color-mix(in_srgb,var(--bim-page)_85%,transparent)] px-4 py-3 text-xs backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
       <Button
         type="button"
         onClick={onOpenSidebar}
