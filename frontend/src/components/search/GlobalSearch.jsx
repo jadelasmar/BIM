@@ -1,29 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search } from "../../constants/icons";
+import { useGlobalSearch } from "../../hooks/useGlobalSearch";
 import { ScanButton } from "../ui";
 import { stockCountText, AvailableCount } from "../common/AvailableCount";
 import { ClientMarkers } from "../common/ClientMarkers";
+import { SearchPalette } from "./SearchPalette";
 
-const GLOBAL_SEARCH_MIN_QUERY_LENGTH = 2;
-const GLOBAL_SEARCH_DEBOUNCE_MS = 300;
-
+// The topbar search field with its dropdown, and the Ctrl/Cmd K palette that
+// searches the same endpoint in a centred overlay.
 export function GlobalSearch({ data }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [groups, setGroups] = useState([]);
-  const inputRef = useRef(null);
-  const trimmedQuery = query.trim();
-  const hasQuery = trimmedQuery.length >= GLOBAL_SEARCH_MIN_QUERY_LENGTH;
-  const hasResults = groups.some((group) => group.results.length);
-  const searchEndpoint = data.api?.search;
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const { groups, loading, error, trimmedQuery, hasQuery, hasResults } = useGlobalSearch(data.api?.search, query);
+  const shortcutLabel = /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318 K" : "Ctrl K";
 
   useEffect(() => {
     function handleShortcut(event) {
       if ((event.ctrlKey || event.metaKey) && (event.code === "KeyK" || event.key?.toLowerCase() === "k")) {
         event.preventDefault();
-        inputRef.current?.focus();
+        setOpen(false);
+        setPaletteOpen((current) => !current);
       }
     }
 
@@ -31,50 +28,11 @@ export function GlobalSearch({ data }) {
     return () => document.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  useEffect(() => {
-    if (!searchEndpoint || trimmedQuery.length < GLOBAL_SEARCH_MIN_QUERY_LENGTH) {
-      setGroups([]);
-      setLoading(false);
-      setError("");
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-
-    const timeoutId = window.setTimeout(async () => {
-      try {
-        const response = await fetch(
-          `${searchEndpoint}?q=${encodeURIComponent(trimmedQuery)}`,
-          { signal: controller.signal }
-        );
-        if (!response.ok) {
-          throw new Error("Search failed.");
-        }
-        const payload = await response.json();
-        setGroups(payload.groups || []);
-      } catch (searchError) {
-        if (searchError.name !== "AbortError") {
-          setError("Could not load search results.");
-        }
-      } finally {
-        setLoading(false);
-      }
-    }, GLOBAL_SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [searchEndpoint, trimmedQuery]);
-
   return (
     <div className="relative order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto sm:max-w-md">
       <label className="flex h-9 items-center gap-2 rounded-control border border-nexus-line bg-nexus-panel px-3 text-zinc-500 transition-colors focus-within:border-[var(--bim-orange-focus)] focus-within:ring-2 focus-within:ring-[rgb(var(--bim-orange-focus-rgb)/20%)]">
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
         <input
-          ref={inputRef}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -92,7 +50,15 @@ export function GlobalSearch({ data }) {
           aria-label="Global search"
           className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
         />
-        <kbd className="hidden shrink-0 rounded-[5px] border border-nexus-line bg-nexus-panel2 px-1.5 text-[11px] font-medium text-zinc-400 sm:inline">{/Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318 K" : "Ctrl K"}</kbd>
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          title="Open the search palette"
+          aria-label={`Open the search palette (${shortcutLabel})`}
+          className="hidden shrink-0 rounded-[5px] border border-nexus-line bg-nexus-panel2 px-1.5 text-[11px] font-medium text-zinc-400 hover:text-zinc-200 sm:inline"
+        >
+          <kbd className="font-sans">{shortcutLabel}</kbd>
+        </button>
         <ScanButton
           onScan={(code) => {
             setQuery(code);
@@ -101,6 +67,8 @@ export function GlobalSearch({ data }) {
           className="h-7 w-7"
         />
       </label>
+
+      {paletteOpen ? <SearchPalette data={data} onClose={() => setPaletteOpen(false)} /> : null}
 
       {open && hasQuery ? (
         <div className="absolute z-30 mt-2 max-h-96 w-full overflow-auto rounded-md border border-nexus-line bg-nexus-panel p-1 text-left shadow-panel">

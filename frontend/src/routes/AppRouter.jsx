@@ -5,6 +5,7 @@ import { AddProductPage } from "../pages/inventory/AddProductPage";
 import { InventoryGroupsPage } from "../pages/inventory/InventoryGroupsPage";
 import { InventoryPage } from "../pages/inventory/InventoryPage";
 import { ProductDetailsPage } from "../pages/inventory/ProductDetailsPage";
+import { SerialLookupPage } from "../pages/inventory/SerialLookupPage";
 import { MasterDataDetailPage } from "../pages/master-data/MasterDataDetailPage";
 import { MasterDataListPage } from "../pages/master-data/MasterDataListPage";
 import { OperationsPage } from "../pages/operations/OperationsPage";
@@ -82,6 +83,10 @@ const appRoutes = [
   {
     match: (path) => path.startsWith("/knowledge-base"),
     render: (data) => <PlaceholderPage data={data} title="Knowledge Base" />
+  },
+  {
+    match: (path) => path === "/serial-lookup/",
+    render: (data) => <SerialLookupPage data={data} />
   },
   {
     match: (path) => path === "/orders/",
