@@ -162,6 +162,7 @@ def _command_center_initial_data(
     can_use_operations = user_can_use_stock_operations(request.user)
     operations_href = reverse("operations") if can_use_operations else None
     can_view_orders = user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)
+    can_view_units = user.has_perm(stock_constants.VIEW_PRODUCT_UNIT)
     can_access_admin = user.is_staff or user.is_superuser
     current_path = current_path or request.path
     total_products = metrics[0]["value"]
@@ -284,6 +285,7 @@ def _command_center_initial_data(
             "canViewSignature": user.has_perm(stock_constants.VIEW_RECORD_SIGNATURE),
             "canAddSignature": user.has_perm(stock_constants.ADD_RECORD_SIGNATURE),
             "canViewMovementHistory": user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT),
+            "canViewStockUnits": can_view_units,
         },
         "csrfToken": get_token(request),
         "logoutHref": reverse("logout"),
@@ -296,6 +298,7 @@ def _command_center_initial_data(
             "commandCenter": reverse("command_center_data"),
             "recentActivity": "/api/stock/recent-activity/",
             "search": "/api/stock/search/",
+            "serialLookup": "/api/stock/serial-lookup/",
             "summary": "/api/stock/summary/",
             "products": "/api/stock/products/",
             "productDetail": "/api/stock/products/{id}/",
@@ -339,6 +342,7 @@ def _command_center_initial_data(
         },
         "routes": {
             "inventory": reverse("inventory"),
+            "serialLookup": reverse("serial_lookup"),
             "productGroups": reverse("inventory_groups"),
             "operationsPending": reverse("operations_pending"),
             "availableStock": f"{reverse('inventory')}?status={ProductUnit.STATUS_AVAILABLE}",
@@ -398,6 +402,12 @@ def _command_center_initial_data(
                     "active": current_path.startswith(reverse("orders")),
                     "enabled": can_view_orders,
                     **ui_item("orders"),
+                },
+                {
+                    "href": reverse("serial_lookup") if can_view_units else None,
+                    "active": current_path.startswith(reverse("serial_lookup")),
+                    "enabled": can_view_units,
+                    **ui_item("serial_lookup"),
                 },
             ],
             "secondary": [

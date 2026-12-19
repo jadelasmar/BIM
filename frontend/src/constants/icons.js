@@ -106,6 +106,8 @@ export const iconComponents = {
   "package-x": PackageX,
   plus: Plus,
   "refresh-cw": RefreshCw,
+  "scan-barcode": ScanBarcode,
+  search: Search,
   receiving: Download,
   reset: RotateCcw,
   settings: Settings,

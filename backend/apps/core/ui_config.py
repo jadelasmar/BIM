@@ -19,6 +19,11 @@ UI_TOKENS = {
         "icon": "kanban",
         "tone": "orange",
     },
+    "serial_lookup": {
+        "name": "Serial Lookup",
+        "icon": "scan-barcode",
+        "tone": "orange",
+    },
     "settings": {
         "name": "Settings",
         "icon": "settings",

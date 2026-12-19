@@ -56,6 +56,7 @@ from .selectors import (
     current_versions,
     receivable_client_request_ids,
 )
+from .serial_lookup import serial_history, serial_lookup
 from .serializers import (
     ClientRequestSerializer,
     ClientRequestCorrectionSerializer,
@@ -1424,6 +1425,30 @@ class ProductUnitJourneyAPIView(APIView):
         _require_perm(request.user, stock_constants.VIEW_STOCK_MOVEMENT)
         unit = get_object_or_404(ProductUnit, pk=pk)
         return Response(unit_journey(unit))
+
+
+class SerialLookupAPIView(APIView):
+    """Units whose serial contains ?q=, sold, removed and deactivated ones
+    included. Read-only."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        _require_perm(request.user, stock_constants.VIEW_PRODUCT_UNIT)
+        return Response(serial_lookup(request.query_params.get("q", "")))
+
+
+class SerialHistoryAPIView(APIView):
+    """One unit and its whole life (client request, then every movement).
+    Read-only."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, pk):
+        _require_perm(request.user, stock_constants.VIEW_PRODUCT_UNIT)
+        _require_perm(request.user, stock_constants.VIEW_STOCK_MOVEMENT)
+        unit = get_object_or_404(ProductUnit.objects.select_related("product", "owner_client"), pk=pk)
+        return Response(serial_history(request.user, unit))
 
 
 class InternalPartyListAPIView(generics.ListAPIView):
