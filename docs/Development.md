@@ -132,6 +132,7 @@ For coding agents. Agents run tests by default, without being asked ([CLAUDE.md]
 - Docs-only or config-only changes need no tests.
 - After `npm run build`, run `python manage.py collectstatic --noinput` before tests: page-render tests use the static manifest.
 - For UI checks, prefer screenshots over full page snapshots, and check only the pages that changed.
+- Route check: `python manage.py test apps.stock.tests.test_routes` logs in as an Administrator and GETs every Django page URL (expects 200 and the React shell) and every `/api/stock/` and `/api/quotes/` route (expects no 5xx), and checks statically that every `AppRouter.jsx` page component exists and every page path the frontend links to has a React route and a Django URL. Run it after adding or renaming a page, route or link.
 
 ## Automatic Migrations After Pull
 

@@ -113,7 +113,7 @@ Inventory business app:
 - `ics.py`: calendar file for one planned client upgrade (standard library only)
 - `constants.py`: app label and permission strings
 - `roles.py`: prepared Administrator, IT Support, and Viewer stock permissions; removes the legacy Operations Manager group
-- `tests/`: backend and source-inspection tests, one `test_<area>.py` module per area; shared paths, fixtures and base classes in `tests/helpers.py`; `test_frontend_source.py` holds most React source assertions (a few sit in area modules, found by searching for `react_declarations` and `react_app_source`)
+- `tests/`: backend and source-inspection tests, one `test_<area>.py` module per area; shared paths, fixtures and base classes in `tests/helpers.py`; `test_frontend_source.py` holds most React source assertions (a few sit in area modules, found by searching for `react_declarations` and `react_app_source`); `test_routes.py` checks every page URL, API route and frontend link
 - `migrations/`: preserved migration history
 
 Important API routes:
