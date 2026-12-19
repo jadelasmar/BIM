@@ -145,7 +145,7 @@ Important API routes:
 - `/api/stock/brands/`
 - `/api/stock/models/`
 - `/api/stock/categories/`
-- `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`)
+- `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`, `week/`, `report/`)
 - `/api/stock/updaters/` (`<id>/`, `<id>/rollout/`)
 - `/api/stock/clients/<id>/upgrades/`
 - `/api/stock/client-requests/` (`<id>/`, `<id>/advance/`, `<id>/step-back/`, `<id>/cancel/`, `<id>/reserve/`, `handlers/`)
@@ -199,7 +199,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/` | `OperationsPage.jsx`, `PendingActionsPage.jsx` |
 | `operations/receiving/` | list, detail (no create page here: see `stock-entry/`) |
 | `operations/deliveries/`, `reservations/`, `issues/`, `repairs/`, `removals/`, `client-returns/` | `<Name>RecordsPage.jsx` (page and table), `<Name>RecordDetailPage.jsx` (detail, edit panel, item table), `Create<Name>Page.jsx` |
-| `operations/upgrades/` | list, detail, create, `upgradeForm.jsx` |
+| `operations/upgrades/` | list (with the This week and Upgraded report views from `upgradeViews.jsx`), detail, create, `upgradeForm.jsx` |
 | `operations/updaters/` | list, create, detail, Plan Rollout |
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
 | `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
@@ -271,7 +271,7 @@ Display formatting helpers for counts, dates, and currency.
 
 - `recordStatus.js`: status labels and classes per record type.
 - `apiErrors.js` (`firstApiError`), `navigation.js` (`navigateAfterDelay`).
-- `clientRequests.js` (stages, filters, links), `upgrades.js`.
+- `clientRequests.js` (stages, filters, links), `upgrades.js` (week days, Share week and Upgraded report text and CSV rows), `csv.js` (`downloadCsv`, used by Inventory and the Upgraded report).
 
 ### `frontend/src/assets/brand/`
 

@@ -210,6 +210,8 @@ Version and date tracking only (no tasks, comments or priorities). No stock unit
 - A planned time needs a date, is cleared with the date, and is cleared when the record becomes Upgraded.
 - `plan_client_upgrade_rollout(updater, entries, created_by)` is atomic. It skips (and returns) clients who already have a `needs_upgrade` or `upgraded` record for the updater; an empty list, a repeated or inactive client, or an inactive updater refuses the whole call.
 - `selectors.upgrade_due_group` is the one grouping rule, by the server date: `overdue`, `today`, `week` (after today up to Sunday), `later` (also undated), `upgraded`, `cancelled`. The upgrade payload carries it as `due_group`.
+- This week (`selectors.upgrade_week`): the Monday-to-Sunday week holding the given day, by the server date. `overdue` is every open upgrade past its date (whatever week is asked); `upgrades` are the week's Upgraded records plus its open ones not yet overdue, so an upgrade shows once. Cancelled ones never show.
+- Upgraded report (`selectors.upgraded_report`): Upgraded records dated in the range, oldest first, each with `from_version` (the updater of the same client's previous Upgraded record, ordered like the current version; empty when none), `updater_number` and `assigned_to_name` (the technician). No prices. A date that is not `YYYY-MM-DD`, or `from` after `to`, answers 400.
 - Current version (`selectors.current_versions`): the updater of the client's latest Upgraded record by upgrade date, then newest record.
 - Calendar files are built by `apps/stock/ics.py` (standard library only): UTC times from Asia/Beirut, one hour long, all-day when there is no time, display alarms 1 day and 1 hour before.
 - Command Center (`clients_dashboard`): Needs Attention rows for overdue, due today and due later this week; stats Updaters and My upgrades.
@@ -225,6 +227,8 @@ Version and date tracking only (no tasks, comments or priorities). No stock unit
 | `client-upgrades/<id>/`, `client-upgrades/<id>/cancel/` | PATCH, POST (cancel) | change upgrade |
 | `client-upgrades/<id>/calendar/` | GET | view upgrade; 400 unless open with a planned date |
 | `client-upgrades/assignees/` (id and name only) | GET | add or change upgrade |
+| `client-upgrades/week/` (`date`, any day of the week; default today) `{today, week_start, week_end, overdue, upgrades}` | GET | view upgrade |
+| `client-upgrades/report/` (`from`, `to`; default the current month) `{from, to, rows}` | GET | view upgrade |
 | `clients/<id>/upgrades/` `{current_version, upgrades}` | GET | view client and view upgrade |
 
 Rollout answers `{created, skipped}` with 201 when anything was created, else 200. The upgrade payload's `updater` is an updater id (with `updater_number`), plus `upgrade_time`, `assigned_to`, `assigned_to_name`, `assigned_to_me`. Global search has an Updaters group (number, notes; inactive ones included and marked).
