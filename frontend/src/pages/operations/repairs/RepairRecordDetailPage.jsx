@@ -163,7 +163,7 @@ export function RepairRecordDetailPage({ data }) {
   if (loading) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading repair record...
         </div>
       </Shell>
@@ -213,7 +213,7 @@ export function RepairRecordDetailPage({ data }) {
       ) : null}
 
       {record.client_return && record.source_party ? (
-        <div className="mb-4 rounded-lg border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-300">
+        <div className="mb-4 rounded-panel border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-300">
           Warranty repair for{" "}
           <EntityLink href={`/clients/${record.source_party.id}/`}>{record.source_party.name}</EntityLink>
           , returned under{" "}
@@ -241,7 +241,7 @@ export function RepairRecordDetailPage({ data }) {
             />
           ) : null}
 
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
             <SectionTitle title="Repair Details" />
             <dl className="mt-4 divide-y divide-nexus-line">
               <DetailRow label="Repair Date" value={formatDate(record.repair_date)} />
@@ -292,7 +292,7 @@ export function RepairRecordDetailPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Repair Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Reference" value={record.repair_number} />
@@ -302,7 +302,7 @@ export function RepairRecordDetailPage({ data }) {
           </section>
 
           {canResolveRepair ? (
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
             <h2 className="bim-section-title">Resolve Repair</h2>
             <p className="mt-3 text-sm text-zinc-500">
               Resolve only when all linked units are still untouched repair units.
@@ -348,7 +348,7 @@ export function RepairRecordDetailPage({ data }) {
 
 function RepairCorrectionPanel({ form, lookups, saving, error, onFieldChange, onCancel, onSave }) {
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-sm font-bold text-white">Edit repair details</h2>
@@ -399,7 +399,7 @@ function RepairCorrectionPanel({ form, lookups, saving, error, onFieldChange, on
 
 function RepairItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Repair Units" badge={`${formatCount(items.length)} units`} />
       {items.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">

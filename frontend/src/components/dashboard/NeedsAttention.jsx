@@ -9,7 +9,7 @@ import { PanelHeader } from "../common/display";
 // with nothing to do it says so instead of disappearing.
 export function NeedsAttention({ items, moreHref, moreLabel }) {
   return (
-    <section className="mb-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Needs attention">
+    <section className="mb-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Needs attention">
       <PanelHeader title="Needs Attention" badge={items.length ? formatCount(items.length) : null} />
       {items.length ? (
         <ul className="border-t border-nexus-line">

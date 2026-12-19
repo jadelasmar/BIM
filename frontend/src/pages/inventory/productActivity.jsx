@@ -76,7 +76,7 @@ export function ProductRecordsPanel({ kind, productId, state }) {
   const message = state.loading ? "Loading records..." : state.denied ? tab.denied : state.error || (state.records.length ? "" : tab.empty);
 
   return (
-    <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label={tab.label}>
+    <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label={tab.label}>
       {message ? (
         <p className="px-4 py-5 text-sm text-zinc-400">{message}</p>
       ) : (
@@ -93,7 +93,7 @@ export function ProductRecordsPanel({ kind, productId, state }) {
             </thead>
             <tbody>
               {state.records.map((record) => (
-                <ClickableRow key={record.id} href={`${tab.path}${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                <ClickableRow key={record.id} href={`${tab.path}${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
                   <td className="whitespace-nowrap px-4 py-4">
                     <RecordNumberLink href={`${tab.path}${record.id}/`}>{record[tab.numberKey]}</RecordNumberLink>
                   </td>
@@ -157,7 +157,7 @@ export function UnitJourneyPanel({ data, units, accessDenied }) {
   if (accessDenied || !units.length) return null;
 
   return (
-    <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-4" aria-label="Unit Journey">
+    <section className="mt-4 rounded-panel border border-nexus-line bg-nexus-panel p-4" aria-label="Unit Journey">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h2 className="bim-section-title">Unit Journey</h2>
         <div className="w-full md:w-96">
@@ -227,7 +227,7 @@ export function ProductMovementHistory({ movements, total = movements.length, lo
   const visibleMovements = movements.slice(0, limit);
 
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Movement History">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Movement History">
       <PanelHeader title="Movement History" badge={`${formatCount(total)} events`} />
       {accessDenied ? (
         <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-500">

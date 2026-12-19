@@ -153,7 +153,7 @@ export function OperationsPage({ data }) {
               {groupWorkflows.map((workflow) => (
                 <article
                   key={workflow.title}
-                  className="flex min-w-0 flex-col rounded-lg border border-nexus-line bg-nexus-panel p-4 hover:border-[rgb(var(--bim-orange-focus-rgb)/80%)]"
+                  className="flex min-w-0 flex-col rounded-panel border border-nexus-line bg-nexus-panel p-4 hover:border-[rgb(var(--bim-orange-focus-rgb)/80%)]"
                 >
                   <div className="flex items-start gap-3">
                     <span className={`shrink-0 rounded-lg p-2.5 ${toneClasses[workflow.tone] || toneClasses.neutral}`}>

@@ -35,7 +35,7 @@ export function UpdaterFormFields({ form, onField, showActive = false }) {
             type="checkbox"
             checked={form.isactive}
             onChange={(event) => onField("isactive", event.target.checked)}
-            className="h-4 w-4 rounded border-nexus-line bg-black"
+            className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
           />
           Active (can be chosen and rolled out)
         </label>
@@ -108,7 +108,7 @@ export function CreateUpdaterPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <div className="border-b border-nexus-line px-4 py-4">
               <h2 className="bim-section-title">Updater Summary</h2>
             </div>

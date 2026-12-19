@@ -159,7 +159,7 @@ export function ReservationRecordDetailPage({ data }) {
   if (loading) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading reservation record...
         </div>
       </Shell>
@@ -256,7 +256,7 @@ export function ReservationRecordDetailPage({ data }) {
             />
           ) : null}
 
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
             <SectionTitle title="Reservation Details" />
             <dl className="mt-4 divide-y divide-nexus-line">
               <DetailRow label="Reserved Date" value={formatDate(record.reserved_at)} />
@@ -294,7 +294,7 @@ export function ReservationRecordDetailPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Reservation Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Reference" value={record.reservation_number} />
@@ -304,7 +304,7 @@ export function ReservationRecordDetailPage({ data }) {
           </section>
 
           {canReleaseReservation ? (
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
             <h2 className="bim-section-title">Release Reservation</h2>
             <p className="mt-3 text-sm text-zinc-500">
               Release only when this hold is no longer needed. Units return to available stock.{nextStep.releaseHint}
@@ -334,7 +334,7 @@ export function ReservationRecordDetailPage({ data }) {
 
 function ReservationCorrectionPanel({ form, lookups, saving, error, onFieldChange, onCancel, onSave }) {
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-sm font-bold text-white">Edit reservation details</h2>
@@ -385,7 +385,7 @@ function ReservationCorrectionPanel({ form, lookups, saving, error, onFieldChang
 
 function ReservationItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Reserved Units" badge={`${formatCount(items.length)} units`} />
       {items.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">

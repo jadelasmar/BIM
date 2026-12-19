@@ -9,7 +9,7 @@ export function NotFoundPage({ data }) {
       </header>
 
       <EmptyState
-        className="rounded-lg border border-nexus-line bg-nexus-panel"
+        className="rounded-panel border border-nexus-line bg-nexus-panel"
         icon="package-x"
         title="This page doesn't exist."
         description="The link may be out of date, or the page may have been moved."

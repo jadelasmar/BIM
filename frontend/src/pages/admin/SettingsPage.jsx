@@ -27,7 +27,7 @@ export function SettingsPage({ data }) {
         <p className="bim-page-description">Manage BIM Nexus display preferences.</p>
       </header>
 
-      <section className="max-w-xl rounded-lg border border-nexus-line bg-nexus-panel p-5">
+      <section className="max-w-xl rounded-panel border border-nexus-line bg-nexus-panel p-5">
         <div className="flex items-start gap-3 border-b border-nexus-line pb-5">
           <span className="rounded-lg bg-[rgb(var(--bim-orange-rgb)/10%)] p-2 text-[var(--bim-orange-text)]">
             <Settings className="h-5 w-5" />

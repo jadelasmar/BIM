@@ -75,7 +75,7 @@ export function RecentActivity({ items, endpoint }) {
   const visibleRows = typeFilter === "All" ? rows : rows.filter((item) => item.type === typeFilter);
 
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <h2 className="bim-section-title">Recent Activity</h2>
         <select

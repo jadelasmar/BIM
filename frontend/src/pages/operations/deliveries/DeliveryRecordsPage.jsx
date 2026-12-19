@@ -101,7 +101,7 @@ export function DeliveryRecordsPage({ data }) {
 
       <KpiGrid items={deliveryKpis} />
 
-      <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="mt-4 rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
             className="flex-1"
@@ -122,7 +122,7 @@ export function DeliveryRecordsPage({ data }) {
 
 function DeliveryRecordsTable({ records, loading, error }) {
   return (
-    <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
@@ -142,7 +142,7 @@ function DeliveryRecordsTable({ records, loading, error }) {
               <TableMessage message={error} />
             ) : records.length ? (
               records.map((record) => (
-                <ClickableRow key={record.id} href={`/operations/deliveries/${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                <ClickableRow key={record.id} href={`/operations/deliveries/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
                   <td className="px-4 py-4">
                     <RecordNumberLink href={`/operations/deliveries/${record.id}/`}>
                       {record.delivery_number}

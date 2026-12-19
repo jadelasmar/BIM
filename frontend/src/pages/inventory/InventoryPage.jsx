@@ -330,7 +330,7 @@ export function InventoryPage({ data }) {
           ) : (
           <>
 
-          <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-3">
+          <section className="mt-4 rounded-panel border border-nexus-line bg-nexus-panel p-3">
             <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center">
               <SearchBar
                 className="flex-1 xl:min-w-[18rem] xl:basis-[18rem]"

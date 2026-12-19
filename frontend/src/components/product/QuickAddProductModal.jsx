@@ -152,7 +152,7 @@ export function QuickAddProductModal({ data, initialName = "", onClose, onCreate
       aria-label="New product"
       className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/80 p-6 backdrop-blur-sm"
     >
-      <div className="my-8 w-full max-w-xl rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl">
+      <div className="my-8 w-full max-w-xl rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-nexus-line px-5 py-4">
           <div>
             <h2 className="bim-section-title">New Product</h2>

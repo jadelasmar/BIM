@@ -55,7 +55,7 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
               {group.rows.map((record) => {
                 const href = clientRequestHref(record.id);
                 return (
-                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line align-top hover:bg-zinc-900/70">
+                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line align-top hover:bg-nexus-panel2">
                     <td className="whitespace-nowrap px-4 py-4">
                       <RecordNumberLink href={href}>{record.request_number}</RecordNumberLink>
                       <p className="mt-1 text-xs text-zinc-400">{formatDate(record.request_date)}</p>
@@ -108,7 +108,7 @@ export function ClientRequestSection({ data, clientId }) {
   );
 
   return (
-    <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Open requests">
+    <section className="mt-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Open requests">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <h2 className="bim-section-title">Open Requests</h2>
         <div className="flex flex-wrap items-center gap-3">

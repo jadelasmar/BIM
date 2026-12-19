@@ -81,7 +81,7 @@ function ClientRecordSection({ endpoint, clientId, section }) {
     : state.error || (state.records.length ? "" : `No ${section.title.toLowerCase()} for this client.`);
 
   return (
-    <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label={section.title}>
+    <section className="mt-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label={section.title}>
       <PanelHeader title={section.title} badge={state.records.length ? formatCount(state.records.length) : null} />
       {message ? (
         <p className="border-t border-nexus-line px-4 py-5 text-sm text-zinc-500">{message}</p>
@@ -100,7 +100,7 @@ function ClientRecordSection({ endpoint, clientId, section }) {
               {state.records.map((record) => {
                 const href = `${section.path}${record.id}/`;
                 return (
-                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line hover:bg-nexus-panel2">
                     <td className="whitespace-nowrap px-4 py-3">
                       <RecordNumberLink href={href}>{record[section.numberKey]}</RecordNumberLink>
                     </td>

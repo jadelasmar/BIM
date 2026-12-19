@@ -341,7 +341,7 @@ function SerialEntry({ serials, onChange, max }) {
         onBlur={() => add(text)}
         placeholder="Scan or type a serial, then Enter"
         aria-label="Serial number"
-        className="h-10 w-full rounded-control border border-nexus-line bg-black px-3 font-mono text-sm text-zinc-200 outline-none placeholder:font-sans placeholder:text-zinc-600 focus:border-[var(--bim-orange-focus)]"
+        className="h-10 w-full rounded-control border border-nexus-line bg-nexus-page px-3 font-mono text-sm text-zinc-200 outline-none placeholder:font-sans placeholder:text-zinc-600 focus:border-[var(--bim-orange-focus)]"
       />
       {serials.length ? (
         <ul className="mt-2 flex flex-wrap gap-2">

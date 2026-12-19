@@ -59,7 +59,7 @@ export function SelectInput({ value, onChange, options, placeholder, disabled = 
       disabled={disabled}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-10 w-full rounded-md border border-nexus-line bg-black px-3 text-sm text-zinc-200 outline-none disabled:bg-zinc-800/80 disabled:text-zinc-500"
+      className="h-10 w-full rounded-md border border-nexus-line bg-nexus-page px-3 text-sm text-zinc-200 outline-none disabled:bg-zinc-800/80 disabled:text-zinc-500"
     >
       <option value="">{placeholder}</option>
       {options.map(([optionValue, optionLabel]) => (
@@ -86,7 +86,7 @@ export function SavingOverlay({ active, message = "Saving..." }) {
       aria-live="polite"
       className="fixed inset-0 z-[55] flex items-center justify-center bg-black/50 backdrop-blur-[1px]"
     >
-      <div className="flex items-center gap-3 rounded-lg border border-nexus-line bg-nexus-panel px-5 py-3 text-sm font-semibold text-zinc-200 shadow-2xl">
+      <div className="flex items-center gap-3 rounded-panel border border-nexus-line bg-nexus-panel px-5 py-3 text-sm font-semibold text-zinc-200 shadow-2xl">
         <RefreshCw className="h-4 w-4 animate-spin text-[var(--bim-orange-text)]" aria-hidden="true" />
         {message}
       </div>

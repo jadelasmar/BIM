@@ -44,7 +44,7 @@ export function ClientPicker({ label = "Client", required = true, value, onChang
               type="checkbox"
               checked={includeClosed}
               onChange={(event) => setIncludeClosed(event.target.checked)}
-              className="h-4 w-4 rounded border-nexus-line bg-black"
+              className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
             />
             Include closed
           </label>

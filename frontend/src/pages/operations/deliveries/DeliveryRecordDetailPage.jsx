@@ -225,7 +225,7 @@ export function DeliveryRecordDetailPage({ data }) {
       ) : null}
 
       {loading ? (
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
           Loading delivery record...
         </section>
       ) : error ? (
@@ -234,7 +234,7 @@ export function DeliveryRecordDetailPage({ data }) {
         </section>
       ) : notFound ? (
         <EmptyState
-          className="rounded-lg border border-nexus-line bg-nexus-panel"
+          className="rounded-panel border border-nexus-line bg-nexus-panel"
           title="Delivery record not found."
           description="The record may have been removed or you may not have access."
         />
@@ -289,7 +289,7 @@ export function DeliveryRecordDetailPage({ data }) {
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-5">
-            <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+            <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
               <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                 <div>
                   <p className="bim-section-title">Delivery Number</p>
@@ -339,7 +339,7 @@ export function DeliveryRecordDetailPage({ data }) {
               </dl>
 
               {record.notes ? (
-                <div className="mt-5 rounded-lg border border-nexus-line bg-nexus-panel2 p-4">
+                <div className="mt-5 rounded-panel border border-nexus-line bg-nexus-panel2 p-4">
                   <p className="bim-helper-text">Notes</p>
                   <p className="mt-2 text-sm text-zinc-300">{record.notes}</p>
                 </div>
@@ -349,7 +349,7 @@ export function DeliveryRecordDetailPage({ data }) {
             <DeliveryItemsTable items={record.items || []} />
           </div>
 
-          <aside className="rounded-lg border border-nexus-line bg-nexus-panel p-4 xl:sticky xl:top-5 xl:self-start">
+          <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 xl:sticky xl:top-5 xl:self-start">
             <h2 className="bim-section-title">Activity</h2>
             <div className="mt-4 space-y-3 text-sm">
               <DetailRow label="Record Status" value={deliveryStatusLabel(record)} highlight />
@@ -393,7 +393,7 @@ function DeliveryCorrectionPanel({
   onSave
 }) {
   return (
-    <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="mb-5 rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-sm font-bold text-white">Edit delivery details</h2>
@@ -425,7 +425,7 @@ function DeliveryCorrectionPanel({
         </Field>
       </div>
 
-      <div className="mt-5 rounded-lg border border-nexus-line bg-nexus-panel2">
+      <div className="mt-5 rounded-panel border border-nexus-line bg-nexus-panel2">
         <PanelHeader title="Item Notes" badge={formatCount(items.length)} />
         <div className="divide-y divide-nexus-line">
           {items.length ? (
@@ -473,7 +473,7 @@ function DeliveryCorrectionPanel({
 
 function DeliveryItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Delivered Items" badge={formatCount(items.length)} />
       <div className="overflow-x-auto">
         <table className="min-w-full text-left text-sm">

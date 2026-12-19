@@ -163,9 +163,9 @@ export function OrdersBoardPage({ data }) {
       {resource.error ? (
         <p className="rounded-lg border border-[rgb(var(--bim-red-rgb)/60%)] bg-red-500/10 p-4 text-sm text-[var(--tone-red-text)]">{resource.error}</p>
       ) : resource.loading && !resource.value ? (
-        <p className="rounded-lg border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-400">Loading orders...</p>
+        <p className="rounded-panel border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-400">Loading orders...</p>
       ) : !records.length ? (
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel">
           <EmptyState
             icon="kanban"
             title="No open orders"
@@ -273,7 +273,7 @@ function RailSegment({ column, compact = false, selected = false, onSelect }) {
       </button>
     );
   }
-  return <div className="rounded-lg border border-nexus-line bg-nexus-panel px-3 pb-2 pt-3">{body}</div>;
+  return <div className="rounded-panel border border-nexus-line bg-nexus-panel px-3 pb-2 pt-3">{body}</div>;
 }
 
 // An empty column on wider screens: only its header, turned on its side.
@@ -281,7 +281,7 @@ function CollapsedRail({ column }) {
   return (
     <section
       aria-label={`${column.label}, nothing waiting`}
-      className="w-12 shrink-0 rounded-lg border border-nexus-line bg-nexus-panel px-2 py-3"
+      className="w-12 shrink-0 rounded-panel border border-nexus-line bg-nexus-panel px-2 py-3"
     >
       <span className="block h-1 w-full rounded-full bg-[var(--bim-card-border-neutral)] opacity-40" aria-hidden="true" />
       <span className="mt-2 block text-center text-sm font-semibold tabular-nums text-zinc-400">{formatCount(0)}</span>

@@ -178,7 +178,7 @@ export function ClientUpgradeRecordDetailPage({ data }) {
   if (loading && !record) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading client upgrade record...
         </div>
       </Shell>
@@ -254,7 +254,7 @@ export function ClientUpgradeRecordDetailPage({ data }) {
       ) : null}
 
       {editing && canEdit && isOpen ? (
-        <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
+        <section className="mb-5 rounded-panel border border-nexus-line bg-nexus-panel p-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div>
               <h2 className="bim-section-title">Edit upgrade details</h2>
@@ -305,7 +305,7 @@ export function ClientUpgradeRecordDetailPage({ data }) {
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
           <SectionTitle title="Upgrade Details" />
           <dl className="mt-4 divide-y divide-nexus-line">
             <DetailRow label={isUpgraded ? "Upgrade Date" : "Planned Date"} value={record.upgrade_date ? formatDate(record.upgrade_date) : "-"} />
@@ -324,7 +324,7 @@ export function ClientUpgradeRecordDetailPage({ data }) {
           </dl>
         </section>
 
-        <aside className="rounded-lg border border-nexus-line bg-nexus-panel p-4 xl:self-start">
+        <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 xl:self-start">
           <h2 className="bim-section-title">Activity</h2>
           <dl className="divide-y divide-nexus-line pt-2">
             <DetailRow label="Reference" value={record.upgrade_number} />

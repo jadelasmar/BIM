@@ -344,7 +344,7 @@ export function AddProductPage({ data, isNew = true }) {
           ) : null}
 
           {productLoading ? (
-            <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
+            <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
               Loading product...
             </div>
           ) : (
@@ -418,7 +418,7 @@ export function AddProductPage({ data, isNew = true }) {
                   onChange={handleImageInputChange}
                 />
                 <div
-                  className="relative aspect-square w-full overflow-hidden rounded-lg border border-dashed border-nexus-line bg-black"
+                  className="relative aspect-square w-full overflow-hidden rounded-lg border border-dashed border-nexus-line bg-nexus-page"
                   onDrop={handleImageDrop}
                   onDragOver={handleImageDragOver}
                 >
@@ -586,7 +586,7 @@ function AddProductPreview({
 
   return (
     <aside className="space-y-4 xl:sticky xl:top-5 xl:h-fit">
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="border-b border-nexus-line px-4 py-4">
         <h2 className="bim-section-title">Live Preview</h2>
       </div>
@@ -605,7 +605,7 @@ function AddProductPreview({
           </div>
         </div>
 
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel2 p-3">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel2 p-3">
           <p className="text-xs font-semibold text-zinc-400">SKU</p>
           <p className="mt-2 text-sm italic text-zinc-500">
             {skuPreview === "auto-generate" ? "Full Category, Brand & Model" : skuPreview}

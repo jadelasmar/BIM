@@ -63,7 +63,7 @@ function RolloutResult({ data, updater, result }) {
 
       {sections.map((section) =>
         section.rows.length ? (
-          <section key={section.key} className="mb-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+          <section key={section.key} className="mb-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title={section.title} badge={formatCount(section.rows.length)} />
             <div className="overflow-x-auto border-t border-nexus-line">
               <table className="min-w-full text-left text-sm">
@@ -78,7 +78,7 @@ function RolloutResult({ data, updater, result }) {
                   {section.rows.map((row) => {
                     const href = `/operations/upgrades/${row.id}/`;
                     return (
-                      <ClickableRow key={row.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                      <ClickableRow key={row.id} href={href} className="border-t border-nexus-line hover:bg-nexus-panel2">
                         <td className="px-4 py-4 font-semibold text-white">
                           <EntityLink href={`/clients/${row.client}/`}>{row.clientName}</EntityLink>
                         </td>
@@ -117,7 +117,7 @@ export function UpdaterRolloutPage({ data }) {
   if (!updater) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           {detail.error || "Loading updater..."}
         </div>
       </Shell>
@@ -190,7 +190,7 @@ export function UpdaterRolloutPage({ data }) {
           </header>
 
           {updater.isactive ? null : (
-            <p className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel2 px-4 py-3 text-sm font-semibold text-zinc-300">
+            <p className="mb-5 rounded-panel border border-nexus-line bg-nexus-panel2 px-4 py-3 text-sm font-semibold text-zinc-300">
               Updater {updater.number} is inactive, so it cannot be rolled out.
             </p>
           )}
@@ -210,7 +210,7 @@ export function UpdaterRolloutPage({ data }) {
                 type="checkbox"
                 checked={perClient}
                 onChange={(event) => setPerClient(event.target.checked)}
-                className="h-4 w-4 rounded border-nexus-line bg-black"
+                className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
               />
               Set a date per client
             </label>
@@ -233,7 +233,7 @@ export function UpdaterRolloutPage({ data }) {
                 type="checkbox"
                 checked={includeClosed}
                 onChange={(event) => setIncludeClosed(event.target.checked)}
-                className="h-4 w-4 rounded border-nexus-line bg-black"
+                className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
               />
               Include closed
             </label>
@@ -245,7 +245,7 @@ export function UpdaterRolloutPage({ data }) {
                       type="checkbox"
                       checked={selected.includes(client.id)}
                       onChange={() => toggleClient(client.id)}
-                      className="h-4 w-4 rounded border-nexus-line bg-black"
+                      className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
                     />
                     <span className="min-w-0 break-words font-semibold text-zinc-200">{client.name}</span>
                     <ClientMarkers id={client.id} />
@@ -287,7 +287,7 @@ export function UpdaterRolloutPage({ data }) {
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-5 xl:h-fit">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <div className="border-b border-nexus-line px-4 py-4">
               <h2 className="bim-section-title">Rollout Summary</h2>
             </div>

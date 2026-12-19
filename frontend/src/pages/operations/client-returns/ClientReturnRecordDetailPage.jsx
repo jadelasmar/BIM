@@ -201,7 +201,7 @@ export function ClientReturnRecordDetailPage({ data }) {
       ) : null}
 
       {loading ? (
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading client return record...
         </div>
       ) : error ? (
@@ -210,7 +210,7 @@ export function ClientReturnRecordDetailPage({ data }) {
         </div>
       ) : notFound ? (
         <EmptyState
-          className="rounded-lg border border-nexus-line bg-nexus-panel"
+          className="rounded-panel border border-nexus-line bg-nexus-panel"
           title="Client return record not found."
           description="The record may have been removed or you may not have access."
         />
@@ -263,7 +263,7 @@ export function ClientReturnRecordDetailPage({ data }) {
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-5">
-              <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+              <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
                 <SectionTitle title="Return Details" />
                 <dl className="mt-4 divide-y divide-nexus-line">
                   <DetailRow label="Return Date" value={formatDate(record.return_date)} />
@@ -315,7 +315,7 @@ export function ClientReturnRecordDetailPage({ data }) {
             </div>
 
             <aside className="space-y-4">
-              <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+              <section className="rounded-panel border border-nexus-line bg-nexus-panel">
                 <PanelHeader title="Return Summary" />
                 <dl className="divide-y divide-nexus-line p-4">
                   <DetailRow label="Return Date" value={formatDate(record.return_date)} />
@@ -337,7 +337,7 @@ export function ClientReturnRecordDetailPage({ data }) {
 
 function ClientReturnCorrectionPanel({ form, saving, error, onFieldChange, onCancel, onSave }) {
   return (
-    <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="mb-5 rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-sm font-bold text-white">Edit client return details</h2>
@@ -382,7 +382,7 @@ function ClientReturnCorrectionPanel({ form, saving, error, onFieldChange, onCan
 
 function ClientReturnItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Returned Units" badge={`${formatCount(items.length)} units`} />
       {items.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">

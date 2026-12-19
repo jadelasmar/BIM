@@ -124,7 +124,7 @@ export function CreateClientRequestPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Request Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Request Date" value={form.requestDate ? formatDate(form.requestDate) : "-"} />

@@ -108,7 +108,7 @@ function GenericUnitRow({ row, onAdd }) {
             }
           }}
           aria-label={`Quantity of ${row.product_name}`}
-          className="h-9 w-20 rounded-md border border-nexus-line bg-black px-2 text-sm text-zinc-200 outline-none"
+          className="h-9 w-20 rounded-md border border-nexus-line bg-nexus-page px-2 text-sm text-zinc-200 outline-none"
         />
         <button
           type="button"
@@ -143,7 +143,7 @@ export function UnitPickerResults({ rows, renderUnit, onAddGeneric, className })
 export function SelectedUnitsTable({ units, onRemove, emptyText }) {
   const entries = groupSelectedUnits(units);
   return (
-    <div className="mt-4 overflow-hidden rounded-lg border border-dashed border-nexus-line bg-black/30">
+    <div className="mt-4 overflow-hidden rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
       {entries.length ? (
         <table className="min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">

@@ -281,7 +281,7 @@ export function InventoryUnitsView({ data, onRowsChange }) {
 
   return (
     <>
-      <section className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="mt-4 rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
             className="flex-1"
@@ -321,7 +321,7 @@ export function InventoryUnitsView({ data, onRowsChange }) {
         </div>
       </section>
 
-      <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+      <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
         {error ? (
           <p className="px-4 py-5 text-sm text-[var(--tone-red-text)]">{error}</p>
         ) : !loading && !listedUnits.length ? (
@@ -375,7 +375,7 @@ export function InventoryUnitsView({ data, onRowsChange }) {
                   ) : (
                     <Fragment key={entry.key}>
                       <tr
-                        className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-zinc-900/70"
+                        className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-nexus-panel2"
                         onClick={() => toggleIn(setExpanded, entry.groupId)}
                       >
                         <td className="px-4 py-3" colSpan={columnCount}>

@@ -259,7 +259,7 @@ export function CreateRepairPage({ data }) {
             <FormSection icon="box" title="Client's Items" subtitle="Each item the client brought in: choose its product and enter its serial number.">
               <div className="space-y-4">
                 {clientItems.map((item, index) => (
-                  <div key={index} className="flex items-end gap-3 rounded-lg border border-nexus-line bg-black/30 p-4">
+                  <div key={index} className="flex items-end gap-3 rounded-lg border border-nexus-line bg-nexus-panel2 p-4">
                     <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
                       <div className="min-w-0 flex-[1_1_14rem]">
                         <SearchableCreatableSelect
@@ -320,7 +320,7 @@ export function CreateRepairPage({ data }) {
               />
               <UnitPickerResults
                 rows={pickerRows}
-                className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
+                className="mt-2 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
                 renderUnit={(unit, available) => (
                     <button
@@ -348,7 +348,7 @@ export function CreateRepairPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Repair Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Repair Date" value={formatDate(form.repairDate)} />

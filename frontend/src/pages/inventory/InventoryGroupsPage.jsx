@@ -84,7 +84,7 @@ export function InventoryGroupsPage({ data }) {
         </div>
       </header>
 
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
             className="flex-1"
@@ -99,7 +99,7 @@ export function InventoryGroupsPage({ data }) {
                 type="checkbox"
                 checked={showInactive}
                 onChange={(event) => setShowInactive(event.target.checked)}
-                className="h-4 w-4 rounded border-nexus-line bg-black"
+                className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
               />
               Show inactive ({inactiveCount})
             </label>
@@ -110,9 +110,9 @@ export function InventoryGroupsPage({ data }) {
 
       <div className="mt-4 space-y-3">
         {loading ? (
-          <p className="rounded-lg border border-nexus-line bg-nexus-panel px-4 py-6 text-sm text-zinc-500">Loading groups...</p>
+          <p className="rounded-panel border border-nexus-line bg-nexus-panel px-4 py-6 text-sm text-zinc-500">Loading groups...</p>
         ) : error ? (
-          <p className="rounded-lg border border-nexus-line bg-nexus-panel px-4 py-6 text-sm text-[var(--tone-red-text)]">{error}</p>
+          <p className="rounded-panel border border-nexus-line bg-nexus-panel px-4 py-6 text-sm text-[var(--tone-red-text)]">{error}</p>
         ) : visibleGroups.length ? (
           visibleGroups.map((group) => (
             <ProductGroupCard
@@ -127,7 +127,7 @@ export function InventoryGroupsPage({ data }) {
           ))
         ) : (
           <EmptyState
-            className="rounded-lg border border-nexus-line bg-nexus-panel"
+            className="rounded-panel border border-nexus-line bg-nexus-panel"
             title={groups.length ? "No group matches this search." : "No product groups yet."}
             description={
               groups.length
@@ -204,7 +204,7 @@ function ProductGroupCard({ data, group, open, onToggle, canEdit, onChanged }) {
   }
 
   return (
-    <article className={`overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel ${group.isactive ? "" : "opacity-75"}`}>
+    <article className={`overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel ${group.isactive ? "" : "opacity-75"}`}>
       <button
         type="button"
         onClick={onToggle}

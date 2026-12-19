@@ -294,7 +294,7 @@ export function CreateDeliveryPage({ data }) {
                 />
                 <UnitPickerResults
                   rows={pickerRows}
-                  className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl"
+                  className="absolute z-20 mt-2 w-full overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl"
                   onAddGeneric={addUnits}
                   renderUnit={(unit, available) => (
                       <button
@@ -316,7 +316,7 @@ export function CreateDeliveryPage({ data }) {
                 />
               </div>
 
-              <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-black/30">
+              <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
                 {selectedUnits.length ? (
                   groupSelectedUnits(selectedUnits).map((entry) => {
                     const unit = entry.units[0];
@@ -378,7 +378,7 @@ export function CreateDeliveryPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <div className="border-b border-nexus-line px-4 py-4">
               <h2 className="bim-section-title">Delivery Summary</h2>
             </div>

@@ -99,7 +99,7 @@ export function UpgradeTable({ data, groups, showClient = true, showUpdater = tr
               {sortUpgradeRows(group.rows).map((record) => {
                 const href = `/operations/upgrades/${record.id}/`;
                 return (
-                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                  <ClickableRow key={record.id} href={href} className="border-t border-nexus-line hover:bg-nexus-panel2">
                     {showClient ? (
                       <td className="px-4 py-4 font-semibold text-white">
                         <EntityLink href={record.client ? `/clients/${record.client}/` : null}>{record.client_name}</EntityLink>
@@ -161,7 +161,7 @@ export function ClientUpgradeSection({ data, clientId }) {
   const current = value?.current_version;
 
   return (
-    <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Upgrades">
+    <section className="mt-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Upgrades">
       <div className="px-4 py-4">
         <h2 className="bim-section-title">Upgrades</h2>
         {loading || error ? null : (

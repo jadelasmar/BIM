@@ -46,7 +46,7 @@ export function UpdaterRecordsPage({ data }) {
         </div>
       </header>
 
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
             className="md:flex-1"
@@ -58,7 +58,7 @@ export function UpdaterRecordsPage({ data }) {
         </div>
       </section>
 
-      <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+      <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-zinc-800/80 text-zinc-400">
@@ -81,7 +81,7 @@ export function UpdaterRecordsPage({ data }) {
                 updaters.map((updater) => {
                   const href = `/operations/updaters/${updater.id}/`;
                   return (
-                    <ClickableRow key={updater.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                    <ClickableRow key={updater.id} href={href} className="border-t border-nexus-line hover:bg-nexus-panel2">
                       <td className="px-4 py-4">
                         <RecordNumberLink href={href}>{updater.number}</RecordNumberLink>
                       </td>

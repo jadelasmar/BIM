@@ -107,12 +107,12 @@ export function ClientRequestLinesEditor({ data, catalogue, lines, onChange }) {
           ) : null}
         </div>
         {query && !matches.length && !catalogue.loading ? (
-          <div className="absolute z-20 mt-2 w-full rounded-lg border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-400 shadow-2xl">
+          <div className="absolute z-20 mt-2 w-full rounded-panel border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-400 shadow-2xl">
             No other product matches &quot;{query}&quot;.
           </div>
         ) : null}
         {matches.length ? (
-          <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl">
+          <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl">
             {matches.map((product) => (
               <button
                 key={product.id}
@@ -132,7 +132,7 @@ export function ClientRequestLinesEditor({ data, catalogue, lines, onChange }) {
         ) : null}
       </div>
 
-      <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-black/30">
+      <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
         {lines.length ? (
           lines.map((line) => (
             <div key={line.product} className="flex items-start gap-3 border-b border-nexus-line p-4 last:border-b-0">
@@ -273,7 +273,7 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
   }
 
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="bim-section-title">Edit request</h2>

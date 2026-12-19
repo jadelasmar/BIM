@@ -208,7 +208,7 @@ function AccountMenu({ data }) {
         {accountLabel}
         <ChevronDown className="h-4 w-4 text-zinc-500" aria-hidden="true" />
       </summary>
-      <div className="absolute right-0 z-20 mt-2 w-44 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl">
+      <div className="absolute right-0 z-20 mt-2 w-44 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl">
         <form method="post" action={data.logoutHref}>
           <input type="hidden" name="csrfmiddlewaretoken" value={data.csrfToken} />
           <button

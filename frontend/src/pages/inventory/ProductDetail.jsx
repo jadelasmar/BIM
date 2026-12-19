@@ -6,7 +6,7 @@ import { Avatar } from "./productDisplay";
 export function ProductDetail({ product, canEditProduct = false }) {
   if (!product) {
     return (
-      <aside className="rounded-lg border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-500">
+      <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-500">
         No product selected.
       </aside>
     );
@@ -18,7 +18,7 @@ export function ProductDetail({ product, canEditProduct = false }) {
   const optionalFields = [];
 
   return (
-    <aside className="rounded-lg border border-nexus-line bg-nexus-panel xl:sticky xl:top-5 xl:h-[calc(100vh-2.5rem)]">
+    <aside className="rounded-panel border border-nexus-line bg-nexus-panel xl:sticky xl:top-5 xl:h-[calc(100vh-2.5rem)]">
       <div className="flex items-center justify-between border-b border-nexus-line px-4 py-4">
         <h2 className="bim-section-title">Product Detail</h2>
         <button

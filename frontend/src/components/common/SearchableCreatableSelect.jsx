@@ -107,7 +107,7 @@ export function SearchableCreatableSelect({
             }}
             onBlur={() => window.setTimeout(() => setOpen(false), 150)}
             placeholder={loading ? "Loading..." : placeholder}
-            className="h-10 w-full rounded-md border border-nexus-line bg-black py-2 pl-9 pr-3 text-sm text-zinc-200 outline-none placeholder:text-zinc-600 disabled:bg-zinc-800/80 disabled:text-zinc-500"
+            className="h-10 w-full rounded-md border border-nexus-line bg-nexus-page py-2 pl-9 pr-3 text-sm text-zinc-200 outline-none placeholder:text-zinc-600 disabled:bg-zinc-800/80 disabled:text-zinc-500"
           />
         </span>
       </label>

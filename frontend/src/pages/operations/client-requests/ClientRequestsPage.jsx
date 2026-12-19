@@ -109,7 +109,7 @@ export function ClientRequestsPage({ data }) {
         ) : null}
       </header>
 
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <SearchBar
@@ -149,7 +149,7 @@ export function ClientRequestsPage({ data }) {
         </div>
       </section>
 
-      <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+      <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
         <ClientRequestTable
           groups={visible.length ? groups : []}
           loading={loading && !value}

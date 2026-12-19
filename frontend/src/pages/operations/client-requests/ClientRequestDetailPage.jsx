@@ -188,7 +188,7 @@ export function ClientRequestDetailPage({ data }) {
               />
             ) : null}
 
-            <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+            <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
               <SectionTitle title="Request Details" />
               <dl className="mt-4 divide-y divide-nexus-line">
                 <DetailRow label="Request Date" value={formatDate(record.request_date)} />
@@ -247,7 +247,7 @@ export function ClientRequestDetailPage({ data }) {
               busy={busy}
               onAdvance={(payload) => act("advance", payload, "Request moved to the next stage.")}
             />
-            <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+            <section className="rounded-panel border border-nexus-line bg-nexus-panel">
               <PanelHeader title="Request Summary" />
               <dl className="divide-y divide-nexus-line p-4">
                 <DetailRow label="Reference" value={record.request_number} />

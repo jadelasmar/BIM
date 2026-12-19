@@ -47,7 +47,7 @@ export function ProductUnitRegister({ data, units, accessDenied, initialQuery = 
   const unitLabel = units.length === 1 ? "unit" : "units";
 
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Stock unit register">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Stock unit register">
       <PanelHeader title="Stock Unit Register" badge={`${formatCount(units.length)} ${unitLabel}`} />
       {!accessDenied && units.length ? (
         <div className="space-y-3 border-t border-nexus-line p-4">

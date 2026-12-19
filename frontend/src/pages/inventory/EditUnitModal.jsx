@@ -81,7 +81,7 @@ export function EditUnitModal({ data, unit, onClose, onSaved }) {
       aria-label="Edit stock unit"
       className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm sm:p-6"
     >
-      <div className="my-4 w-full max-w-xl rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl sm:my-8">
+      <div className="my-4 w-full max-w-xl rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl sm:my-8">
         <div className="flex items-start justify-between gap-4 border-b border-nexus-line px-5 py-4">
           <div>
             <h2 className="bim-section-title">Edit Stock Unit</h2>

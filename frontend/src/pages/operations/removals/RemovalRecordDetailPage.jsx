@@ -40,7 +40,7 @@ export function RemovalRecordDetailPage({ data }) {
   if (loading) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading removal record...
         </div>
       </Shell>
@@ -74,7 +74,7 @@ export function RemovalRecordDetailPage({ data }) {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
             <SectionTitle title="Removal Details" />
             <dl className="mt-4 divide-y divide-nexus-line">
               <DetailRow label="Removal Date" value={formatDate(record.removal_date)} />
@@ -88,7 +88,7 @@ export function RemovalRecordDetailPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Removal Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Reference" value={record.removal_number} />
@@ -103,7 +103,7 @@ export function RemovalRecordDetailPage({ data }) {
 
 function RemovalItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Removed Units" badge={`${formatCount(items.length)} units`} />
       {items.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">

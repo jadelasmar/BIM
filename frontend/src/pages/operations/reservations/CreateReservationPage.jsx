@@ -185,7 +185,7 @@ export function CreateReservationPage({ data }) {
               />
               <UnitPickerResults
                 rows={pickerRows}
-                className="mt-2 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel"
+                className="mt-2 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel"
                 onAddGeneric={addUnits}
                 renderUnit={(unit, available) => (
                     <button
@@ -212,7 +212,7 @@ export function CreateReservationPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Reservation Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow

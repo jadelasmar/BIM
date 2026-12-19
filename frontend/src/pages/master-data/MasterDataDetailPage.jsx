@@ -146,17 +146,17 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
         </div>
       ) : null}
       {!canSave ? (
-        <div className="mb-4 rounded-lg border border-nexus-line bg-nexus-panel2 px-4 py-3 text-sm font-semibold text-zinc-300">
+        <div className="mb-4 rounded-panel border border-nexus-line bg-nexus-panel2 px-4 py-3 text-sm font-semibold text-zinc-300">
           You can view this {config.singular.toLowerCase()}, but your role cannot {isNew ? "create" : "edit"} {config.title.toLowerCase()}.
         </div>
       ) : null}
 
       {loading ? (
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-sm text-zinc-500">
           Loading {config.singular.toLowerCase()}...
         </section>
       ) : (
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
           <FormSection icon={config.icon} title={`${config.singular} Information`} subtitle="Operational master data only. No accounting or CRM behavior is created here.">
             <div className="grid gap-5 md:grid-cols-2">
               <Field label={`${config.singular} Name`} required>
@@ -193,7 +193,7 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
                 disabled={!canSave}
                 checked={form.isactive}
                 onChange={(event) => updateField("isactive", event.target.checked)}
-                className="h-4 w-4 rounded border-nexus-line bg-black"
+                className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
               />
               Active
             </label>
@@ -206,7 +206,7 @@ export function MasterDataDetailPage({ data, type, isNew = false }) {
                       disabled={!canSave}
                       checked={form[marker.field]}
                       onChange={(event) => updateField(marker.field, event.target.checked)}
-                      className="h-4 w-4 rounded border-nexus-line bg-black"
+                      className="h-4 w-4 rounded border-nexus-line bg-nexus-page"
                     />
                     {marker.label}
                   </label>

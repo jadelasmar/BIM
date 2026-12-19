@@ -661,7 +661,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                   ) : null}
                 </div>
                 {query && !filteredProducts.length && !refsLoading ? (
-                  <div className="absolute z-20 mt-2 w-full rounded-lg border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-400 shadow-2xl">
+                  <div className="absolute z-20 mt-2 w-full rounded-panel border border-nexus-line bg-nexus-panel px-4 py-3 text-sm text-zinc-400 shadow-2xl">
                     No product matches &quot;{query}&quot;.
                     {canCreateProduct ? (
                       <button
@@ -675,7 +675,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                   </div>
                 ) : null}
                 {filteredProducts.length ? (
-                  <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel shadow-2xl">
+                  <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel shadow-2xl">
                     {filteredProducts.map((product) => (
                       <button
                         key={product.id}
@@ -697,7 +697,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                 ) : null}
               </div>
 
-              <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-black/30">
+              <div className="mt-4 rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
                 {lines.length ? (
                   lines.map((line) => (
                     // Wraps by the card's own width, which a screen breakpoint cannot tell.
@@ -741,7 +741,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                               <textarea
                                 value={line.serials}
                                 onChange={(event) => updateLine(line.key, "serials", event.target.value)}
-                                className="min-h-10 min-w-0 flex-1 rounded-md border border-nexus-line bg-black px-3 py-2 text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                                className="min-h-10 min-w-0 flex-1 rounded-md border border-nexus-line bg-nexus-page px-3 py-2 text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
                                 placeholder="One per line. Blank = no serial (generic unit)"
                               />
                               <ScanButton
@@ -776,7 +776,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <div className="border-b border-nexus-line px-4 py-4">
               <h2 className="bim-section-title">{isReceiving ? "Receiving Summary" : "Unit Summary"}</h2>
             </div>

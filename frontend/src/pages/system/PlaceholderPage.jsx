@@ -7,7 +7,7 @@ export function PlaceholderPage({ data, title }) {
         <h1 className="bim-page-title">{title}</h1>
       </header>
 
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-6">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-6">
         <p className="text-sm text-zinc-400">This module will be implemented in a later phase.</p>
       </section>
     </Shell>

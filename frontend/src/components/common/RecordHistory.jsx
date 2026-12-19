@@ -23,7 +23,7 @@ export function RecordHistory({ data, type, id, refreshKey = 0 }) {
   const valueText = (value) => (value ? value : <span className="text-zinc-600">(empty)</span>);
 
   return (
-    <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Edit history">
+    <section className="mt-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Edit history">
       <PanelHeader title="Edit History" badge={changes.length ? formatCount(changes.length) : null} />
       {changes.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">

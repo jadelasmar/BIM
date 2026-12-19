@@ -84,7 +84,7 @@ export function UpdaterDetailPage({ data }) {
   if (!updater) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           {detail.error || "Loading updater..."}
         </div>
       </Shell>
@@ -134,7 +134,7 @@ export function UpdaterDetailPage({ data }) {
       ) : null}
 
       {editing && canEdit ? (
-        <section className="mb-5 rounded-lg border border-nexus-line bg-nexus-panel p-5">
+        <section className="mb-5 rounded-panel border border-nexus-line bg-nexus-panel p-5">
           <h2 className="bim-section-title">Edit updater details</h2>
           <div className="mt-5">
             <UpdaterFormFields form={form} onField={updateField} showActive />
@@ -153,7 +153,7 @@ export function UpdaterDetailPage({ data }) {
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+        <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
           <SectionTitle title="Updater Details" />
           <dl className="mt-4 divide-y divide-nexus-line">
             <DetailRow label="Release Date" value={formatDate(updater.release_date)} />
@@ -162,7 +162,7 @@ export function UpdaterDetailPage({ data }) {
             <DetailRow label="Notes" value={updater.notes || "-"} />
           </dl>
         </section>
-        <aside className="rounded-lg border border-nexus-line bg-nexus-panel p-4 xl:self-start">
+        <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 xl:self-start">
           <h2 className="bim-section-title">Activity</h2>
           <dl className="divide-y divide-nexus-line pt-2">
             <DetailRow label="Added By" value={updater.created_by_name || "-"} />
@@ -172,7 +172,7 @@ export function UpdaterDetailPage({ data }) {
       </div>
 
       {canViewUpgrades ? (
-        <section className="mt-5 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Clients">
+        <section className="mt-5 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Clients">
           <PanelHeader title="Clients" badge={records.length ? formatCount(records.length) : null} />
           <div className="border-t border-nexus-line">
             <UpgradeTable

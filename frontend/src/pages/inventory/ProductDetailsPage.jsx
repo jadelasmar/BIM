@@ -32,7 +32,7 @@ function ProductGroupPanel({ product, groupDetail, canViewGroups, data }) {
   ];
 
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5" aria-label="Product group">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5" aria-label="Product group">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle title={`Part of ${product.group_name}`} />
         {canViewGroups ? (
@@ -197,7 +197,7 @@ export function ProductDetailsPage({ data }) {
   if (loading) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading product details...
         </div>
       </Shell>
@@ -314,7 +314,7 @@ export function ProductDetailsPage({ data }) {
               <ProductGroupPanel product={product} groupDetail={groupDetail} canViewGroups={canViewGroups} data={data} />
             ) : null}
             <div className="grid gap-5 xl:grid-cols-2">
-              <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+              <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
                   <SectionTitle title="Product Information" />
                   <dl className="mt-4 divide-y divide-nexus-line">
                     <DetailRow label="Product Name" value={product.descript} />
@@ -328,7 +328,7 @@ export function ProductDetailsPage({ data }) {
               </section>
 
               <div className="space-y-5">
-                <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+                <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
                   <SectionTitle title="Supplier Information" />
                   <dl className="mt-4 divide-y divide-nexus-line">
                     <DetailRow label="Default Supplier" value={supplierUnit?.supplier_name || "-"} />
@@ -337,7 +337,7 @@ export function ProductDetailsPage({ data }) {
                   </dl>
                 </section>
 
-                <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+                <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
                   <SectionTitle title="Stock Availability" />
                   <div className="mt-4">
                     <div className="flex justify-between text-sm">
@@ -359,7 +359,7 @@ export function ProductDetailsPage({ data }) {
             </div>
           </div>
 
-          <aside className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <aside className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Recent Activity" />
             {recentActivity.length ? (
               recentActivity.map((movement) => (
@@ -432,7 +432,7 @@ export function ProductDetailsPage({ data }) {
       ) : null}
 
       {activeTab === "Documents" ? (
-        <div className="mt-4 rounded-lg border border-nexus-line bg-nexus-panel">
+        <div className="mt-4 rounded-panel border border-nexus-line bg-nexus-panel">
           <EmptyState
             icon="clock-3"
             title="Documents - Coming later"

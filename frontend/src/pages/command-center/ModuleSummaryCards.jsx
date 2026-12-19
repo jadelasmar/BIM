@@ -18,7 +18,7 @@ export function ModuleSummaryCards({ sections }) {
   return (
     <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Modules">
       {sections.map((section) => (
-        <article key={section.key} className="flex min-w-0 flex-col rounded-lg border border-nexus-line bg-nexus-panel p-4">
+        <article key={section.key} className="flex min-w-0 flex-col rounded-panel border border-nexus-line bg-nexus-panel p-4">
           <div className="flex items-center gap-3">
             <span className={`rounded-md p-2 ${toneClasses[section.tone] || toneClasses.neutral}`}>
               <Icon name={section.icon} />

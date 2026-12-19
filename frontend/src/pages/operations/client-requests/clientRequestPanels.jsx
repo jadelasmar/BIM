@@ -57,7 +57,7 @@ export function ClientRequestStageTrack({ record }) {
   };
 
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4" aria-label="Stages">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4" aria-label="Stages">
       <ol className="grid gap-4 md:grid-cols-4 md:gap-x-2 xl:grid-cols-8">
         {CLIENT_REQUEST_STAGES.map(([key, label], index) => {
           const current = record.status === key;
@@ -159,7 +159,7 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
 
   if (record.status === "invoiced") {
     return (
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
         <h2 className="bim-section-title">Deliver to the Client</h2>
         <p className="mt-2 text-sm text-zinc-400">
           Create a delivery from each reservation. The request becomes Delivered when every unit has gone out.
@@ -171,7 +171,7 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
   }
   if (record.status === "ordered") {
     return (
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
         <h2 className="bim-section-title">Waiting for the Items</h2>
         <p className="mt-2 mb-4 text-sm text-zinc-400">
           Receive them in Receive Stock. They are reserved for {record.client_name} <ClientMarkers id={record.client} /> automatically.
@@ -190,7 +190,7 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
     invoiced: "Invoice Date"
   }[step.toStage];
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
       <h2 className="bim-section-title">{step.title}</h2>
       <div className="mt-4 grid gap-4">
         <Field label={dateLabel} required>
@@ -287,7 +287,7 @@ export function ClientRequestReservePanel({ data, line, busy, onCancel, onReserv
         {resource.error ? <p className="mt-3 text-sm font-semibold text-[var(--tone-red-text)]">{resource.error}</p> : null}
         <UnitPickerResults
           rows={rows}
-          className="mt-2 max-h-80 overflow-y-auto rounded-lg border border-nexus-line bg-nexus-panel"
+          className="mt-2 max-h-80 overflow-y-auto rounded-panel border border-nexus-line bg-nexus-panel"
           onAddGeneric={addUnits}
           renderUnit={(unit) => (
             <button
@@ -323,7 +323,7 @@ export function ClientRequestReservePanel({ data, line, busy, onCancel, onReserv
 
 export function ClientRequestLinesTable({ lines, canReserve, onReserve }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Products" />
       <div className="overflow-x-auto border-t border-nexus-line">
         <table className="min-w-full text-left text-sm">
@@ -368,7 +368,7 @@ export function ClientRequestLinesTable({ lines, canReserve, onReserve }) {
 // One kind of record linked to the request. rows is null without permission.
 export function ClientRequestLinkedTable({ title, rows, numberKey, path, statusFor, emptyText, action }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title={title} />
       {rows?.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">
@@ -386,7 +386,7 @@ export function ClientRequestLinkedTable({ title, rows, numberKey, path, statusF
               {rows.map((row) => {
                 const href = `${path}${row.id}/`;
                 return (
-                  <ClickableRow key={row.id} href={href} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                  <ClickableRow key={row.id} href={href} className="border-t border-nexus-line hover:bg-nexus-panel2">
                     <td className="px-4 py-3"><RecordNumberLink href={href}>{row[numberKey]}</RecordNumberLink></td>
                     <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{formatDate(row.date)}</td>
                     <td className="px-4 py-3 text-zinc-300">{formatCount(row.units)}</td>
@@ -430,7 +430,7 @@ export function ClientRequestTimeline({ data, id, refreshKey }) {
   const text = (raw) => (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? formatDate(raw) : raw);
 
   return (
-    <section className="mt-5 rounded-lg border border-nexus-line bg-nexus-panel" aria-label="Timeline">
+    <section className="mt-5 rounded-panel border border-nexus-line bg-nexus-panel" aria-label="Timeline">
       <PanelHeader title="Timeline" />
       <div className="border-t border-nexus-line px-4 py-4">
         {error ? <p className="text-sm text-[var(--tone-red-text)]">{error}</p> : null}

@@ -86,7 +86,7 @@ export function MasterDataListPage({ data, type }) {
         ) : null}
       </header>
 
-      <section className="rounded-lg border border-nexus-line bg-nexus-panel p-3">
+      <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchBar
             className="flex-1"
@@ -147,7 +147,7 @@ export function MasterDataListPage({ data, type }) {
 
 function MasterDataTable({ config, records, loading, error, isClients, filtered }) {
   return (
-    <section className="mt-4 overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
@@ -168,7 +168,7 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
               <TableMessage message={error} colSpan={isClients ? 7 : 5} />
             ) : records.length ? (
               records.map((record) => (
-                <ClickableRow key={record.id} href={`${config.path}${record.id}/`} className="border-t border-nexus-line hover:bg-zinc-900/70">
+                <ClickableRow key={record.id} href={`${config.path}${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
                   <td className="px-4 py-4">
                     <a href={`${config.path}${record.id}/`} className="font-semibold text-white hover:text-[var(--bim-orange-hover)]">
                       {record.name}

@@ -98,7 +98,7 @@ export function CreateClientUpgradePage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <div className="border-b border-nexus-line px-4 py-4">
               <h2 className="bim-section-title">Upgrade Summary</h2>
             </div>

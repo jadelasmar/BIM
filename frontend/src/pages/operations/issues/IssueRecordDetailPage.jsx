@@ -155,7 +155,7 @@ export function IssueRecordDetailPage({ data }) {
   if (loading) {
     return (
       <Shell data={data}>
-        <div className="rounded-lg border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel p-6 text-zinc-400">
           Loading assignment record...
         </div>
       </Shell>
@@ -222,7 +222,7 @@ export function IssueRecordDetailPage({ data }) {
             />
           ) : null}
 
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
             <SectionTitle title="Assignment Details" />
             <dl className="mt-4 divide-y divide-nexus-line">
               <DetailRow label="Assignment Date" value={formatDate(record.issue_date)} />
@@ -250,7 +250,7 @@ export function IssueRecordDetailPage({ data }) {
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel">
             <PanelHeader title="Assignment Summary" />
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Reference" value={record.issue_number} />
@@ -260,7 +260,7 @@ export function IssueRecordDetailPage({ data }) {
           </section>
 
           {canReturnIssue ? (
-          <section className="rounded-lg border border-nexus-line bg-nexus-panel p-4">
+          <section className="rounded-panel border border-nexus-line bg-nexus-panel p-4">
             <h2 className="bim-section-title">Return Assignment</h2>
             <p className="mt-3 text-sm text-zinc-500">
               Return only when all linked units are back and still untouched assigned units.
@@ -291,7 +291,7 @@ export function IssueRecordDetailPage({ data }) {
 
 function IssueCorrectionPanel({ form, lookups, saving, error, onFieldChange, onCancel, onSave }) {
   return (
-    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5">
+    <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-sm font-bold text-white">Edit assignment details</h2>
@@ -348,7 +348,7 @@ function IssueCorrectionPanel({ form, lookups, saving, error, onFieldChange, onC
 
 function IssueItemsTable({ items }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-nexus-line bg-nexus-panel">
+    <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <PanelHeader title="Assigned Units" badge={`${formatCount(items.length)} units`} />
       {items.length ? (
         <div className="overflow-x-auto border-t border-nexus-line">
