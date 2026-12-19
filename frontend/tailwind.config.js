@@ -4,6 +4,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
+          "Geist",
           "Inter",
           "ui-sans-serif",
           "system-ui",
@@ -11,7 +12,8 @@ export default {
           "BlinkMacSystemFont",
           "Segoe UI",
           "sans-serif"
-        ]
+        ],
+        mono: ["Geist Mono", "ui-monospace", "Consolas", "monospace"]
       },
       colors: {
         nexus: {
