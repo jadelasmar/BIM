@@ -1,7 +1,6 @@
 from unittest.mock import patch
 
 from django.test import TestCase
-from django.utils import timezone
 
 from ..models import (
     Brand,
@@ -94,7 +93,6 @@ class RecordHistoryApiTests(InventoryApiTestCase):
             "change_clientreturnrecord",
             "change_clientupgraderecord",
         )
-        today = timezone.localdate()
         u740, u741 = Updater.objects.create(number="740"), Updater.objects.create(number="741")
         cases = [
             (

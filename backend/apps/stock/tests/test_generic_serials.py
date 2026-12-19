@@ -1,4 +1,3 @@
-from io import StringIO
 from datetime import timedelta
 
 from django.contrib import admin
@@ -6,8 +5,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 
-from ..admin import ProductUnitAdmin
-from ..services import create_client_return_record, create_issue_record, create_reservation_record
+from ..services import create_issue_record
 from ..models import (
     Brand,
     Category,

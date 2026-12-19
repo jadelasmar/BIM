@@ -1,9 +1,7 @@
 from datetime import date
 
-from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from ..services import create_delivery_record
 from ..models import (
     Client,
     DeliveryItem,

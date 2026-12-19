@@ -6,7 +6,6 @@ from django.utils import timezone
 
 from apps.core.dashboard import build_dashboard
 
-from ..services import create_receiving_record
 from ..models import (
     Brand,
     Category,
@@ -17,7 +16,6 @@ from ..models import (
     ProductModel,
     ProductUnit,
     ReceivingRecord,
-    RemovalRecord,
     RepairRecord,
     ClientUpgradeRecord,
     ReservationRecord,
@@ -550,7 +548,7 @@ class CommandCenterTests(TestCase):
         category = Category.objects.create(name="Laser")
         brand = Brand.objects.create(brandname="Canon")
         model = ProductModel.objects.create(brand=brand, modelname="L100")
-        out_product = Product.objects.create(
+        Product.objects.create(
             descript="Canon laser printer",
             category=category,
             model=model,
