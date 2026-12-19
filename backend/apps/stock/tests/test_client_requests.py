@@ -966,4 +966,7 @@ class ClientRequestDashboardTests(ClientRequestTestCase):
         user = User.objects.create_user(username="rq-none", password="test-pass")
         user.groups.clear()
 
-        self.assertEqual(build_dashboard(User.objects.get(pk=user.pk)), {"attention": [], "sections": []})
+        self.assertEqual(
+            build_dashboard(User.objects.get(pk=user.pk)),
+            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0},
+        )
