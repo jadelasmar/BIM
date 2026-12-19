@@ -123,14 +123,6 @@ class BrandSerializer(serializers.ModelSerializer):
         return name
 
 
-class ProductModelSerializer(serializers.ModelSerializer):
-    brand_name = serializers.CharField(source="brand.brandname", read_only=True)
-
-    class Meta:
-        model = ProductModel
-        fields = ("id", "brand", "brand_name", "modelname")
-
-
 class SupplierSerializer(serializers.ModelSerializer):
     class Meta:
         model = Supplier

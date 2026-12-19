@@ -144,7 +144,6 @@ Important API routes:
 - `/api/stock/clients/`
 - `/api/stock/clients/<id>/`
 - `/api/stock/brands/`
-- `/api/stock/models/`
 - `/api/stock/categories/`
 - `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`, `week/`, `report/`)
 - `/api/stock/updaters/` (`<id>/`, `<id>/rollout/`)

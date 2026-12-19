@@ -345,7 +345,6 @@ def _command_center_initial_data(
             "clients": "/api/stock/clients/",
             "internalParties": "/api/stock/internal-parties/",
             "brands": "/api/stock/brands/",
-            "models": "/api/stock/models/",
             "categories": "/api/stock/categories/",
         },
         "routes": {

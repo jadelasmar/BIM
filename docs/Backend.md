@@ -167,7 +167,7 @@ Stock API views:
 - serial lookup and serial history (read-only)
 - product movement history
 - inventory summary
-- lookup endpoints for categories, brands, models, suppliers, clients
+- lookup endpoints for categories, brands, suppliers, clients
 
 Global search unit results match any part of the serial, best match first (exact, then starting with it, then containing it: `selectors.serial_matches`, shared with the serial lookup), with where each unit is from one bulk `unit_locations` call (no query per unit). Each opens the Serial Lookup page (`/serial-lookup/?q=<serial>&unit=<id>`).
 

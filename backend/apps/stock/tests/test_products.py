@@ -399,13 +399,12 @@ class ProductApiTests(InventoryApiTestCase):
         responses = [
             self.client.get("/api/stock/categories/"),
             self.client.get("/api/stock/brands/"),
-            self.client.get("/api/stock/models/"),
             self.client.get("/api/stock/suppliers/"),
         ]
 
         self.assertTrue(all(response.status_code == 200 for response in responses))
         self.assertIn("Laser", {item["name"] for item in responses[0].json()})
-        self.assertIn("Gulf Networks LLC", {item["name"] for item in responses[3].json()})
+        self.assertIn("Gulf Networks LLC", {item["name"] for item in responses[2].json()})
 
     def test_reference_apis_create_catalogue_lookups(self):
         user = self._user_with_permissions(

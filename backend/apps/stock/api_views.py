@@ -30,7 +30,6 @@ from .models import (
     IssueRecord,
     Product,
     ProductGroup,
-    ProductModel,
     ProductUnit,
     ReceivingRecord,
     RemovalRecord,
@@ -82,7 +81,6 @@ from .serializers import (
     IssueRecordSerializer,
     IssueReturnSerializer,
     ProductGroupSerializer,
-    ProductModelSerializer,
     ProductSerializer,
     ProductUnitSerializer,
     ReceivingRecordCancelSerializer,
@@ -1257,18 +1255,6 @@ class BrandListAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView)
     def perform_create(self, serializer):
         _require_perm(self.request.user, stock_constants.ADD_BRAND)
         serializer.save()
-
-
-class ProductModelListAPIView(generics.ListAPIView):
-    serializer_class = ProductModelSerializer
-    permission_classes = (permissions.IsAuthenticated,)
-
-    def get_queryset(self):
-        _require_perm(self.request.user, stock_constants.VIEW_PRODUCT)
-        return ProductModel.objects.select_related("brand").order_by(
-            "brand__brandname",
-            "modelname",
-        )
 
 
 class ProductGroupListAPIView(generics.ListAPIView):
