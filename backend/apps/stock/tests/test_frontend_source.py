@@ -682,3 +682,16 @@ class LookAndFeelSourceTests(SimpleTestCase):
             with self.subTest(token=token):
                 self.assertIn(token, css)
         self.assertNotIn("#1b1a18", css)
+
+    def test_global_search_focuses_on_ctrl_or_cmd_k(self):
+        source = react_declarations("GlobalSearch")
+
+        for needle in ("ctrlKey", "metaKey", "inputRef", "Ctrl K"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, source)
+        self.assertNotIn("bg-black", source)
+
+    def test_standard_input_avoids_bg_black(self):
+        source = (FRONTEND_SRC / "components" / "ui" / "Input.jsx").read_text(encoding="utf-8")
+
+        self.assertNotIn("bg-black", source)

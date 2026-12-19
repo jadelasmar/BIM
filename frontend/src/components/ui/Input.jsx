@@ -1,5 +1,5 @@
 const variantClasses = {
-  standard: "h-10 bg-black px-3 text-sm text-zinc-200 placeholder:text-zinc-600",
+  standard: "h-10 bg-nexus-page px-3 text-sm text-zinc-200 placeholder:text-zinc-600",
   auth: "min-h-10 bg-nexus-panel2 px-3 text-sm text-white placeholder:text-zinc-400"
 };
 

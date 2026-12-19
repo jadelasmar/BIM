@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search } from "../../constants/icons";
 import { ScanButton } from "../ui";
 import { stockCountText, AvailableCount } from "../common/AvailableCount";
@@ -13,10 +13,23 @@ export function GlobalSearch({ data }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState([]);
+  const inputRef = useRef(null);
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length >= GLOBAL_SEARCH_MIN_QUERY_LENGTH;
   const hasResults = groups.some((group) => group.results.length);
   const searchEndpoint = data.api?.search;
+
+  useEffect(() => {
+    function handleShortcut(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleShortcut);
+    return () => document.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   useEffect(() => {
     if (!searchEndpoint || trimmedQuery.length < GLOBAL_SEARCH_MIN_QUERY_LENGTH) {
@@ -58,9 +71,10 @@ export function GlobalSearch({ data }) {
 
   return (
     <div className="relative order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto sm:max-w-md">
-      <label className="flex h-9 items-center gap-2 rounded-control border border-nexus-line bg-black px-3 text-zinc-500 transition-colors focus-within:border-[var(--bim-orange-focus)] focus-within:ring-2 focus-within:ring-[rgb(var(--bim-orange-focus-rgb)/20%)]">
+      <label className="flex h-9 items-center gap-2 rounded-control border border-nexus-line bg-nexus-panel px-3 text-zinc-500 transition-colors focus-within:border-[var(--bim-orange-focus)] focus-within:ring-2 focus-within:ring-[rgb(var(--bim-orange-focus-rgb)/20%)]">
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
         <input
+          ref={inputRef}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -78,6 +92,7 @@ export function GlobalSearch({ data }) {
           aria-label="Global search"
           className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
         />
+        <kbd className="hidden shrink-0 rounded-[5px] border border-nexus-line bg-nexus-panel2 px-1.5 text-[11px] font-medium text-zinc-400 sm:inline">Ctrl K</kbd>
         <ScanButton
           onScan={(code) => {
             setQuery(code);

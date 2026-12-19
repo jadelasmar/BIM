@@ -1,5 +1,5 @@
 const variantClasses = {
-  primary: "bg-nexus-orange px-4 font-semibold text-black hover:brightness-105",
+  primary: "bg-gradient-to-b from-[#ffb04a] to-[#ff8f0a] px-4 font-semibold text-black shadow-[0_1px_0_rgba(255,255,255,0.4)_inset,0_8px_20px_-8px_rgba(255,155,35,0.55)] hover:brightness-105",
   secondary: "px-3 font-medium text-zinc-200 hover:bg-nexus-panel2",
   ghost: "px-3 font-medium text-zinc-200 hover:bg-nexus-panel2",
   outline: "border border-nexus-line px-3 font-medium text-zinc-200 hover:bg-nexus-panel2",
