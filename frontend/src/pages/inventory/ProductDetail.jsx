@@ -18,7 +18,7 @@ export function ProductDetail({ product, canEditProduct = false }) {
   const optionalFields = [];
 
   return (
-    <aside className="rounded-panel border border-nexus-line bg-nexus-panel xl:sticky xl:top-5 xl:h-[calc(100vh-2.5rem)]">
+    <aside className="rounded-panel border border-nexus-line bg-nexus-panel xl:sticky xl:top-20 xl:h-[calc(100vh-6rem)]">
       <div className="flex items-center justify-between border-b border-nexus-line px-4 py-4">
         <h2 className="bim-section-title">Product Detail</h2>
         <button

@@ -585,7 +585,7 @@ function AddProductPreview({
   ];
 
   return (
-    <aside className="space-y-4 xl:sticky xl:top-5 xl:h-fit">
+    <aside className="space-y-4 xl:sticky xl:top-20 xl:h-fit">
       <section className="rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="border-b border-nexus-line px-4 py-4">
         <h2 className="bim-section-title">Live Preview</h2>

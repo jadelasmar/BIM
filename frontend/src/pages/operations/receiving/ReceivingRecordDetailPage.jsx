@@ -327,7 +327,7 @@ export function ReceivingRecordDetailPage({ data }) {
             <ReceivingItemsTable items={record.items || []} />
           </div>
 
-          <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 xl:sticky xl:top-5 xl:self-start">
+          <aside className="rounded-panel border border-nexus-line bg-nexus-panel p-4 xl:sticky xl:top-20 xl:self-start">
             <h2 className="bim-section-title">Activity</h2>
             <div className="mt-4 space-y-3 text-sm">
               <DetailRow label="Record Status" value={isCancelled ? "Cancelled" : "Recorded"} highlight />

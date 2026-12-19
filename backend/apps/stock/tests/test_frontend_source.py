@@ -706,3 +706,18 @@ class LookAndFeelSourceTests(SimpleTestCase):
             with self.subTest(label=label):
                 self.assertIn(f'"{label}"', source)
         self.assertNotIn("rounded-lg border bg-nexus-panel", source)
+
+    def test_sticky_side_panels_sit_below_the_sticky_top_bar(self):
+        for relative in (
+            "pages/inventory/ProductDetail.jsx",
+            "pages/inventory/AddProductPage.jsx",
+            "pages/operations/deliveries/DeliveryRecordDetailPage.jsx",
+            "pages/operations/receiving/ReceivingRecordDetailPage.jsx",
+            "pages/operations/updaters/UpdaterRolloutPage.jsx",
+        ):
+            with self.subTest(file=relative):
+                source = (FRONTEND_SRC / relative).read_text(encoding="utf-8")
+                self.assertNotIn("xl:top-5", source)
+                self.assertIn("xl:top-20", source)
+        product_detail = (FRONTEND_SRC / "pages/inventory/ProductDetail.jsx").read_text(encoding="utf-8")
+        self.assertIn("xl:h-[calc(100vh-6rem)]", product_detail)
