@@ -31,8 +31,8 @@ export const ORDER_STEPS = {
 const RESERVABLE_STAGES = ["requested", "waiting_po", "po_approved", "ordered"];
 
 // Days in a column before the card's edge warns, then turns red.
-export const AGE_WARNING_DAYS = 3;
-export const AGE_DANGER_DAYS = 7;
+const AGE_WARNING_DAYS = 3;
+const AGE_DANGER_DAYS = 7;
 
 export function ageTone(days) {
   if (days == null) return "neutral";
@@ -188,7 +188,7 @@ export async function postJson(data, url, body, failureMessage) {
   return response.json();
 }
 
-export async function availableUnitsFor(data, productId) {
+async function availableUnitsFor(data, productId) {
   const response = await fetch(`${data.api.productUnits}?status=available&product=${productId}`);
   if (!response.ok) throw new Error("Could not load available stock units.");
   return response.json();

@@ -67,7 +67,7 @@ Rules:
 Primary typeface:
 
 - Geist (and Geist Mono for technical values), bundled locally from the [Geist project](https://github.com/vercel/geist-font) under the SIL Open Font License 1.1, Latin subset only: other scripts fall back to the system font.
-- Source files and license: `frontend/src/assets/fonts/geist/`. The old Inter files in `assets/fonts/inter/` are unused and go in the dead-code cleanup.
+- Source files and license: `frontend/src/assets/fonts/geist/`.
 - Bundled weights: Geist 400, 500, 600, 700; Geist Mono 400, 500.
 - Global fallback stack: `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`.
 - Use `font-mono` only for technical values: record references, SKUs, serial numbers, IDs, and codes. Do not use it for labels, body copy, amounts, placeholders, or disabled form text.
@@ -77,7 +77,6 @@ Shared typography classes:
 - Page title: `bim-page-title`
 - Page description: `bim-page-description`
 - Section title: `bim-section-title`
-- Card title: `bim-card-title`
 - Form label: `bim-label`
 - Body text: `text-sm`
 - Muted helper: `bim-helper-text`
