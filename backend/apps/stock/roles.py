@@ -1,6 +1,6 @@
 from django.contrib.auth.models import Group, Permission
 
-from .constants import APP_LABEL
+from .constants import APP_LABEL, QUOTES_APP_LABEL
 
 BIMPOS_GROUPS = ("Administrator", "IT Support", "Viewer")
 LEGACY_GROUPS = ("Operations Manager",)
@@ -11,14 +11,17 @@ NEVER_GRANTED = (
     "delete_clientupgraderecord",
     "delete_clientrequest",
     "delete_clientrequestline",
+    # Kept so an email is never imported twice.
+    "delete_incomingquotation",
 )
 # Corrections only the Administrator group may make.
 ADMIN_ONLY = ("step_back_clientrequest",)
 
 
 def prepare_bimpos_groups():
+    # The quotation import (apps.quotes) is part of the same roles.
     stock_permissions = Permission.objects.filter(
-        content_type__app_label=APP_LABEL,
+        content_type__app_label__in=(APP_LABEL, QUOTES_APP_LABEL),
     ).exclude(codename__in=NEVER_GRANTED)
     stock_view_permissions = stock_permissions.filter(codename__startswith="view_")
     stock_support_permissions = stock_permissions.exclude(

@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     'apps.core.apps.CoreConfig',
     'apps.accounts.apps.BimAccountsConfig',
     'apps.stock.apps.BimStockConfig',
+    'apps.quotes.apps.QuotesConfig',
 ]
 
 MIDDLEWARE = [
@@ -219,6 +220,21 @@ BIM_VITE_DEV_SERVER = os.environ.get(
     "BIM_VITE_DEV_SERVER",
     "",
 )
+
+# Quotation import from accounting's mailbox (manage.py import_quotations).
+# Off unless BIM_IMAP_ENABLED is set; enable it on production only, never in
+# development. Credentials come from the environment, never from code.
+BIM_IMAP_ENABLED = env_bool("BIM_IMAP_ENABLED", False)
+BIM_IMAP_HOST = os.environ.get("BIM_IMAP_HOST", "")
+BIM_IMAP_PORT = int(os.environ.get("BIM_IMAP_PORT", "993") or "993")
+BIM_IMAP_USER = os.environ.get("BIM_IMAP_USER", "")
+BIM_IMAP_PASSWORD = os.environ.get("BIM_IMAP_PASSWORD", "")
+BIM_IMAP_FOLDER = os.environ.get("BIM_IMAP_FOLDER", "")
+BIM_IMAP_ACCEPTED_SENDERS = [
+    address.strip().lower()
+    for address in os.environ.get("BIM_IMAP_ACCEPTED_SENDERS", "").split(",")
+    if address.strip()
+]
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
