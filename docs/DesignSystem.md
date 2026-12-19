@@ -214,6 +214,18 @@ A record that moves through fixed stages shows them as one horizontal bar of seg
 
 The Orders board is a pipeline rail: the column headers line up as one track (a bar, what the column waits for, the count and the oldest card's age), doubling as the KPI strip and, below `md`, as the tab list. Columns are a fixed 240px and never stretch; an empty column collapses to a 48px strip with its header turned on its side, and the row scrolls sideways only when it does not fit. Cards and panels are solid (`bg-nexus-panel`, no glass). A card's left edge warns at 3 days in its column (amber) and turns red at 7, always with the words ("5 days here"), never colour alone. The card's next-step button is `outline`; solid orange is kept for the panel's Save. Side panels are a right drawer (480px, full width on a phone) over a dark scrim; Escape, the scrim and Close dismiss them. Every step panel opens with the lines it applies to, each with its count and whether it is to order, reserved or delivered.
 
+## Timeline (Serial Lookup)
+
+A unit's history is a vertical timeline, oldest first: a 32px round tinted icon chip per step (`timelineKindMeta` in `uiRegistry.js`, one per kind: requested, ordered, reported, received, reserved, released, assigned, delivered, returned, repair, removed, cancelled, updated), joined by a 1px `bg-nexus-line` rule; the step text, then its record number as a `RecordNumberLink`, then a muted line with the kind, the date and who. Colour sits only in the small chip; the words always say what happened.
+
+## Search Palette
+
+Ctrl K / Cmd K opens a centred 640px dialog (`bg-nexus-panel`, 16px radius, the full-screen `bg-black/70` scrim allowed for modals), a 56px search row, results in labelled groups with an icon chip per row and the active row outlined in orange, and a hint footer (arrows, Enter, Esc). Section headings are the one compact uppercase label style (`text-[11px] uppercase tracking-[0.08em]`).
+
+## Needs Action Rows
+
+On the Command Center, each record waiting on the team is one row: tinted icon chip, record number (mono, orange link), client, what it waits for and how long (red words when overdue), and one `outline` small button on the right. Solid orange stays for a page's main action. The count rows ("3 requests waiting for a PO...") follow under them in the same panel.
+
 ## Client Markers
 
 Silverlight, Closed (grey) and Blacklisted (red) badges come from `components/common/ClientMarkers.jsx` and show wherever a client appears, including on old records. A blacklist warning is advisory and never blocks saving.

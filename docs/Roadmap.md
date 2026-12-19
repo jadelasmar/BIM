@@ -45,7 +45,9 @@ This roadmap documents product direction, not implementation history.
 - Stock for office employees: assign on receipt or from an employee reservation; undated assignments read "Assigned"
 - Client Requests (`ClientRequest`, `REQ-YYYY-####`, `/operations/client-requests/`): one request tracked from the client's email through PO, order, receiving and delivery. It reserves stock and receives through the existing workflows, stores only the PO number (no prices, approvals or payments) and has no email integration
 - Orders board (`/orders/`): the daily screen for client orders, one card per open request in the column of what it waits for (PO, order, supplier, accounting, invoice, delivery), with a side panel for each step. Adds the Sent to accounting and Invoiced stages and Quotation #; invoice and quotation numbers are references only
-- New look ("B Modern"): neutral black and warm off-white themes, Geist type, 16px panels, pill badges, grouped sidebar with an orange active item, sticky top bar, Ctrl K search focus, neutral Command Center tiles. Still to come in their own plans: Upgrades week view, Serial lookup, Needs-action list, search palette, progress bars and avatars on the Orders board ([spec](superpowers/specs/2026-12-19-ordering-and-ui-overhaul-design.md))
+- New look ("B Modern"): neutral black and warm off-white themes, Geist type, 16px panels, pill badges, grouped sidebar with an orange active item, sticky top bar, neutral Command Center tiles. Still to come in their own plans: Upgrades week view, progress bars and avatars on the Orders board ([spec](superpowers/specs/2026-12-19-ordering-and-ui-overhaul-design.md))
+
+- Search and serial lookup (spec step 4): Serial Lookup page (`/serial-lookup/`, any unit by a full or partial serial, with its whole history from the client request through every movement), faster serial search in global search (best match first, no query per unit, results open the lookup), the Ctrl K search palette with grouped results and permission-gated actions, and the Command Center's Needs action rows (one button each)
 
 ## Current Product Focus
 
