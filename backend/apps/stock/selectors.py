@@ -193,11 +193,16 @@ def client_request_board_column(status):
 
 
 def client_request_days_in_stage(client_request, today=None):
-    """Whole days since the current stage was reached, by the server date."""
+    """Whole days since the request entered its current column, by the server
+    date. A stage after Received counts from the later of its own date and the
+    received date: a request refilled after a fall back keeps its accounting and
+    invoice fields, and re-enters the column on the refill day."""
     field = CLIENT_REQUEST_STAGE_SINCE.get(client_request.status)
     since = getattr(client_request, field) if field else None
     if since is None:
         return None
+    if client_request.status in ClientRequest.READY_STATUSES and client_request.received_date:
+        since = max(since, client_request.received_date)
     return max(((today or timezone.localdate()) - since).days, 0)
 
 
@@ -1026,7 +1031,7 @@ def recent_stock_activity(user, limit=RECENT_ACTIVITY_LIMIT, offset=0):
                     "user": _user_display_name(reservation.reserved_by)
                     if reservation.reserved_by
                     else "",
-                    "date": reservation.reserved_at.date() if reservation.reserved_at else None,
+                    "date": timezone.localdate(reservation.reserved_at) if reservation.reserved_at else None,
                     "status": "Reserved",
                     "status_class": "reserved",
                     "href": reverse("operations_reservation_detail", kwargs={"pk": reservation.pk}),

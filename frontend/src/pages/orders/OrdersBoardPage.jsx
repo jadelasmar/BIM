@@ -204,17 +204,24 @@ export function OrdersBoardPage({ data }) {
             </div>
           </div>
 
-          {/* Wider screens: every column, its rail segment on top. */}
+          {/* Wider screens: fixed 240px columns that never stretch, each with
+              its rail segment on top. An empty column is only its header, a
+              narrow strip, so a laptop screen shows all six while some are
+              empty; a fuller board scrolls sideways. */}
           <div className="hidden overflow-x-auto pb-2 md:block">
-            <div className="grid min-w-max grid-flow-col auto-cols-[minmax(15.5rem,1fr)] gap-3 xl:min-w-0">
-              {columns.map((column) => (
-                <section key={column.key} aria-label={column.label} className="min-w-0">
-                  <RailSegment column={column} />
-                  <div className="mt-3">
-                    <ColumnCards column={column} permissions={permissions} onOpen={setPanel} />
-                  </div>
-                </section>
-              ))}
+            <div className="flex items-start gap-3">
+              {columns.map((column) =>
+                column.cards.length ? (
+                  <section key={column.key} aria-label={column.label} className="w-60 shrink-0">
+                    <RailSegment column={column} />
+                    <div className="mt-3">
+                      <ColumnCards column={column} permissions={permissions} onOpen={setPanel} />
+                    </div>
+                  </section>
+                ) : (
+                  <CollapsedRail key={column.key} column={column} />
+                )
+              )}
             </div>
           </div>
         </>
@@ -267,6 +274,20 @@ function RailSegment({ column, compact = false, selected = false, onSelect }) {
     );
   }
   return <div className="rounded-lg border border-nexus-line bg-nexus-panel px-3 pb-2 pt-3">{body}</div>;
+}
+
+// An empty column on wider screens: only its header, turned on its side.
+function CollapsedRail({ column }) {
+  return (
+    <section
+      aria-label={`${column.label}, nothing waiting`}
+      className="w-12 shrink-0 rounded-lg border border-nexus-line bg-nexus-panel px-2 py-3"
+    >
+      <span className="block h-1 w-full rounded-full bg-[var(--bim-card-border-neutral)] opacity-40" aria-hidden="true" />
+      <span className="mt-2 block text-center text-sm font-semibold tabular-nums text-zinc-400">{formatCount(0)}</span>
+      <span className="mx-auto mt-2 block text-sm font-semibold text-zinc-400 [writing-mode:vertical-rl]">{column.label}</span>
+    </section>
+  );
 }
 
 function ColumnCards({ column, permissions, onOpen }) {

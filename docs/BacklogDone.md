@@ -6,6 +6,11 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Orders | Board columns are a fixed 240px and never stretch; an empty column collapses to a 48px strip with its header on its side, so all six show at 1366px while three or more are empty; a fuller board scrolls sideways. Phone tabs unchanged | UI | done
+- Orders | Every step panel lists the lines it applies to ("1 × HPE ProLiant, to order"; "1 × Xprinter, already reserved"): Ask for PO, Record PO, Order, Send to accounting, Record invoice (Receive and Deliver already listed theirs) | UI | done
+- Client requests | After a fall back below Received, the kept accounting and invoice fields no longer show in Edit Details or the stage track until the request is received again (`readyStageValue`) | bug | done
+- Orders | "Days here" for a request refilled into Sent to accounting or Invoiced counts from the refill (the later of the stage date and the received date), not the old stage date | bug | done
+- Command Center | Recent Activity dated a reservation by its UTC day, so one made just after local midnight showed the day before (and the dashboard ordering test failed between 00:00 and 02:00); it now uses the local day | bug | done
 - Clients | Groups: 1,380 of 1,632 are single-client (dev, 2026-12-16); the import takes Group from Tasklogger's `company` column (cleaned of SAL/SARL/MOF), which is often the legal owner, not the brand (e.g. Group "Names Matter" for Forty Licks Tavern). Decide whether to re-group by hand or from business_name | feature | done: the import leaves a one-client Group blank (decision 2026-12-16); `--groups-report` lists the Groups with 2+ clients for hand review; the import also puts the Tasklogger company in new clients' notes
 - Clients | Clients page Group filter is searchable (`SearchableCreatableSelect`, all groups listed, "All groups" entry) | small fix | done
 - Clients | Updater rollout tick-list searches name, Client ID and Group with the picker's shared `filterClients` | small fix | done

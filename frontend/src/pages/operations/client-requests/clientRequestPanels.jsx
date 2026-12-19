@@ -21,7 +21,7 @@ import {
   SelectedUnitsTable
 } from "../../../components/stock/unitPickers";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
-import { CLIENT_REQUEST_STAGES, CLIENT_REQUEST_NEXT_STEPS, ORDERS_BOARD_PATH } from "../../../utils/clientRequests";
+import { CLIENT_REQUEST_STAGES, CLIENT_REQUEST_NEXT_STEPS, ORDERS_BOARD_PATH, readyStageValue } from "../../../utils/clientRequests";
 import { ClientMarkers } from "../../../components/common/ClientMarkers";
 
 // The request's journey: where it is, and what each stage recorded.
@@ -38,8 +38,11 @@ export function ClientRequestStageTrack({ record }) {
       record.expected_date ? `Expected ${date(record.expected_date)}` : ""
     ],
     received: [date(record.received_date), record.received_date && record.filled_from_stock ? "Filled from stock" : ""],
-    sent_to_accounting: [date(record.accounting_sent_date)],
-    invoiced: [date(record.invoice_date), record.invoice_number ? `Invoice ${record.invoice_number}` : ""],
+    sent_to_accounting: [date(readyStageValue(record, "accounting_sent_date"))],
+    invoiced: [
+      date(readyStageValue(record, "invoice_date")),
+      readyStageValue(record, "invoice_number") ? `Invoice ${record.invoice_number}` : ""
+    ],
     delivered: [date(record.delivered_date)]
   };
   const reached = {
@@ -48,8 +51,8 @@ export function ClientRequestStageTrack({ record }) {
     po_approved: Boolean(record.po_approved_date),
     ordered: Boolean(record.order_date),
     received: Boolean(record.received_date),
-    sent_to_accounting: Boolean(record.accounting_sent_date),
-    invoiced: Boolean(record.invoice_number),
+    sent_to_accounting: Boolean(readyStageValue(record, "accounting_sent_date")),
+    invoiced: Boolean(readyStageValue(record, "invoice_number")),
     delivered: Boolean(record.delivered_date)
   };
 

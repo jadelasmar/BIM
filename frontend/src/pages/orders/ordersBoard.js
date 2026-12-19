@@ -54,6 +54,24 @@ export function canReserveFromStock(record) {
   );
 }
 
+// The lines a step applies to, split by where their units are: still to
+// order, held for the client, or already delivered.
+const READY_STAGES = ["received", "sent_to_accounting", "invoiced"];
+
+export function orderLineParts(record) {
+  const ready = READY_STAGES.includes(record.status);
+  const parts = [];
+  for (const line of record.lines) {
+    const add = (kind, count, note) => {
+      if (count > 0) parts.push({ key: `${line.id}-${kind}`, count, product: line.product_name, note });
+    };
+    add("open", line.outstanding, ready ? "still needed" : "to order");
+    add("held", line.reserved_count, ready ? "reserved" : "already reserved");
+    add("delivered", line.delivered_count, "already delivered");
+  }
+  return parts;
+}
+
 export function itemSummary(record) {
   return record.lines.map((line) => `${line.quantity} × ${line.product_name}`).join(", ");
 }

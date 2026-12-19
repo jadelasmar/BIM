@@ -9,7 +9,7 @@ import { SearchableCreatableSelect } from "../../components/common/SearchableCre
 import { usePartyLookups, supplierPayload, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { formatCount, todayLocal } from "../../utils/formatters";
-import { postJson, reserveOldestUnits } from "./ordersBoard";
+import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
 
 // The side panel every step opens in: a solid drawer on the right (full
 // screen on a phone) over a scrim, so the board stays where it was. Escape,
@@ -91,6 +91,28 @@ export function advanceOrder(data, record, payload) {
   return postJson(data, requestUrl(data, record, "advance"), payload, "Could not move the order to the next step.");
 }
 
+// What the step acts on: each line with its count, and whether it is still to
+// order, already reserved or delivered.
+export function OrderLines({ record }) {
+  const parts = orderLineParts(record);
+  if (!parts.length) return null;
+  return (
+    <section aria-label="Lines">
+      <h3 className="mb-2 text-sm font-semibold text-white">Lines</h3>
+      <ul className="divide-y divide-nexus-line rounded-lg border border-nexus-line text-sm">
+        {parts.map((part) => (
+          <li key={part.key} className="flex items-baseline justify-between gap-3 px-4 py-2">
+            <span className="min-w-0 text-zinc-200">
+              {formatCount(part.count)} × {part.product}
+            </span>
+            <span className="shrink-0 text-xs text-zinc-400">{part.note}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function OrderSaveButton({ busy, onClick, children, disabled = false }) {
   return (
     <Button type="button" variant="primary" loading={busy} disabled={disabled} onClick={onClick}>
@@ -122,9 +144,12 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
         </OrderSaveButton>
       }
     >
-      <Field label="Asked On" required>
-        <DateInput value={date} onChange={setDate} />
-      </Field>
+      <div className="grid gap-5">
+        <OrderLines record={record} />
+        <Field label="Asked On" required>
+          <DateInput value={date} onChange={setDate} />
+        </Field>
+      </div>
     </OrderPanel>
   );
 }
@@ -153,6 +178,7 @@ export function RecordPoPanel({ data, record, onClose, onDone }) {
       }
     >
       <div className="grid gap-5">
+        <OrderLines record={record} />
         <Field label="PO Approved Date" required>
           <DateInput value={form.date} onChange={(date) => setForm((current) => ({ ...current, date }))} />
         </Field>
@@ -196,6 +222,7 @@ export function OrderFromSupplierPanel({ data, record, onClose, onDone }) {
       }
     >
       <div className="grid gap-5">
+        <OrderLines record={record} />
         <Field label="Order Date" required>
           <DateInput value={form.date} onChange={(value) => update("date", value)} />
         </Field>
@@ -493,6 +520,7 @@ export function RecordInvoicePanel({ data, record, onClose, onDone }) {
       }
     >
       <div className="grid gap-5">
+        <OrderLines record={record} />
         <Field label="Invoice Date" required>
           <DateInput value={form.date} onChange={(date) => setForm((current) => ({ ...current, date }))} />
         </Field>

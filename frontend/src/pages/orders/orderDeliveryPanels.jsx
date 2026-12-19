@@ -17,7 +17,7 @@ import {
   clientRequestLinePayload,
   ClientRequestLinesEditor
 } from "../operations/client-requests/clientRequestForm";
-import { OrderPanel, OrderSaveButton, advanceOrder, useOrderSave } from "./orderPanels";
+import { OrderLines, OrderPanel, OrderSaveButton, advanceOrder, useOrderSave } from "./orderPanels";
 import {
   accountingListText,
   accountingMailto,
@@ -127,6 +127,7 @@ export function SendToAccountingPanel({ data, record, onClose, onDone }) {
       }
     >
       <div className="grid gap-5">
+        <OrderLines record={record} />
         <section className="rounded-lg border border-nexus-line bg-nexus-panel2" aria-label="Serial list">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-nexus-line p-4 text-sm">
             <dt className="text-zinc-400">Quotation #</dt>

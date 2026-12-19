@@ -206,7 +206,7 @@ A record that moves through fixed stages shows them as one horizontal bar of seg
 
 ## Board (Orders)
 
-The Orders board is a pipeline rail: the column headers line up as one track (a bar, what the column waits for, the count and the oldest card's age), doubling as the KPI strip and, below `md`, as the tab list. Cards and panels are solid (`bg-nexus-panel`, no glass). A card's left edge warns at 3 days in its column (amber) and turns red at 7, always with the words ("5 days here"), never colour alone. The card's next-step button is `outline`; solid orange is kept for the panel's Save. Side panels are a right drawer (480px, full width on a phone) over a dark scrim; Escape, the scrim and Close dismiss them.
+The Orders board is a pipeline rail: the column headers line up as one track (a bar, what the column waits for, the count and the oldest card's age), doubling as the KPI strip and, below `md`, as the tab list. Columns are a fixed 240px and never stretch; an empty column collapses to a 48px strip with its header turned on its side, and the row scrolls sideways only when it does not fit. Cards and panels are solid (`bg-nexus-panel`, no glass). A card's left edge warns at 3 days in its column (amber) and turns red at 7, always with the words ("5 days here"), never colour alone. The card's next-step button is `outline`; solid orange is kept for the panel's Save. Side panels are a right drawer (480px, full width on a phone) over a dark scrim; Escape, the scrim and Close dismiss them. Every step panel opens with the lines it applies to, each with its count and whether it is to order, reserved or delivered.
 
 ## Client Markers
 

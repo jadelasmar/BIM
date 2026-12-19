@@ -122,6 +122,22 @@ class ClientRequestAccountingStageTests(OrdersStageTestCase):
         request.refresh_from_db()
         self.assertEqual((request.notes, request.quotation_number), ("Refilled", "Q-3"))
 
+    def test_returned_order_counts_days_from_its_refill(self):
+        # Invoiced nine days ago, released, refilled today: it re-entered To
+        # deliver today, so its card is not red on arrival.
+        request, reservation = self._invoiced()
+        earlier = self.today - timedelta(days=9)
+        ClientRequest.objects.filter(pk=request.pk).update(
+            request_date=earlier, received_date=earlier, accounting_sent_date=earlier, invoice_date=earlier
+        )
+        self.assertEqual(client_request_days_in_stage(ClientRequest.objects.get(pk=request.pk), today=self.today), 9)
+        release_reservation_record(reservation, released_by=self.user, release_reason="Wrong unit")
+        self._reserve(ClientRequest.objects.get(pk=request.pk), [self._unit("OB-2")])
+
+        request = ClientRequest.objects.get(pk=request.pk)
+        self.assertEqual(request.status, "invoiced")
+        self.assertEqual(client_request_days_in_stage(request, today=self.today), 0)
+
     def test_delivery_from_invoiced_is_delivered(self):
         request, reservation = self._invoiced()
 
@@ -324,6 +340,34 @@ class OrdersPanelTests(OrdersApiTestCase):
             source = (orders / name).read_text(encoding="utf-8").lower()
             for word in ("price", "cost"):
                 self.assertNotIn(word, source, f"{name} mentions {word}")
+
+    def test_board_columns_are_fixed_and_empty_ones_collapse(self):
+        # 240px columns that do not stretch; an empty column is only its
+        # header, a narrow strip, so six fit on a laptop screen when some are
+        # empty. Wider boards scroll sideways.
+        page = react_declarations("OrdersBoardPage")
+        self.assertIn("w-60 shrink-0", page)
+        self.assertIn("<CollapsedRail", page)
+        self.assertNotIn("auto-cols-[minmax", page)
+        self.assertIn("[writing-mode:vertical-rl]", react_declarations("CollapsedRail"))
+
+    def test_step_panels_list_the_lines_they_apply_to(self):
+        for name in ("AskForPoPanel", "RecordPoPanel", "OrderFromSupplierPanel", "SendToAccountingPanel", "RecordInvoicePanel"):
+            with self.subTest(panel=name):
+                self.assertIn("<OrderLines", react_declarations(name))
+        self.assertIn("orderLineParts(record", react_declarations("OrderLines"))
+
+    def test_fields_of_stages_not_reached_stay_hidden(self):
+        # After a fall back below Received the accounting and invoice fields
+        # are kept for a refill, but neither the edit panel nor the stage
+        # track shows them.
+        for name in ("ClientRequestEditPanel", "ClientRequestStageTrack"):
+            with self.subTest(component=name):
+                source = react_declarations(name)
+                self.assertIn('readyStageValue(record, "accounting_sent_date")', source)
+                self.assertIn('readyStageValue(record, "invoice_number")', source)
+                self.assertNotIn("record.accounting_sent_date ?", source)
+        self.assertIn("record.received_date", react_declarations("readyStageValue"))
 
     def test_deliver_reloads_the_board_after_a_partial_save(self):
         # A failed second delivery (or signature) must not leave the panel on

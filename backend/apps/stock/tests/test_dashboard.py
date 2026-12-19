@@ -239,7 +239,7 @@ class CommandCenterTests(TestCase):
         self.assertNotIn("RCV-", str(initial_data["recentActivity"]))
 
     def test_command_center_recent_activity_merges_and_sorts_all_workflow_types(self):
-        from datetime import timedelta
+        from datetime import datetime, time, timedelta
         from ..models import RemovalRecord
 
         user = User.objects.create_user(username="viewer", password="test-pass")
@@ -265,7 +265,9 @@ class CommandCenterTests(TestCase):
         )
         reservation = ReservationRecord.objects.create(
             reserved_for="Front Desk",
-            reserved_at=timezone.now() - timedelta(days=4),
+            # Just after local midnight: the UTC date is the day before, and the
+            # feed must still date it by the local day.
+            reserved_at=timezone.make_aware(datetime.combine(today - timedelta(days=4), time(0, 30))),
         )
         delivery = DeliveryRecord.objects.create(
             customer_name="Acme Co",

@@ -12,6 +12,7 @@ import {
 import { QuickAddProductModal } from "../../../components/product/QuickAddProductModal";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
+import { readyStageValue } from "../../../utils/clientRequests";
 import { ClientPicker } from "../../../components/party/ClientPicker";
 import { NOT_LOADED } from "../../../utils/clientSearch";
 
@@ -343,12 +344,12 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
             </Field>
           </>
         ) : null}
-        {record.accounting_sent_date ? (
+        {readyStageValue(record, "accounting_sent_date") ? (
           <Field label="Sent to Accounting Date" required>
             <DateInput value={form.accountingSentDate} onChange={(value) => updateField("accountingSentDate", value)} />
           </Field>
         ) : null}
-        {record.invoice_number ? (
+        {readyStageValue(record, "invoice_number") ? (
           <>
             <Field label="Invoice Number" required>
               <TextInput value={form.invoiceNumber} onChange={(value) => updateField("invoiceNumber", value)} />

@@ -47,6 +47,14 @@ export const CLIENT_REQUEST_NEXT_STEPS = {
 
 export const ORDERS_BOARD_PATH = "/orders/";
 
+// A field of a stage after Received (accounting date, invoice number and
+// date). A request that falls back below Received keeps them for a refill,
+// but has not reached those stages now: it shows nothing until it is
+// received again.
+export function readyStageValue(record, field) {
+  return record.received_date ? record[field] || "" : "";
+}
+
 export function clientRequestHref(id) {
   return `/operations/client-requests/${id}/`;
 }
