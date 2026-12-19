@@ -755,6 +755,15 @@ class SearchPaletteSourceTests(SimpleTestCase):
                 self.assertIn(f"permissions.{flag}", source)
         self.assertIn("action.allowed", source)
 
+    def test_palette_renders_on_the_body_and_keeps_tab_inside(self):
+        # The sticky top bar has a backdrop blur, which makes it the containing
+        # block of a fixed overlay inside it: the palette must leave it.
+        source = react_declarations("SearchPalette")
+
+        self.assertIn("createPortal(", source)
+        self.assertIn("document.body", source)
+        self.assertIn('"Tab"', source)
+
     def test_topbar_field_and_palette_share_one_search_hook(self):
         self.assertIn("useGlobalSearch(", react_declarations("GlobalSearch"))
         self.assertIn("fetch(", react_declarations("useGlobalSearch"))

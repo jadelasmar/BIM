@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search } from "../../constants/icons";
 import { useGlobalSearch } from "../../hooks/useGlobalSearch";
 import Icon from "../common/Icon";
@@ -116,11 +117,19 @@ export function SearchPalette({ data, onClose }) {
     } else if (event.key === "Enter" && items[active]) {
       event.preventDefault();
       window.location.assign(items[active].href);
+    } else if (event.key === "Tab") {
+      // Focus stays in the dialog: Tab cycles its field and buttons (arrows move in the list).
+      const stops = [...event.currentTarget.querySelectorAll("input, button:not([disabled])")];
+      const at = stops.indexOf(document.activeElement);
+      event.preventDefault();
+      stops[(at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
     }
   }
 
   let index = -1;
-  return (
+  // On the body: the sticky top bar's backdrop blur would otherwise be the
+  // containing block of this fixed overlay.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-3 pt-[10vh]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         role="dialog"
@@ -194,6 +203,7 @@ export function SearchPalette({ data, onClose }) {
           <span>Esc to close</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
