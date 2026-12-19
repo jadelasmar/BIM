@@ -49,6 +49,8 @@ This roadmap documents product direction, not implementation history.
 - New look ("B Modern"): neutral black and warm off-white themes, Geist type, 16px panels, pill badges, grouped sidebar with an orange active item, sticky top bar, Ctrl K search focus, neutral Command Center tiles. Still to come in their own plans: Serial lookup, Needs-action list, search palette, progress bars and avatars on the Orders board ([spec](superpowers/specs/2026-12-19-ordering-and-ui-overhaul-design.md))
 - Share messages on the Orders board: the accounting serial list, a PO draft to the supplier and a serials message to the client open as an email or WhatsApp click-to-chat draft, or copy; the user always presses Send, never prices
 
+- Search and serial lookup (spec step 4): Serial Lookup page (`/serial-lookup/`, any unit by a full or partial serial, with its whole history from the client request through every movement), faster serial search in global search (best match first, no query per unit, results open the lookup), the Ctrl K search palette with grouped results and permission-gated actions, and the Command Center's Needs action rows (one button each)
+
 ## Current Product Focus
 
 First internal office testing is complete and passed. BIM Nexus is moving to shared use by several office users at once; the focus is stability, backups and keeping the docs current before reports or secondary modules.

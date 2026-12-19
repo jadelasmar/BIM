@@ -23,7 +23,7 @@ from ..models import (
     ReservationRecord,
     Supplier,
 )
-from .helpers import react_declarations
+from .helpers import ClientRequestTestCase, react_declarations
 
 
 class CommandCenterTests(TestCase):
@@ -856,7 +856,10 @@ class ModuleDashboardTests(TestCase):
     def test_user_without_permissions_sees_nothing(self):
         RepairRecord.objects.create(repair_reason="No supplier yet")
 
-        self.assertEqual(build_dashboard(self._user()), {"attention": [], "sections": []})
+        self.assertEqual(
+            build_dashboard(self._user()),
+            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0},
+        )
 
     def test_rows_and_numbers_follow_each_record_permission(self):
         today = timezone.localdate()
@@ -929,3 +932,103 @@ class ModuleDashboardTests(TestCase):
         self.assertIn("<ModuleSummaryCards", command_center_source)
         self.assertNotIn("<StockStatusChart", command_center_source)
         self.assertNotIn("<Overview", command_center_source)
+
+
+class NeedsActionTests(ClientRequestTestCase):
+    """The Command Center's "Needs action" list: one row per record waiting on
+    the team, with one action each, built from real records and permissions."""
+
+    def _dashboard(self, *codenames):
+        self._login(*codenames)
+        return build_dashboard(User.objects.get(username="limited-staff"))
+
+    def _actions(self, *codenames):
+        return {row["key"]: row for row in self._dashboard(*codenames)["actions"]}
+
+    def _received_request(self, serial="NA-1"):
+        request = self._request()
+        day = request.request_date
+        self._advance(request, "waiting_po", po_sent_date=day)
+        self._advance(request, "po_approved", po_approved_date=day, po_number="PO-1")
+        self._advance(request, "ordered", order_date=day, supplier=self.supplier, expected_date=day)
+        self._receive((self._line(request), [serial]))
+        request.refresh_from_db()
+        return request
+
+    def test_received_request_waits_to_be_sent_to_accounting(self):
+        request = self._received_request()
+
+        rows = self._actions("view_clientrequest", "change_clientrequest")
+        row = rows[f"client_request_to_accounting_{request.pk}"]
+
+        self.assertEqual(row["title"], request.request_number)
+        self.assertEqual(row["subtitle"], "Acme")
+        self.assertEqual(row["actionLabel"], "Send to accounting")
+        self.assertEqual(row["href"], f"/orders/?q={request.request_number}&col=to_accounting")
+        self.assertEqual(row["days"], 0)
+
+    def test_missing_po_number_and_ready_to_deliver(self):
+        # Filled from stock before any PO: received, and accounting has no PO.
+        no_po = self._request()
+        self._reserve(no_po, [self._unit("NA-2")])
+        invoiced = self._received_request(serial="NA-3")
+        self._advance(invoiced, "sent_to_accounting", accounting_sent_date=self.today)
+        self._advance(invoiced, "invoiced", invoice_number="INV-9", invoice_date=self.today)
+
+        rows = self._actions("view_clientrequest", "change_clientrequest")
+
+        self.assertEqual(rows[f"client_request_missing_po_{no_po.pk}"]["actionLabel"], "Add PO number")
+        self.assertEqual(
+            rows[f"client_request_missing_po_{no_po.pk}"]["href"], f"/operations/client-requests/{no_po.pk}/"
+        )
+        deliver = rows[f"client_request_to_deliver_{invoiced.pk}"]
+        self.assertEqual(deliver["actionLabel"], "Deliver")
+        self.assertEqual(deliver["href"], f"/orders/?q={invoiced.request_number}&col=to_deliver")
+
+    def test_viewers_get_open_instead_of_the_action(self):
+        request = self._received_request()
+
+        row = self._actions("view_clientrequest")[f"client_request_to_accounting_{request.pk}"]
+
+        self.assertEqual(row["actionLabel"], "Open")
+
+    def test_recent_unsigned_delivery_waits_for_its_signature(self):
+        request = self._received_request()
+        reservation = self._unit_by_serial("NA-1").reservation_items.get().reservation
+        delivery = self._deliver(reservation)
+        old = DeliveryRecord.objects.create(customer_name="Old Co", delivery_date=self.today - timedelta(days=30))
+
+        rows = self._actions("view_deliveryrecord", "add_recordsignature")
+
+        row = rows[f"delivery_unsigned_{delivery.pk}"]
+        self.assertEqual(row["actionLabel"], "Collect signature")
+        self.assertEqual(row["href"], f"/operations/deliveries/{delivery.pk}/")
+        self.assertNotIn(f"delivery_unsigned_{old.pk}", rows)
+        # Requests need their own permission.
+        self.assertNotIn(f"client_request_to_deliver_{request.pk}", rows)
+
+    def test_overdue_upgrade_comes_first(self):
+        upgrade = ClientUpgradeRecord.objects.create(
+            client=self.acme, client_name="Acme", upgrade_date=self.today - timedelta(days=3)
+        )
+        self._received_request()
+
+        actions = self._dashboard("view_clientupgraderecord", "view_clientrequest")["actions"]
+
+        self.assertEqual(actions[0]["key"], f"client_upgrade_overdue_{upgrade.pk}")
+        self.assertEqual(actions[0]["tone"], "danger")
+        self.assertEqual(actions[0]["days"], 3)
+        self.assertEqual(actions[0]["href"], f"/operations/upgrades/{upgrade.pk}/")
+
+    def test_the_list_is_capped_with_the_total_kept(self):
+        for number in range(12):
+            ClientUpgradeRecord.objects.create(
+                client_name=f"Late {number}", upgrade_date=self.today - timedelta(days=number + 1)
+            )
+
+        dashboard = self._dashboard("view_clientupgraderecord")
+
+        self.assertEqual(len(dashboard["actions"]), 8)
+        self.assertEqual(dashboard["actionsTotal"], 12)
+        # Oldest first within a tone.
+        self.assertEqual(dashboard["actions"][0]["days"], 12)

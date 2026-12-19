@@ -108,6 +108,7 @@ Inventory business app:
 - `api_urls.py`: stock API routing
 - `selectors.py`: reusable read queries for dashboards/app shell
 - `services.py`: multi-model stock write workflows
+- `serial_lookup.py`: read-only serial lookup (`serial_lookup`, `serial_history`: client request steps plus `selectors.unit_journey`)
 - `serials.py`: generates serials for units with no typed serial (flagged `serial_is_generated` by the serializers)
 - `ics.py`: calendar file for one planned client upgrade (standard library only)
 - `constants.py`: app label and permission strings
@@ -148,6 +149,7 @@ Important API routes:
 - `/api/stock/client-upgrades/` (`<id>/`, `<id>/cancel/`, `<id>/calendar/`, `assignees/`, `week/`, `report/`)
 - `/api/stock/updaters/` (`<id>/`, `<id>/rollout/`)
 - `/api/stock/clients/<id>/upgrades/`
+- `/api/stock/serial-lookup/` (`?q=`) and `/api/stock/serial-lookup/<id>/` (read-only)
 - `/api/stock/client-requests/` (`<id>/`, `<id>/advance/`, `<id>/step-back/`, `<id>/cancel/`, `<id>/reserve/`, `handlers/`)
 
 ## Templates And Static
@@ -194,7 +196,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | Path | Contents |
 |---|---|
 | `command-center/` | `CommandCenter.jsx`, `ModuleSummaryCards.jsx`, `RecentActivity.jsx` |
-| `inventory/` | `InventoryPage.jsx` (products view, CSV export), `InventoryTable.jsx`, `InventoryUnitsView.jsx`, `stockUnitFilters.jsx`, `ProductDetail.jsx` (side panel), `ProductDetailsPage.jsx`, `productActivity.jsx` (record tabs, unit journey, movements), `ProductUnitRegister.jsx`, `EditUnitModal.jsx`, `productDisplay.jsx`, `AddProductPage.jsx`, `InventoryGroupsPage.jsx` |
+| `inventory/` | `InventoryPage.jsx` (products view, CSV export), `InventoryTable.jsx`, `InventoryUnitsView.jsx`, `stockUnitFilters.jsx`, `ProductDetail.jsx` (side panel), `ProductDetailsPage.jsx`, `productActivity.jsx` (record tabs, unit journey, movements), `ProductUnitRegister.jsx`, `EditUnitModal.jsx`, `productDisplay.jsx`, `AddProductPage.jsx`, `InventoryGroupsPage.jsx`, `SerialLookupPage.jsx` (serial search and unit timeline) |
 | `stock-entry/` | `StockEntryPage.jsx`: Receive Stock (with From Request) and Add Unit |
 | `operations/` | `OperationsPage.jsx`, `PendingActionsPage.jsx` |
 | `operations/receiving/` | list, detail (no create page here: see `stock-entry/`) |
@@ -209,7 +211,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 ### Shared frontend code
 
 - `components/layout/Shell.jsx`: app shell, sidebar, topbar, theme toggle, account menu.
-- `components/search/GlobalSearch.jsx`.
+- `components/search/GlobalSearch.jsx` (topbar field) and `SearchPalette.jsx` (Ctrl K palette, `paletteActions`); both use `hooks/useGlobalSearch.js`.
 - `components/common/`: `display.jsx`, `forms.jsx`, `links.jsx` (`ClickableRow`, `RecordNumberLink`, `EntityLink`, `PartyLink`), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
 - `components/dashboard/`: `KpiGrid.jsx`, `NeedsAttention.jsx`.
 - `components/stock/`: `genericUnits.jsx`, `unitPickers.jsx`.
@@ -241,7 +243,7 @@ Small reusable UI foundation:
 
 - `icons.js`: single Lucide icon source
 - `statusStyles.js`: status badge styles and status icon metadata
-- `uiRegistry.js`: tone classes and workflow metadata
+- `uiRegistry.js`: tone classes, workflow metadata and `timelineKindMeta` (serial lookup timeline markers)
 
 ProductUnit status vocabulary:
 

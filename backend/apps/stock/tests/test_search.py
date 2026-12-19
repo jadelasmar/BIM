@@ -294,3 +294,43 @@ class PartyNameSearchTests(StaffStockTestMixin, TestCase):
 
         self._assert_found("lagoon", "reservations", "reservations", self.reservation)
         self._assert_found("ramona", "issues", "temporary_assignments", self.issue)
+
+
+class SerialSearchTests(StaffStockTestMixin, TestCase):
+    """Global search finds units by any part of the serial, best match first,
+    links them to the serial lookup page and stays a fixed number of queries."""
+
+    def setUp(self):
+        super().setUp()
+        self._unit("QX-77-LONG")
+        self._unit("AQX-77")
+        self._unit("QX-77")
+        self._login("view_product", "view_productunit")
+
+    def _units(self, query):
+        groups = {g["key"]: g for g in self.client.get("/api/stock/search/", {"q": query}).json()["groups"]}
+        return groups["stock_units"]
+
+    def test_exact_serial_comes_first_then_prefix_matches(self):
+        group = self._units("qx-77")
+
+        self.assertEqual([row["title"] for row in group["results"]], ["QX-77", "QX-77-LONG", "AQX-77"])
+
+    def test_unit_results_open_the_serial_lookup_page(self):
+        unit = ProductUnit.objects.get(serial_number="QX-77")
+        result = self._units("QX-77")["results"][0]
+
+        self.assertEqual(result["href"], f"/serial-lookup/?q=QX-77&unit={unit.pk}")
+
+    def test_unit_results_add_no_query_per_unit(self):
+        with CaptureQueriesContext(connection) as one:
+            self._units("QX-77-LONG")
+        for number in range(4):
+            unit = self._unit(f"QX-77-LONG-{number}")
+            create_issue_record(unit_ids=[unit.pk], assigned_to=self.employee)
+        with CaptureQueriesContext(connection) as five:
+            group = self._units("QX-77-LONG")
+
+        self.assertEqual(group["count"], 5)
+        # A few extra bulk queries (the total, the assignments), not one per unit.
+        self.assertLessEqual(len(five), len(one) + 3)

@@ -48,7 +48,12 @@ export function CommandCenter({ data }) {
         <h1 className="bim-page-title">Command Center</h1>
         <p className="bim-page-description">What needs attention, and a live summary of every module.</p>
       </header>
-      <NeedsAttention items={dashboardData.dashboard?.attention || []} />
+      <NeedsAttention
+        title="Needs action"
+        items={dashboardData.dashboard?.attention || []}
+        actions={dashboardData.dashboard?.actions || []}
+        actionsTotal={dashboardData.dashboard?.actionsTotal || 0}
+      />
       <ModuleSummaryCards sections={dashboardData.dashboard?.sections || []} />
 
       <section className="mt-5">

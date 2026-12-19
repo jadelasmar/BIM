@@ -218,6 +218,18 @@ The Orders board is a pipeline rail: the column headers line up as one track (a 
 
 The upgrades This week view is a row of columns: an Overdue lane first (red-tinted border and fill, red heading with an icon), then Monday to Sunday, each headed by a small weekday and a big date number (`text-3xl`, tabular). Today's column has the orange focus border, `--bim-orange-soft` fill and orange number, and says "Today". Cards are solid links (`bg-nexus-panel`, `rounded-control`) with a 4px coloured left edge (red overdue, green done, orange planned), the state also in words, and a technician initials avatar (soft tone chip, the same name always the same tint). On wider screens the eight columns scroll sideways below 1120px; on a phone they stack. No glass.
 
+## Timeline (Serial Lookup)
+
+A unit's history is a vertical timeline, oldest first: a 32px round tinted icon chip per step (`timelineKindMeta` in `uiRegistry.js`, one per kind: requested, ordered, reported, received, reserved, released, assigned, delivered, returned, repair, removed, cancelled, updated), joined by a 1px `bg-nexus-line` rule; the step text, then its record number as a `RecordNumberLink`, then a muted line with the kind, the date and who. Colour sits only in the small chip; the words always say what happened.
+
+## Search Palette
+
+Ctrl K / Cmd K opens a centred 640px dialog (`bg-nexus-panel`, 16px radius, the full-screen `bg-black/70` scrim allowed for modals), a 56px search row, results in labelled groups with an icon chip per row and the active row outlined in orange, and a hint footer (arrows, Enter, Esc). Section headings are the one compact uppercase label style (`text-[11px] uppercase tracking-[0.08em]`).
+
+## Needs Action Rows
+
+On the Command Center, each record waiting on the team is one row: tinted icon chip, record number (mono, orange link), client, what it waits for and how long (red words when overdue), and one `outline` small button on the right. Solid orange stays for a page's main action. The count rows ("3 requests waiting for a PO...") follow under them in the same panel.
+
 ## Client Markers
 
 Silverlight, Closed (grey) and Blacklisted (red) badges come from `components/common/ClientMarkers.jsx` and show wherever a client appears, including on old records. A blacklist warning is advisory and never blocks saving.

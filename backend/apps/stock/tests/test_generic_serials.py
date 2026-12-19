@@ -555,7 +555,8 @@ class GenericUnitHistoryDisplayTests(StaffStockTestMixin, TestCase):
         result = next(g for g in groups if g["key"] == "stock_units")["results"][0]
         self.assertEqual(result["title"], "No serial")
         self.assertEqual(result["subtitle"], "Zebra scanner - Assigned - Rami")
-        self.assertIn("unit=GEN-MADE-UP-001", result["href"])
+        # It opens the serial lookup page on that unit.
+        self.assertTrue(result["href"].startswith("/serial-lookup/?q=GEN-MADE-UP-001&unit="))
 
     def test_product_page_never_prints_a_made_up_serial(self):
         journey = react_declarations("UnitJourneyPanel")

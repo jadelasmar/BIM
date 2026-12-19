@@ -74,7 +74,8 @@ Important rendered routes:
 - `/operations/updaters/new/` Add Updater
 - `/operations/updaters/<id>/` Updater detail
 - `/operations/updaters/<id>/rollout/` Plan Rollout
-- `/orders/` Orders board (`?new=1` opens New order)
+- `/orders/` Orders board (`?new=1` opens New order; `?q=` and `?col=` filter it, as the Needs action buttons do)
+- `/serial-lookup/` Serial Lookup (`?q=<serial>&unit=<id>`, the link of a global search unit result)
 - `/operations/client-requests/` Client Requests list
 - `/operations/client-requests/new/` New Client Request
 - `/operations/client-requests/<id>/` Client Request detail
@@ -94,7 +95,7 @@ Important rendered routes:
 |---|---|
 | `auth/` | Login, password setup |
 | `command-center/` | Command Center, its module cards and Recent Activity |
-| `inventory/` | Inventory (products and stock units), product details, add/edit product, product groups |
+| `inventory/` | Inventory (products and stock units), product details, add/edit product, product groups, Serial Lookup |
 | `stock-entry/` | Receive Stock and Add Unit (one page, two modes) |
 | `operations/` | Operations hub, Pending Actions, and one folder per workflow: `receiving/`, `deliveries/`, `reservations/`, `issues/`, `repairs/`, `removals/`, `client-returns/`, `upgrades/`, `updaters/`, `client-requests/` |
 | `master-data/` | Supplier and client list and detail (one generic pair) |
@@ -108,6 +109,13 @@ The password setup page preserves submitted username, first name, and last name 
 The Command Center dashboard focuses on stock KPIs, system overview shortcuts, recent activity, recent deliveries, and recent receiving. Module navigation belongs in the sidebar rather than a duplicate dashboard modules section. Topbar Quick Add is limited to the common fast actions: Add Product, Add Unit, Receive Stock, and Create Delivery. Reservations, issues, repairs, client returns, receiving records, delivery records, and future movement history belong in the Operations hub. Supplier and Client cards show real active master-data counts and open the simple master-data modules.
 
 A Needs Attention row or module-card stat with no `href` renders as plain text, without hover or chevron (the administrators' backup status has no page to open).
+
+The Command Center's panel is titled "Needs action". Above the count rows it lists one row per record waiting on the team (`dashboard.actions`, at most 8, red first then the longest waiting, with `actionsTotal` for the "And N more" line): record number, client, what it waits for and for how long, and one outline button (`actionLabel`). The rows come from the providers (see [Backend](Backend.md#extending-the-stock-app)); a user without the write permission gets "Open" instead of the action word.
+
+## Serial Lookup and the search palette
+
+- **Serial Lookup** (`pages/inventory/SerialLookupPage.jsx`, sidebar item "Serial Lookup", needs `canViewStockUnits`): a large field takes a full or partial serial, typed or scanned (`ScanButton`). Every unit is searched, sold, removed, deactivated and long-delivered ones included; the exact serial comes first, and a single or exact match opens by itself. The left list shows serial, status badge, product and where it is; the right card shows the chosen unit (copyable serial, product link, where it is now) and its history as a vertical timeline, oldest first: the client request steps (requested, ordered with supplier and PO, serial sent to accounting) when the user can view requests, then every stock movement, each with its record number as a link, the date and who did it. The history needs `canViewMovementHistory`; without it the page says so. No cost or price is shown. Query and unit stay in the URL.
+- **Search palette** (`components/search/SearchPalette.jsx`): Ctrl K / Cmd K (or the shortcut chip in the topbar field) opens a centred dialog on the same endpoint as the topbar field (`hooks/useGlobalSearch.js` serves both). Results are grouped Serials, Clients and orders, Products, Other records, then Actions (Serial lookup for the typed text, Receive stock, New request, Orders board, New delivery), each action only with its permission flag. Arrow keys move, Enter opens, Escape or a click on the scrim closes; focus returns to where it was. A record type added to `global_search()` appears under "Other records" with no frontend change unless it belongs in a named section (`PALETTE_SECTIONS`). The topbar field and its dropdown still work as before.
 
 ## Components
 
@@ -123,7 +131,7 @@ Reusable components:
 
 Shared building blocks:
 
-- `components/layout/Shell.jsx` (sidebar with "Workspace" and "System" groups and an orange active item, sticky blurred topbar, theme toggle, account menu); `components/search/GlobalSearch.jsx` (Ctrl K / Cmd K focuses the field).
+- `components/layout/Shell.jsx` (sidebar with "Workspace" and "System" groups and an orange active item, sticky blurred topbar, theme toggle, account menu); `components/search/GlobalSearch.jsx` (the topbar field; Ctrl K / Cmd K opens `SearchPalette.jsx`).
 - `components/common/`: `display.jsx` (`Status`, `PanelHeader`, `SectionTitle`, `DetailRow`, `TableMessage`), `forms.jsx` (`FormSection`, `Field`, inputs, `SavingOverlay`), `links.jsx` (clickable rows and references), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
 - `components/dashboard/` (`KpiGrid`, `NeedsAttention`), `components/stock/` (generic units, unit pickers), `components/party/` (party pickers and payloads), `components/product/` (quick add product, product group field).
 - `components/upgrades/UpgradeTable.jsx` and `components/client-requests/ClientRequestTable.jsx`, also used on the client page.

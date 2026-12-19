@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Count, Max, Q
+from django.db.models import Case, Count, IntegerField, Max, Q, Value, When
 from django.urls import reverse
 from django.utils import timezone
 
@@ -879,6 +879,31 @@ def returnable_generic_groups(query="", delivery_id=None, limit=50):
     return rows[:limit]
 
 
+# What a step of a unit's life is, for the timeline's marker: one word per
+# movement type, so the serial lookup page needs no movement type list.
+MOVEMENT_STEP_KINDS = {
+    StockMovement.TYPE_RECEIVED: "received",
+    StockMovement.TYPE_MANUAL_ADD: "received",
+    StockMovement.TYPE_CLIENT_ITEM_RECEIVED: "received",
+    StockMovement.TYPE_RESERVED: "reserved",
+    StockMovement.TYPE_RESERVATION_RELEASED: "released",
+    StockMovement.TYPE_DELIVERED: "delivered",
+    StockMovement.TYPE_REPAIR_RETURNED_TO_CLIENT: "delivered",
+    StockMovement.TYPE_CLIENT_RETURNED_AVAILABLE: "returned",
+    StockMovement.TYPE_CLIENT_RETURNED_REPAIR: "returned",
+    StockMovement.TYPE_ISSUE_RETURNED: "returned",
+    StockMovement.TYPE_ISSUED: "assigned",
+    StockMovement.TYPE_SENT_TO_REPAIR: "repair",
+    StockMovement.TYPE_REPAIR_RESOLVED: "repair",
+    StockMovement.TYPE_REPAIR_DEACTIVATED: "repair",
+    StockMovement.TYPE_REMOVED: "removed",
+    StockMovement.TYPE_RECEIVING_CANCELLED: "cancelled",
+    StockMovement.TYPE_DELIVERY_CANCELLED: "cancelled",
+    StockMovement.TYPE_CLIENT_RETURN_CANCELLED: "cancelled",
+    StockMovement.TYPE_MANUAL_UPDATE: "updated",
+}
+
+
 def unit_journey(unit):
     """Ordered steps of one unit's life, built from its stock movements and the
     records they link to, e.g. Sold to Acme (DLV-..) -> Returned (RET-..) ->
@@ -901,6 +926,7 @@ def unit_journey(unit):
             "issue_record__assigned_to",
             "receiving_record__supplier",
             "removal_record",
+            "performed_by",
         )
         .order_by("movement_date", "crdate", "pk")
     )
@@ -912,13 +938,15 @@ def unit_journey(unit):
         StockMovement.TYPE_ISSUE_RETURNED: "by",
     }
 
-    def step(movement, label, reference="", href=""):
+    def step(movement, label, reference="", href="", kind=None):
         return {
             "date": movement.movement_date,
             "label": label,
             "reference": reference,
             "href": href,
             "movement_type": movement.movement_type,
+            "kind": kind or MOVEMENT_STEP_KINDS.get(movement.movement_type, "other"),
+            "by": _user_display_name(movement.performed_by) if movement.performed_by_id else "",
         }
 
     def delivery_href(delivery):
@@ -964,7 +992,7 @@ def unit_journey(unit):
             by_text = f" by {returned_by}" if returned_by else ""
             steps.append(step(m, f"Returned{by_text} ({client_return.return_number}){suffix}", client_return.return_number, return_href(client_return)))
             if kind == m.TYPE_CLIENT_RETURNED_REPAIR and repair:
-                steps.append(step(m, repair_label(repair), repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
+                steps.append(step(m, repair_label(repair), repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk}), "repair"))
         elif kind == m.TYPE_SENT_TO_REPAIR and repair:
             steps.append(step(m, repair_label(repair), repair.repair_number, reverse("operations_repair_detail", kwargs={"pk": repair.pk})))
         elif kind == m.TYPE_REPAIR_RETURNED_TO_CLIENT and delivery:
@@ -1310,12 +1338,43 @@ def _search_stock_fields(user, obj, filter_name):
     }
 
 
-def _unit_search_subtitle(unit):
-    """"Product - Status", plus who has the unit when someone does."""
-    owner = unit.owner_client.name if unit.owner_client_id else None
-    location = unit_locations([(unit.pk, unit.status, owner)])[unit.pk]
-    parts = [unit.product.descript, unit.status_label, location.get("holder")]
-    return " - ".join(part for part in parts if part)
+def serial_matches(query, units):
+    """Units whose serial contains `query`: the exact serial first, then serials
+    starting with it, then the rest. Global search and the serial lookup page
+    share this order."""
+    rank = Case(
+        When(serial_number__iexact=query, then=Value(0)),
+        When(serial_number__istartswith=query, then=Value(1)),
+        default=Value(2),
+        output_field=IntegerField(),
+    )
+    return (
+        units.filter(serial_number__icontains=query)
+        .annotate(serial_rank=rank)
+        .order_by("serial_rank", "serial_number")
+    )
+
+
+def _unit_search_results(units):
+    """Search rows for these units, "Product - Status" plus who has the unit when
+    someone does. Where each unit is comes from one bulk lookup, not one per
+    unit. Each row opens the serial lookup page."""
+    locations = unit_locations(
+        [(unit.pk, unit.status, unit.owner_client.name if unit.owner_client_id else None) for unit in units]
+    )
+    rows = []
+    for unit in units:
+        parts = [unit.product.descript, unit.status_label, locations[unit.pk].get("holder")]
+        rows.append(
+            {
+                "id": unit.pk,
+                # A made-up serial is not shown; the link still carries it.
+                "title": "No serial" if unit.serial_is_generated else unit.serial_number,
+                "subtitle": " - ".join(part for part in parts if part),
+                "href": reverse("serial_lookup") + "?" + urlencode({"q": unit.serial_number, "unit": unit.pk}),
+            }
+        )
+    return rows
 
 
 def _updater_search_subtitle(updater):
@@ -1385,27 +1444,20 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
 
     if user.has_perm(stock_constants.VIEW_PRODUCT_UNIT) and user.has_perm(stock_constants.VIEW_PRODUCT):
         matches = (
-            ProductUnit.objects.filter(isactive=True, serial_number__icontains=query)
-            .select_related("product")
-            .order_by("serial_number")
+            serial_matches(query, ProductUnit.objects.filter(isactive=True))
+            .select_related("product", "owner_client")
+            .prefetch_related("issue_items__issue")
         )
-        group = _search_group(
-            "stock_units",
-            "Stock Units",
-            matches,
-            lambda unit: {
-                "id": unit.pk,
-                # A made-up serial is not shown; the link still carries it.
-                "title": "No serial" if unit.serial_is_generated else unit.serial_number,
-                "subtitle": _unit_search_subtitle(unit),
-                "href": reverse("inventory_product_detail", kwargs={"pk": unit.product_id})
-                + "?"
-                + urlencode({"unit": unit.serial_number}),
-            },
-            limit,
-        )
-        if group:
-            groups.append(group)
+        shown = list(matches[:limit])
+        if shown:
+            groups.append(
+                {
+                    "key": "stock_units",
+                    "label": "Stock Units",
+                    "count": len(shown) if len(shown) < limit else matches.count(),
+                    "results": _unit_search_results(shown),
+                }
+            )
 
     if user.has_perm(stock_constants.VIEW_SUPPLIER):
         matches = Supplier.objects.filter(isactive=True).filter(

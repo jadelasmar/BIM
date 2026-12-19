@@ -32,8 +32,28 @@ export const workflowMeta = {
   create_client_return: { icon: "reset", tone: "yellow" },
   create_client_request: { icon: "clipboard", tone: "orange" },
   orders: { icon: "kanban", tone: "orange" },
+  serial_lookup: { icon: "scan-barcode", tone: "orange" },
   create_client_upgrade: { icon: "refresh-cw", tone: "sky" },
   create_updater: { icon: "layers", tone: "indigo" },
   add_supplier: { icon: "suppliers", tone: "orange" },
   add_client: { icon: "clients", tone: "neutral" }
+};
+
+// The serial lookup timeline: one marker per kind of step (selectors.py
+// MOVEMENT_STEP_KINDS plus the request steps in serial_lookup.py).
+export const timelineKindMeta = {
+  requested: { icon: "clipboard", tone: "sky", label: "Requested" },
+  ordered: { icon: "delivery", tone: "indigo", label: "Ordered" },
+  reported: { icon: "upload", tone: "orange", label: "Reported" },
+  received: { icon: "inbox", tone: "green", label: "Received" },
+  reserved: { icon: "clock-3", tone: "purple", label: "Reserved" },
+  released: { icon: "reset", tone: "cyan", label: "Released" },
+  assigned: { icon: "user-check", tone: "cyan", label: "Assigned" },
+  delivered: { icon: "package-check", tone: "blue", label: "Delivered" },
+  returned: { icon: "reset", tone: "yellow", label: "Returned" },
+  repair: { icon: "wrench", tone: "pink", label: "Repair" },
+  removed: { icon: "package-x", tone: "danger", label: "Removed" },
+  cancelled: { icon: "package-x", tone: "gray", label: "Cancelled" },
+  updated: { icon: "settings", tone: "gray", label: "Updated" },
+  other: { icon: "box", tone: "gray", label: "Other" }
 };

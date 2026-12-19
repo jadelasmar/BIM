@@ -683,10 +683,10 @@ class LookAndFeelSourceTests(SimpleTestCase):
                 self.assertIn(token, css)
         self.assertNotIn("#1b1a18", css)
 
-    def test_global_search_focuses_on_ctrl_or_cmd_k(self):
+    def test_ctrl_or_cmd_k_opens_the_search_palette(self):
         source = react_declarations("GlobalSearch")
 
-        for needle in ("ctrlKey", "metaKey", "inputRef", "Ctrl K"):
+        for needle in ("ctrlKey", "metaKey", "setPaletteOpen", "<SearchPalette", "Ctrl K"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, source)
         self.assertNotIn("bg-black", source)
@@ -721,3 +721,84 @@ class LookAndFeelSourceTests(SimpleTestCase):
                 self.assertIn("xl:top-20", source)
         product_detail = (FRONTEND_SRC / "pages/inventory/ProductDetail.jsx").read_text(encoding="utf-8")
         self.assertIn("xl:h-[calc(100vh-6rem)]", product_detail)
+
+
+class SearchPaletteSourceTests(SimpleTestCase):
+    """The Ctrl K palette: a centred dialog over the global search endpoint with
+    grouped results, permission-gated actions and keyboard navigation."""
+
+    def test_palette_is_a_keyboard_driven_dialog_on_the_search_endpoint(self):
+        source = react_declarations("SearchPalette", "paletteSections", "PALETTE_SECTIONS")
+
+        for needle in (
+            'role="dialog"',
+            'aria-modal="true"',
+            "useGlobalSearch(data.api?.search",
+            '"ArrowDown"',
+            '"ArrowUp"',
+            '"Enter"',
+            '"Escape"',
+            "window.location.assign",
+            '"Serials"',
+            '"Clients and orders"',
+            '"Actions"',
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, source)
+        self.assertNotIn("bg-zinc-9", source)
+
+    def test_palette_actions_need_their_permissions(self):
+        source = react_declarations("paletteActions")
+
+        for flag in ("canViewStockUnits", "canReceiveStock", "canCreateClientRequest", "canViewClientRequest", "canCreateDelivery"):
+            with self.subTest(flag=flag):
+                self.assertIn(f"permissions.{flag}", source)
+        self.assertIn("action.allowed", source)
+
+    def test_topbar_field_and_palette_share_one_search_hook(self):
+        self.assertIn("useGlobalSearch(", react_declarations("GlobalSearch"))
+        self.assertIn("fetch(", react_declarations("useGlobalSearch"))
+        self.assertNotIn("fetch(", react_declarations("GlobalSearch"))
+
+
+class SerialLookupSourceTests(SimpleTestCase):
+    def test_route_and_page_use_the_lookup_api_scan_and_timeline(self):
+        self.assertIn('path === "/serial-lookup/"', react_app_source())
+        page = react_declarations("SerialLookupPage", "UnitHistory", "TimelineStep", "LookupResults")
+
+        for needle in (
+            "data.api?.serialLookup",
+            "<ScanButton",
+            "permissions.canViewStockUnits",
+            "permissions.canViewMovementHistory",
+            "timelineKindMeta",
+            "<RecordNumberLink",
+            "<UnitWhere",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, page)
+        for word in ("price", "cost"):
+            self.assertNotIn(word, page.lower())
+
+    def test_every_backend_step_kind_has_a_timeline_marker(self):
+        from apps.stock.selectors import MOVEMENT_STEP_KINDS
+
+        registry = REACT_REGISTRY_SOURCE.read_text(encoding="utf-8")
+        for kind in {*MOVEMENT_STEP_KINDS.values(), "requested", "ordered", "reported", "other"}:
+            with self.subTest(kind=kind):
+                self.assertRegex(registry, rf"\n  {kind}: {{ icon: ")
+
+    def test_nav_token_is_in_both_registries(self):
+        self.assertEqual(UI_TOKENS["serial_lookup"]["icon"], "scan-barcode")
+        self.assertIn('serial_lookup: { icon: "scan-barcode", tone: "orange" }', REACT_REGISTRY_SOURCE.read_text(encoding="utf-8"))
+
+
+class NeedsActionSourceTests(SimpleTestCase):
+    def test_command_center_shows_needs_action_rows_with_one_button_each(self):
+        command_center = react_declarations("CommandCenter")
+        self.assertIn('title="Needs action"', command_center)
+        self.assertIn("dashboardData.dashboard?.actions", command_center)
+
+        row = react_declarations("NeedsActionRow")
+        self.assertIn("{item.actionLabel}", row)
+        self.assertIn("<Button", row)
