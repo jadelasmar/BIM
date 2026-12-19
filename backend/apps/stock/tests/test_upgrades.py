@@ -1236,6 +1236,35 @@ class UpgradedReportTests(UpgradeTrackingTestCase):
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.get(self.URL).status_code, 200)
 
+    def test_list_page_offers_the_week_board_and_the_report(self):
+        page = react_declarations("ClientUpgradeRecordsPage", "UPGRADE_VIEWS")
+        week = react_declarations("UpgradeWeekView", "WeekUpgradeCard")
+        report = react_declarations("UpgradedReportView", "UpgradedReportSheet")
+        helpers = react_declarations(
+            "upgradeWeekText", "upgradeLine", "upgradedReportText",
+            "UPGRADED_REPORT_CSV_HEADER", "upgradedReportCsvRows",
+        )
+
+        for key in ('["week", "This week"]', '["report", "Upgraded report"]'):
+            self.assertIn(key, page)
+        self.assertIn('params.set("view", view)', page)
+        # Real data from the server, which decides today and overdue.
+        self.assertIn("data.api.clientUpgradeWeek", week)
+        self.assertIn("week.today", week)
+        self.assertNotIn("todayLocal", week)
+        self.assertIn("/operations/upgrades/${record.id}/", week)
+        self.assertIn("copyText(upgradeWeekText(week))", week)
+        self.assertIn("Share week", week)
+        self.assertIn("data.api.clientUpgradeReport", report)
+        for action in ("copyText(upgradedReportText(shown))", "window.print()", "downloadCsv("):
+            self.assertIn(action, report)
+        code = "\n".join(
+            line for line in (week + report + helpers).lower().splitlines()
+            if not line.strip().startswith("//")
+        )
+        for word in ("price", "cost", "amount"):
+            self.assertNotIn(word, code)
+
     def test_initial_data_names_both_endpoints(self):
         self.client.force_login(self.viewer)
         api = self.client.get("/").context["initial_data"]["api"]
