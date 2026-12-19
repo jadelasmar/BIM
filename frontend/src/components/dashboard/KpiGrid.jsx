@@ -62,7 +62,7 @@ const KPI_CARD_TONES = {
 };
 
 // Cards that only light up while there is something to look at; at zero they fall
-// back to neutral (white border).
+// back to neutral (plain border).
 const KPI_SEVERITY_TONES = {
   "Low Stock Alerts": "warning",
   "Out of Stock Products": "danger",

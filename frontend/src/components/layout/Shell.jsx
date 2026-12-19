@@ -152,7 +152,7 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
 
 function Topbar({ data, onOpenSidebar }) {
   return (
-    <div className="sticky top-0 z-30 -mx-4 -mt-5 mb-5 flex flex-wrap items-center gap-3 border-b border-nexus-line bg-[color-mix(in_srgb,var(--bim-page)_85%,transparent)] px-4 py-3 text-xs backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
+    <div className="z-30 -mx-4 -mt-5 mb-5 flex flex-wrap items-center gap-3 border-b border-nexus-line bg-[color-mix(in_srgb,var(--bim-page)_85%,transparent)] px-4 py-3 text-xs sm:sticky sm:top-0 sm:backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
       <Button
         type="button"
         onClick={onOpenSidebar}

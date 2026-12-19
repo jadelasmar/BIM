@@ -21,7 +21,7 @@ export function GlobalSearch({ data }) {
 
   useEffect(() => {
     function handleShortcut(event) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && (event.code === "KeyK" || event.key?.toLowerCase() === "k")) {
         event.preventDefault();
         inputRef.current?.focus();
       }
@@ -92,7 +92,7 @@ export function GlobalSearch({ data }) {
           aria-label="Global search"
           className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
         />
-        <kbd className="hidden shrink-0 rounded-[5px] border border-nexus-line bg-nexus-panel2 px-1.5 text-[11px] font-medium text-zinc-400 sm:inline">Ctrl K</kbd>
+        <kbd className="hidden shrink-0 rounded-[5px] border border-nexus-line bg-nexus-panel2 px-1.5 text-[11px] font-medium text-zinc-400 sm:inline">{/Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318 K" : "Ctrl K"}</kbd>
         <ScanButton
           onScan={(code) => {
             setQuery(code);

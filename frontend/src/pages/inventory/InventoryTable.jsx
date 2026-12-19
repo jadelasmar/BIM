@@ -209,7 +209,7 @@ export function InventoryTable({ rows, sort, onSort, selectedId, onSelect, loadi
 function InventoryProductRow({ product, selected, onSelect, statusFilter, nested = false }) {
   return (
     <tr
-      className={`cursor-pointer border-t border-nexus-line hover:bg-nexus-panel2 ${nested ? "bg-nexus-panel2" : ""} ${
+      className={`cursor-pointer border-t border-nexus-line hover:bg-[var(--bim-hover-surface)] ${nested ? "bg-nexus-panel2" : ""} ${
         selected ? "bg-amber-950/20 outline outline-1 outline-[rgb(var(--bim-orange-focus-rgb)/50%)]" : ""
       }`}
       onClick={() => onSelect(product.id)}
@@ -250,7 +250,7 @@ function InventoryGroupRows({ row, expanded, onToggle, showEmpty, onToggleEmpty,
 
   return (
     <>
-      <tr className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-nexus-panel2" onClick={onToggle}>
+      <tr className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-[var(--bim-hover-surface)]" onClick={onToggle}>
         <td className="px-3 py-4 md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <button

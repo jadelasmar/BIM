@@ -375,7 +375,7 @@ export function InventoryUnitsView({ data, onRowsChange }) {
                   ) : (
                     <Fragment key={entry.key}>
                       <tr
-                        className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-nexus-panel2"
+                        className="cursor-pointer border-t border-nexus-line bg-nexus-panel2/40 hover:bg-[var(--bim-hover-surface)]"
                         onClick={() => toggleIn(setExpanded, entry.groupId)}
                       >
                         <td className="px-4 py-3" colSpan={columnCount}>
