@@ -5,9 +5,9 @@ Prices are recognised only so they can be dropped: nothing returned here holds
 an amount. Software and services lines are counted in `skipped_lines` and never
 become stock lines.
 
-Built without a real quotation sample: it tolerates the usual layouts (column
-tables, quantity first or last, "2 x item" lines, section headings, Type
-columns) and must be tuned on a real accounting PDF.
+Tuned on two real accounting PDFs (see LAYOUT_* in tests/fixtures.py) and
+tolerant of the usual layouts besides (column tables, quantity first or last,
+"2 x item" lines, section headings, Type columns, a Category column).
 """
 
 import re
@@ -17,7 +17,21 @@ import re
 QUOTE_NUMBER = re.compile(
     r"\b(?:quotation|quote|qtn|qt|proforma)\b\.?\s*"
     r"(?:no\b\.?|nbr\b\.?|num\b\.?|number\b|ref\b\.?|reference\b|id\b|#)?\s*[:#.\-]?\s*#?\s*"
-    r"([A-Z0-9][A-Z0-9/_.\-]*\d[A-Z0-9/_.\-]*)",
+    r"([A-Z0-9][A-Z0-9/_.\-]*\d[A-Z0-9/_.\-]*(?:\s+rev(?:ision)?\.?\s*\d+)?)",
+    re.IGNORECASE,
+)
+# "No.   LB-Q-3985 Rev 2" with no word "quotation" in front of it.
+BARE_NUMBER = re.compile(
+    r"^\s*(?:no|nr|number)\b\.?\s*[:#]?\s+"
+    r"([A-Z0-9][A-Z0-9/_.\-]*\d[A-Z0-9/_.\-]*(?:\s+rev(?:ision)?\.?\s*\d+)?)",
+    re.IGNORECASE,
+)
+PREPARED_FOR = re.compile(r"\bprepared\s+for\b\s*:?", re.IGNORECASE)
+# Letterhead lines of our own company, never the client.
+VENDOR_LINE = re.compile(r"bim\s*pos|\bmof\b|@|^\s*[\d\s+()/.\-]+$", re.IGNORECASE)
+CATEGORY_ROW = re.compile(
+    r"^ {0,8}(hardware|equipment|devices|software|services?|licen[cs]es?|subscriptions?|support"
+    r"|installation|training|maintenance)\s{2,}(\S.*)$",
     re.IGNORECASE,
 )
 CLIENT_LABEL = re.compile(
@@ -120,12 +134,29 @@ def _find_quote_number(lines):
     for line in lines:
         match = QUOTE_NUMBER.search(line)
         if match:
-            return match.group(1).rstrip(".-/")
+            return re.sub(r"\s+", " ", match.group(1)).rstrip(".-/")
+    for line in lines:
+        match = BARE_NUMBER.match(line)
+        if match:
+            return re.sub(r"\s+", " ", match.group(1)).rstrip(".-/")
     return ""
 
 
 def _find_client(lines, end):
     """(name, index of the label line) for the first client label before `end`."""
+    for index, line in enumerate(lines[:end]):
+        match = PREPARED_FOR.search(line)
+        if match:
+            # The name sits under the label, in the same column.
+            for following in lines[index + 1 : end]:
+                if following.strip():
+                    column = following[match.start() :].strip() if following[: match.start()].strip() == "" else ""
+                    value = _cells(column)[0] if column else (_cells(following)[0] if following.strip() else "")
+                    if CONTACT_LINE.match(value) or EMAIL.search(value):
+                        value = ""
+                    if value:
+                        return value, index
+                    break
     for index, line in enumerate(lines[:end]):
         match = CLIENT_LABEL.match(line.strip())
         if not match:
@@ -142,6 +173,19 @@ def _find_client(lines, end):
         if CONTACT_LINE.match(value):
             value = ""
         return value, index
+    return "", None
+
+
+def _find_unlabelled_client(lines, end):
+    """(name, index) of the first line before the table that is not our own
+    letterhead or a quote detail: a quotation that names its client at the top."""
+    for index, line in enumerate(lines[:end]):
+        if not line.strip() or VENDOR_LINE.search(line) or CONTACT_LINE.match(line):
+            continue
+        name = _cells(line)[0]
+        if re.search(r"[A-Za-z]{2}", name) and not re.search(r"\d", name):
+            return name, index
+        return "", None
     return "", None
 
 
@@ -206,6 +250,12 @@ def _header_info(line):
         "code": first_index(CODE_WORDS),
         "type": first_index(TYPE_WORDS),
         "quantity_first": words.index(quantity_word) < words.index(description_word),
+        "category": first_index({"category"}) is not None,
+        # Under a "Description" column a wrapped line continues the name; under a
+        # bare "Item" column it is a detail line and not part of the name.
+        "wraps": any(
+            word in {"description", "designation", "particulars", "details"} for word in words
+        ),
         "has_index": first_word in INDEX_WORDS and first_word != description_word,
     }
 
@@ -271,6 +321,40 @@ def _row_from_tokens(line, quantity_first=False, has_index=False, need_price=Fal
     return {"description": description, "quantity": quantity}
 
 
+def _category_row(line):
+    """(category, {description, quantity} or None) for a row that starts with its
+    category: "Hardware  Name 3  1  135.00  405.00" is the name, the quantity 3,
+    the warranty 1, the unit price and the line amount. The amounts only settle
+    which number is the quantity (line amount = quantity x unit price)."""
+    match = CATEGORY_ROW.match(line)
+    if not match:
+        return None
+    category = match.group(1).lower()
+    tokens = match.group(2).split()
+    prices = []
+    while tokens and (_is_price(tokens[-1]) or tokens[-1].lower() in CURRENCY_TOKENS):
+        if _is_price(tokens[-1]):
+            prices.append(float(re.sub(r"[^0-9.]", "", tokens[-1]) or 0))
+        tokens.pop()
+    numbers = []
+    while len(numbers) < 2 and len(tokens) > 1 and _quantity(tokens[-1]) is not None:
+        numbers.append(int(float(tokens.pop())))
+    numbers.reverse()  # in line order: [quantity, warranty] or [quantity]
+    quantity = None
+    if len(prices) >= 2 and prices[1] > 0:
+        ratio = prices[0] / prices[1]  # prices were read from the right: line / unit
+        if ratio >= 1 and abs(ratio - round(ratio)) < 0.005 and round(ratio) in numbers:
+            quantity = round(ratio)
+            keep = numbers.index(quantity)
+            tokens += [str(value) for value in numbers[:keep]]
+    if quantity is None and numbers:
+        quantity = numbers[0]
+    description = _clean_description(" ".join(tokens))
+    if not quantity or not re.search(r"[A-Za-z]", description):
+        return category, None
+    return category, {"description": description, "quantity": quantity}
+
+
 def _is_stock_line(row, section):
     """Hardware stays; software, licences and services never become stock lines."""
     row_type = (row.get("type") or "").strip()
@@ -302,8 +386,22 @@ def _read_lines(lines, header_index, header):
     previous = None
     in_table = header is not None
     body = lines[header_index + 1 :] if in_table else lines
+    by_category = bool(header and header.get("category"))
     for line in body:
         if not line.strip():
+            continue
+        if by_category:
+            # Page headers repeat inside the table: only the totals end it.
+            if re.match(r"^\s*(?:sub\s*-?\s*total|grand\s+total)\b", line, re.IGNORECASE):
+                break
+            category = _category_row(line)
+            if category is None:
+                continue  # a description line under a row, a page footer
+            name, row = category
+            if row is not None and name in ("hardware", "equipment", "devices"):
+                rows.append(row)
+            else:
+                skipped += 1
             continue
         if TABLE_END.match(line.strip()):
             if in_table:
@@ -322,7 +420,12 @@ def _read_lines(lines, header_index, header):
             row = _row_from_tokens(line, need_price=True)
         if row is None:
             # A wrapped description continues the line above it.
-            if in_table and previous is not None and not re.search(r"\d+\.\d", line):
+            if (
+                in_table
+                and header["wraps"]
+                and previous is not None
+                and not re.search(r"\d+\.\d", line)
+            ):
                 previous["description"] = _clean_description(f"{previous['description']} {line}")[:200]
             continue
         if _is_stock_line(row, section):
@@ -348,6 +451,8 @@ def parse_quotation_text(text):
     end = header_index if header_index is not None else len(lines)
 
     client_name, client_index = _find_client(lines, end)
+    if not client_name and header is not None:
+        client_name, client_index = _find_unlabelled_client(lines, end)
     rows, skipped = _read_lines(lines, header_index, header)
     return {
         "quote_number": _find_quote_number(lines),

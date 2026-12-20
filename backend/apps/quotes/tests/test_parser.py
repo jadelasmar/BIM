@@ -76,6 +76,37 @@ class ParseQuotationTextTests(SimpleTestCase):
                 for line in result["lines"]:
                     self.assertLessEqual(set(line), {"description", "quantity", "code"})
 
+    def test_prepared_for_layout_with_a_revision_number(self):
+        result = parse_quotation_text(fixtures.LAYOUT_PREPARED_FOR)
+
+        self.assertEqual(result["quote_number"], "LB-Q-1234 Rev 2")
+        self.assertEqual(result["client_name"], "Sample Client")
+        self.assertEqual(result["client_email"], "sample@client.example")
+        self.assertEqual(
+            _lines(result),
+            [("Cashdrawer", 1), ("Xprinter XP-T80A Receipt Printer", 2)],
+        )
+        self.assertEqual(result["skipped_lines"], 2)  # the software and services rows
+
+    def test_category_column_layout_with_an_unlabelled_client(self):
+        result = parse_quotation_text(fixtures.LAYOUT_CATEGORY_COLUMN)
+
+        self.assertEqual(result["quote_number"], "QT26-1234.1-SH")
+        self.assertEqual(result["client_name"], "Demo Grill")
+        self.assertEqual(
+            _lines(result),
+            # 99.00 = 3 x 33.00: the "3" is the quantity, the "1" after it the warranty.
+            [("Xprinter XP-T80A Receipt Printer", 3), ("Metal Cashdrawer", 1)],
+        )
+        self.assertEqual(result["skipped_lines"], 3)
+
+    def test_real_layouts_never_return_a_price(self):
+        for name in ("LAYOUT_PREPARED_FOR", "LAYOUT_CATEGORY_COLUMN"):
+            with self.subTest(fixture=name):
+                text = repr(parse_quotation_text(getattr(fixtures, name)))
+                for price in ("11.00", "22.00", "33.00", "44.00", "99.00", "$", "USD"):
+                    self.assertNotIn(price, text)
+
     def test_empty_or_unrelated_text_gives_empty_fields(self):
         for text in ("", "   \n\n", "Hello,\nPlease find attached.\nRegards"):
             with self.subTest(text=text):

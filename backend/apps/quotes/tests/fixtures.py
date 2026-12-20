@@ -1,8 +1,9 @@
 """Synthetic quotation texts, as a PDF text extractor might return them.
 
-No real accounting quotation was available when these were written: they cover
-the layouts the parser is meant to tolerate, and must be extended with a real
-sample (prices replaced) once one is seen.
+The first seven are synthetic layouts the parser is meant to tolerate. The last
+two (LAYOUT_PREPARED_FOR, LAYOUT_CATEGORY_COLUMN) are copied from real accounting
+PDFs as pypdf extracts them, with every price replaced by a dummy number and the
+client's name, phone and email replaced.
 """
 
 # Column layout with a "#" column, sections, a vendor letterhead with its own
@@ -81,4 +82,139 @@ Item Code    Description               Type        Qty     Price
 SUN-T2       Sunmi T2 Terminal         Hardware    1.00    450.00
 LIC-POS      POS License               Software    1.00    300.00
 INST         On-site installation      Service     1.00    100.00
+"""
+
+
+# Real layout A (letterhead top right, "PREPARED FOR" block, one table per
+# section, each with its own header row). "\ufffd" is how the extractor shows
+# the dot and dash glyphs.
+LAYOUT_PREPARED_FOR = """
+                                                                                                                  BIM POS SARL
+
+QUOTATION                                                            PREPARED FOR
+                                                                     Sample Client
+No.            LB-Q-1234 Rev 2                                       \ufffd sample@client.example
+Date           14/12/2026
+Valid until    16/12/2026
+Sales rep      Sales Rep \ufffd +961 1 000000
+
+
+
+               ITEM                                                   QTY         UNIT PRICE     DISCOUNT                 TOTAL
+
+
+    SOFTWARE
+
+               BIM POS Silverlight Inv.                                  1          $111.00               \ufffd           $111.00
+               Delivery + Take-away + Dine In + Pickup
+               Customized Floor plans and Table Sections
+               Product info displayed from the POS
+               (nutrition info, ingredients, method of
+               preparation...) Display product pictures on
+               the screen Unlimited print channels per
+               Reports and Dashboards (200+ Reports)
+
+                Warranty  1 year
+
+                                                                                                 Software \ufffd Subtotal    $111.00
+               ITEM                                                   QTY        UNIT PRICE     DISCOUNT                 TOTAL
+
+
+    HARDWARE
+
+               Cashdrawer                                               1            $22.00              \ufffd             $22.00
+               Metal Cashdrawer, Metal dividers, Black
+               Color
+               Xprinter XP-T80A Receipt Printer                         2            $33.00              \ufffd             $66.00
+               Thermal receipt printer, USB and LAN
+
+                                                                                                 Hardware \ufffd Subtotal    $88.00
+
+
+    SERVICES
+
+               Installation & Training with                             1
+               Implementation
+               Project Management
+               Training
+               3 sessions
+
+
+                                                                 Subtotal                                              $199.00
+
+                                                                    Total                                         $199.00
+
+
+
+
+
+ DELIVERY                                    VALIDITY                                    PAYMENT
+ 15 days                                     16/12/2026                                  100% upon approval
+
+TERMS & CONDITIONS
+
+ 1. Payment by cash must be 100% in advance.
+ 2. Support is available 24/7.
+ 3. Prices may change after the validity period.
+
+Prepared by \ufffd Sales Rep                                           Signed by  Sample Client \ufffd 14/12/2026
+"""
+
+# Real layout B (company name at the top, no label; every row starts with its
+# category; the quantity sits after the name and is followed by the warranty
+# column, then unit price and line amount; the description is repeated under
+# the row; the header is repeated on page 2).
+LAYOUT_CATEGORY_COLUMN = """
+                                                                                                                                                                                                        BIM POS Sarl
+                                                                                                                                                                                                                  MOF 1617503-601
+                                                                                                                                                                                                              finance@bimpos.example
+
+
+
+
+Demo Grill
+DEMO GRILL                                                                                                                                          Quote No#                                            QT26-1234.1-SH
+                                                                                                                                                    Date                                                      08/12/2026
+Main Branch                                                                                                                                         Prepared by                                                     Sales Rep
+                                                                                                                                                    Validity                                      30 days         till 07/01/2027
+                                                                                                                                                                                                    45 daysDelivery   till 22/01/2027
+
+CATEGORY                  QTY  ITEM DESCRIPTION                                                                     WAR                                       LINE AMOUNTUNIT PRICE
+Software                                  BIM POS Masterdine Station / Year 1                                                                           1                  11.00                           11.00
+                                            Safe and Secure Terminals (Employee Theft Proof Garanteed)
+                                            Delivery + Take-away + Dine In + Pickup
+                                            Printing alert when out of paper, breakdown or failure with
+                                            Auto-redirection option on Failure
+Software                                  BIM Dispatcher/ Year 1                                                                                        1                  22.00                           22.00
+Hardware                                 Xprinter XP-T80A Receipt Printer 3                                                                             1                  33.00                           99.00
+                                            Xprinter XP-T80A Receipt Printer
+Hardware                                 Metal Cashdrawer                                                                                               1                  44.00                           44.00
+                                            Metal Cashdrawer
+
+
+Services                                    Turnkey Implemnt. Training, Project & Success  1                                                                               55.00                           55.00
+                                            Mgmt
+                                            Comprehensive end-to-end service including technical meetings,
+                                            operational gap assessment, tailored system setup, user onboarding,
+
+
+# 14,008                                                                                                                                                                                                                  Page 1 of 2
+                                                                                                                                                                                           BIM POS Sarl
+                                                                                                                                                                                                    MOF 1617503-601
+                                                                                                                                                                                                 finance@bimpos.example
+
+
+
+
+Demo Grill
+DEMO GRILL                                                                                                                               Quote No#                                         QT26-1234.1-SH
+                                                                                                                                          Date                                                      08/12/2026
+Main Branch                                                                                                                               Prepared by                                                  Sales Rep
+
+CATEGORY                  QTY  ITEM DESCRIPTION                                                                                                                    LINE AMOUNTUNIT PRICE
+
+
+                                                                                                                                       Sub Total                                             231.00USD
+                                                                                                                                       Grand Total TTC                                                     USD 231.00
+Payment Terms                      100% upon approval
 """

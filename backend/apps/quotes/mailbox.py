@@ -116,15 +116,24 @@ def _received_at(message):
     return value
 
 
+# "quotation", "quote", a quote number such as LB-Q-3985 or QT26-7635.1. An invoice
+# PDF has none of these in its name.
+QUOTATION_FILENAME = re.compile(r"quotation|quote|(?<![a-z0-9])[a-z]{1,4}-q-\d|^qt\d", re.IGNORECASE)
+
+
+def is_quotation_filename(filename):
+    return bool(QUOTATION_FILENAME.search((filename or "").strip()))
+
+
 def quotation_attachments(message):
-    """[(filename, bytes)] for PDF attachments whose name starts with "quotation"."""
+    """[(filename, bytes)] for PDF attachments whose name looks like a quotation's."""
     found = []
     for part in message.walk():
         if part.is_multipart():
             continue
         filename = (part.get_filename() or "").strip()
         lowered = filename.lower()
-        if not lowered.startswith("quotation"):
+        if not is_quotation_filename(filename):
             continue
         if not (lowered.endswith(".pdf") or part.get_content_type() == "application/pdf"):
             continue
