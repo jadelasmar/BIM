@@ -85,7 +85,6 @@ export function OrdersBoardPage({ data }) {
   );
   const shown = records.filter(
     (record) =>
-      (!filters.mine || record.handled_by_me) &&
       (!filters.client || String(record.client) === String(filters.client)) &&
       orderMatchesSearch(record, filters.query)
   );
@@ -98,7 +97,7 @@ export function OrdersBoardPage({ data }) {
   const phoneColumn = columns.find((column) => column.key === filters.column) || columns[0];
   const openRecord = panel?.id ? records.find((record) => record.id === panel.id) : null;
   const PanelComponent = panel?.name && panel.name !== "new" ? ORDER_PANELS[panel.name] : null;
-  const filtered = filters.mine || filters.client || filters.query;
+  const filtered = filters.client || filters.query;
 
   return (
     <Shell data={data}>
@@ -121,26 +120,6 @@ export function OrdersBoardPage({ data }) {
       </header>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="flex shrink-0 gap-2" role="group" aria-label="Whose orders">
-          {[
-            [false, "Everyone"],
-            [true, "Mine"]
-          ].map(([mine, label]) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={filters.mine === mine}
-              onClick={() => setFilter("mine", mine)}
-              className={`h-10 rounded-control border px-3 text-sm font-semibold ${
-                filters.mine === mine
-                  ? "border-[var(--bim-orange-focus)] text-[var(--bim-orange-text)]"
-                  : "border-nexus-line text-zinc-300 hover:bg-nexus-panel2"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         <SearchBar
           className="flex-1"
           value={filters.query}
@@ -338,7 +317,6 @@ function OrderCard({ record, permissions, onOpen }) {
           {ageTone(record.days_in_stage) === "neutral" ? null : <Icon name="clock-3" className="h-3.5 w-3.5" aria-hidden="true" />}
           {ageText(record.days_in_stage)}
         </span>
-        <span className="text-zinc-400">{record.handled_by_name ? `Handled by ${record.handled_by_name}` : "Not assigned"}</span>
       </div>
       {canStep || canReserve ? (
         <div className="mt-3 flex flex-wrap gap-2">

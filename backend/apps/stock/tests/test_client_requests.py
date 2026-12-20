@@ -642,7 +642,6 @@ class ClientRequestApiTests(ClientRequestTestCase):
             self._post(self._url(request, "step-back"), {"reason": "x"}),
             self._post(self._url(request, "cancel"), {"cancel_reason": "x"}),
             self._post(self._url(request, "reserve"), {"lines": []}),
-            self.client.get(f"{self.BASE}handlers/"),
         ):
             self.assertEqual(response.status_code, 403)
         self.assertEqual(ClientRequest.objects.count(), 1)
@@ -776,8 +775,9 @@ class ClientRequestApiTests(ClientRequestTestCase):
         body = self.client.get(self._url(request)).json()
 
         self.assertEqual((body["status"], body["status_label"], body["client_name"]), ("ordered", "Ordered", "Acme"))
-        self.assertEqual((body["supplier_name"], body["po_number"], body["handled_by_name"]), ("Parts Co", "PO-1", "stock-staff"))
-        self.assertFalse(body["handled_by_me"])
+        self.assertEqual((body["supplier_name"], body["po_number"]), ("Parts Co", "PO-1"))
+        self.assertNotIn("handled_by_name", body)
+        self.assertNotIn("handled_by_me", body)
         lines = {line["product_name"]: line for line in body["lines"]}
         self.assertEqual(
             [lines["Zebra scanner"][key] for key in ("quantity", "available_units", "delivered_count", "outstanding", "progress")],
@@ -847,17 +847,6 @@ class ClientRequestApiTests(ClientRequestTestCase):
         with CaptureQueriesContext(connection) as five:
             self.client.get(self.BASE)
         self.assertEqual(len(five), len(three))
-
-    def test_handlers_hide_pending_and_inactive_users(self):
-        User.objects.create_user(username="pending-new.hire", password="test-pass")
-        User.objects.create_user(username="gone", password="test-pass", is_active=False)
-        self._member("rq-picker", "IT Support")
-
-        names = [row["name"] for row in self.client.get(f"{self.BASE}handlers/").json()]
-
-        self.assertIn("rq-picker", names)
-        self.assertNotIn("pending-new.hire", names)
-        self.assertNotIn("gone", names)
 
     def test_global_search_finds_requests(self):
         request = self._order(self._request(reference="Re: kitchen terminal"))

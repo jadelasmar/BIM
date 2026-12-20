@@ -101,7 +101,6 @@ export function readBoardFilters() {
   const params = new URLSearchParams(window.location.search);
   const column = params.get("col");
   return {
-    mine: params.get("mine") === "1",
     client: params.get("client") || "",
     query: params.get("q") || "",
     column: ORDER_COLUMNS.some((entry) => entry.key === column) ? column : ORDER_COLUMNS[0].key,
@@ -109,9 +108,8 @@ export function readBoardFilters() {
   };
 }
 
-export function writeBoardFilters({ mine, client, query, column, newOrder }) {
+export function writeBoardFilters({ client, query, column, newOrder }) {
   const params = new URLSearchParams();
-  if (mine) params.set("mine", "1");
   if (client) params.set("client", client);
   if (query) params.set("q", query);
   if (column && column !== ORDER_COLUMNS[0].key) params.set("col", column);

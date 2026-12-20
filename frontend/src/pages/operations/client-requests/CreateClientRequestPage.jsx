@@ -3,14 +3,13 @@ import { Save, X } from "../../../constants/icons";
 import { Button, DateInput, useToast } from "../../../components/ui";
 import { formatDate, todayLocal } from "../../../utils/formatters";
 import { DetailRow, PanelHeader } from "../../../components/common/display";
-import { FormSection, Field, TextInput, SelectInput, SavingOverlay } from "../../../components/common/forms";
+import { FormSection, Field, TextInput, SavingOverlay } from "../../../components/common/forms";
 import { Shell } from "../../../components/layout/Shell";
 import { usePartyLookups, pendingNamedPartyCreator } from "../../../components/party/partyPickers";
 import { clientRequestHref, sendClientRequest } from "../../../utils/clientRequests";
 import { navigateAfterDelay } from "../../../utils/navigation";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import {
-  useClientRequestHandlers,
   useProductCatalogue,
   clientRequestLinePayload,
   ClientRequestLinesEditor
@@ -24,11 +23,9 @@ export function CreateClientRequestPage({ data }) {
     client: new URLSearchParams(window.location.search).get("client") || "",
     quotationNumber: "",
     reference: "",
-    handledBy: "",
     notes: ""
   }));
   const partyLookups = usePartyLookups(data, { clients: true });
-  const handlerOptions = useClientRequestHandlers(data, null);
   const catalogue = useProductCatalogue(data);
   const [lines, setLines] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -53,7 +50,6 @@ export function CreateClientRequestPage({ data }) {
           ...clientUpgradeClientPayload(form.client, partyLookups.clients),
           quotation_number: form.quotationNumber,
           reference: form.reference,
-          handled_by: form.handledBy ? Number(form.handledBy) : null,
           notes: form.notes,
           line_inputs: clientRequestLinePayload(lines)
         },
@@ -90,7 +86,7 @@ export function CreateClientRequestPage({ data }) {
           </header>
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start">
-            <FormSection icon="clipboard" title="Request Information" subtitle="Who asked, when, and who is following it up.">
+            <FormSection icon="clipboard" title="Request Information" subtitle="Who asked and when.">
               <div className="grid gap-5">
                 <Field label="Request Date" required>
                   <DateInput value={form.requestDate} onChange={(value) => updateField("requestDate", value)} />
@@ -107,9 +103,6 @@ export function CreateClientRequestPage({ data }) {
                 </Field>
                 <Field label="Reference">
                   <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} placeholder="For example the email subject" />
-                </Field>
-                <Field label="Handled By">
-                  <SelectInput value={form.handledBy} onChange={(value) => updateField("handledBy", value)} options={handlerOptions} placeholder="Nobody yet" />
                 </Field>
                 <Field label="Notes">
                   <TextInput value={form.notes} onChange={(value) => updateField("notes", value)} placeholder="Anything worth remembering" />
@@ -131,7 +124,6 @@ export function CreateClientRequestPage({ data }) {
               <DetailRow label="Client" value={<>{clientName || "-"} <ClientMarkers id={form.client} /></>} strong />
               <DetailRow label="Quotation #" value={form.quotationNumber || "-"} />
               <DetailRow label="Reference" value={form.reference || "-"} />
-              <DetailRow label="Handled By" value={handlerOptions.find(([id]) => id === form.handledBy)?.[1] || "-"} />
               <DetailRow label="Notes" value={form.notes || "-"} />
               <DetailRow label="Products" value={lines.length} strong />
               <DetailRow label="Total Units" value={totalUnits} strong />

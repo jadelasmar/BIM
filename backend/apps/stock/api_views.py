@@ -1890,18 +1890,6 @@ class ClientRequestReserveAPIView(ClientRequestActionAPIView):
     )
 
 
-class ClientRequestHandlerListAPIView(APIView):
-    """Users a request can be handled by: ids and display names only."""
-
-    permission_classes = (permissions.IsAuthenticated,)
-
-    def get(self, request):
-        if not request.user.has_perm(stock_constants.ADD_CLIENT_REQUEST):
-            _require_perm(request.user, stock_constants.CHANGE_CLIENT_REQUEST)
-        rows = [{"id": user.pk, "name": user_display_name(user)} for user in assignable_users()]
-        return Response(sorted(rows, key=lambda row: row["name"].casefold()))
-
-
 class RecordHistoryAPIView(APIView):
     """Edit history of one record: GET ?type=delivery&id=4 -> newest edits first.
     The caller needs the view permission of the record's own type."""

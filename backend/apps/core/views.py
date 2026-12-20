@@ -321,7 +321,6 @@ def _command_center_initial_data(
             "removalDetail": "/api/stock/removals/{id}/",
             "clientRequests": "/api/stock/client-requests/",
             "clientRequestDetail": "/api/stock/client-requests/{id}/",
-            "clientRequestHandlers": "/api/stock/client-requests/handlers/",
             "incomingQuotations": "/api/quotes/incoming/",
             "incomingQuotationCreateRequest": "/api/quotes/incoming/{id}/create-request/",
             "incomingQuotationDismiss": "/api/quotes/incoming/{id}/dismiss/",

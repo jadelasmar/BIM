@@ -27,9 +27,7 @@ export function ClientRequestsPage({ data }) {
   const [stage, setStage] = useState(() =>
     CLIENT_REQUEST_FILTERS.some(([key]) => key === initial.get("stage")) ? initial.get("stage") : "open"
   );
-  const [handledBy, setHandledBy] = useState(initial.get("handled_by") || "");
   const [clientFilter, setClientFilter] = useState(initial.get("client") || "");
-  const [mineOnly, setMineOnly] = useState(initial.get("mine") === "1");
   const endpoint = query.trim()
     ? `${data.api.clientRequests}?${new URLSearchParams({ q: query.trim() })}`
     : data.api.clientRequests;
@@ -40,19 +38,15 @@ export function ClientRequestsPage({ data }) {
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (stage !== "open") params.set("stage", stage);
-    if (handledBy) params.set("handled_by", handledBy);
     if (clientFilter) params.set("client", clientFilter);
-    if (mineOnly) params.set("mine", "1");
     if (attention) params.set("attention", attention);
     const search = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
-  }, [query, stage, handledBy, clientFilter, mineOnly, attention]);
+  }, [query, stage, clientFilter, attention]);
 
   // Chip counts follow the other filters.
   const scope = records.filter(
     (record) =>
-      (!mineOnly || record.handled_by_me) &&
-      (!handledBy || String(record.handled_by) === handledBy) &&
       (!clientFilter || String(record.client) === clientFilter) &&
       (!attention || record.attention.includes(attention))
   );
@@ -66,9 +60,6 @@ export function ClientRequestsPage({ data }) {
     label,
     rows: visible.filter((record) => record.status === key)
   })).filter((group) => (stage === "open" ? CLIENT_REQUEST_OPEN_STAGES.includes(group.key) : group.rows.length));
-  const myOpenCount = records.filter(
-    (record) => record.handled_by_me && CLIENT_REQUEST_OPEN_STAGES.includes(record.status)
-  ).length;
 
   // A value taken from the URL stays selectable even while no row carries it.
   const optionsFor = (idKey, nameKey, selected, fallback) => {
@@ -77,12 +68,10 @@ export function ClientRequestsPage({ data }) {
     return [...names].sort((a, b) => a[1].localeCompare(b[1]));
   };
   const hasActiveFilters =
-    stage !== "open" || mineOnly || Boolean(handledBy || clientFilter || attention || query.trim());
+    stage !== "open" || Boolean(clientFilter || attention || query.trim());
 
   function clearFilters() {
     setStage("open");
-    setMineOnly(false);
-    setHandledBy("");
     setClientFilter("");
     setAttention("");
     setQuery("");
@@ -127,8 +116,7 @@ export function ClientRequestsPage({ data }) {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search number, client, reference, quotation, supplier, or PO number..."
             />
-            <div className="grid gap-3 sm:grid-cols-2 md:w-96">
-              <SelectInput value={handledBy} onChange={setHandledBy} options={optionsFor("handled_by", "handled_by_name", handledBy, "Selected user")} placeholder="Handled by anyone" />
+            <div className="md:w-48">
               <SelectInput value={clientFilter} onChange={setClientFilter} options={optionsFor("client", "client_name", clientFilter, "Selected client").map(([id, name]) => [id, clientNameWithMarkers(name, id)])} placeholder="All clients" />
             </div>
           </div>
@@ -138,10 +126,6 @@ export function ClientRequestsPage({ data }) {
                 {label} ({formatCount(countFor[key])})
               </button>
             ))}
-            <span className="mx-1 h-5 w-px bg-nexus-line" aria-hidden="true" />
-            <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((current) => !current)} className={chipClass(mineOnly)}>
-              Mine ({formatCount(myOpenCount)})
-            </button>
             {attention ? (
               <button type="button" aria-pressed="true" onClick={() => setAttention("")} className={`${chipClass(true)} inline-flex items-center gap-1`}>
                 {CLIENT_REQUEST_ATTENTION_LABELS[attention]}

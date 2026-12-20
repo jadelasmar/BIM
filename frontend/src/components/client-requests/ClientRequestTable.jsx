@@ -11,7 +11,7 @@ import { TableMessage, Status } from "../common/display";
 import { productHref, EntityLink, RecordNumberLink, ClickableRow } from "../common/links";
 
 export function ClientRequestTable({ records, groups, showClient = true, loading = false, error = "", empty }) {
-  const columns = showClient ? 6 : 5;
+  const columns = showClient ? 5 : 4;
   const rowGroups = groups || [{ key: "rows", label: "", rows: records || [] }];
   const hasRows = rowGroups.some((group) => group.rows.length);
 
@@ -25,7 +25,6 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
             <th className="px-4 py-3 font-medium">Reference</th>
             <th className="px-4 py-3 font-medium">Products</th>
             <th className="px-4 py-3 font-medium">Where It Stands</th>
-            <th className="px-4 py-3 font-medium">Handled By</th>
           </tr>
         </thead>
         {loading || error || !hasRows ? (
@@ -88,7 +87,6 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
                       </div>
                       <p className={record.attention.length || !group.label ? "mt-1" : ""}>{clientRequestStanding(record)}</p>
                     </td>
-                    <td className="px-4 py-4 text-zinc-300">{record.handled_by_name || "-"}</td>
                   </ClickableRow>
                 );
               })}

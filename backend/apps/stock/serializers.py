@@ -2986,8 +2986,6 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
-    handled_by_name = serializers.SerializerMethodField()
-    handled_by_me = serializers.SerializerMethodField()
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True, default="")
     created_by_name = serializers.SerializerMethodField()
@@ -3017,8 +3015,6 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "reference",
             "quotation_number",
             "handled_by",
-            "handled_by_name",
-            "handled_by_me",
             "status",
             "status_label",
             "po_sent_date",
@@ -3086,13 +3082,6 @@ class ClientRequestSerializer(serializers.ModelSerializer):
     def _can_view(self, permission):
         user = getattr(self.context.get("request"), "user", None)
         return bool(user and user.has_perm(permission))
-
-    def get_handled_by_name(self, obj):
-        return user_display_name(obj.handled_by)
-
-    def get_handled_by_me(self, obj):
-        user = getattr(self.context.get("request"), "user", None)
-        return bool(user and obj.handled_by_id == user.pk)
 
     def get_created_by_name(self, obj):
         return user_display_name(obj.created_by)

@@ -3,7 +3,7 @@ import { Plus, Save, X } from "../../../constants/icons";
 import { Button, DateInput, SearchBar, useToast } from "../../../components/ui";
 import { AvailableCount } from "../../../components/common/AvailableCount";
 import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
-import { Field, TextInput, CompactField, SelectInput } from "../../../components/common/forms";
+import { Field, TextInput, CompactField } from "../../../components/common/forms";
 import {
   usePartyLookups,
   supplierPayload,
@@ -15,17 +15,6 @@ import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import { readyStageValue } from "../../../utils/clientRequests";
 import { ClientPicker } from "../../../components/party/ClientPicker";
 import { NOT_LOADED } from "../../../utils/clientSearch";
-
-// Users a request can be handled by, plus whoever the record already has.
-export function useClientRequestHandlers(data, record) {
-  const allowed = Boolean(data.permissions?.canCreateClientRequest || data.permissions?.canEditClientRequest);
-  const users = useUpgradeResource(allowed ? data.api.clientRequestHandlers : "", "Could not load users.").value;
-  const options = (users || []).map((user) => [String(user.id), user.name]);
-  if (record?.handled_by && !options.some(([id]) => id === String(record.handled_by))) {
-    options.push([String(record.handled_by), `${record.handled_by_name}${users ? " (unavailable)" : ""}`]);
-  }
-  return options;
-}
 
 export function useProductCatalogue(data) {
   const [products, setProducts] = useState([]);
@@ -196,7 +185,6 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
     client: String(record.client),
     reference: record.reference || "",
     quotationNumber: record.quotation_number || "",
-    handledBy: record.handled_by ? String(record.handled_by) : "",
     poSentDate: record.po_sent_date || "",
     poApprovedDate: record.po_approved_date || "",
     poNumber: record.po_number || "",
@@ -218,7 +206,6 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
   const [form, setForm] = useState(original);
   const [lines, setLines] = useState(originalLines);
   const partyLookups = usePartyLookups(data, { clients: true, suppliers: true });
-  const handlerOptions = useClientRequestHandlers(data, record);
   const catalogue = useProductCatalogue(data);
   const { showError } = useToast();
   const isDelivered = record.status === "delivered";
@@ -245,7 +232,6 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
       if (changed("client")) Object.assign(payload, clientUpgradeClientPayload(form.client, clients));
       send("quotationNumber", "quotation_number");
       send("reference", "reference");
-      if (changed("handledBy")) payload.handled_by = form.handledBy ? Number(form.handledBy) : null;
       send("poSentDate", "po_sent_date", "PO Sent Date");
       send("poApprovedDate", "po_approved_date", "PO Approved Date");
       send("poNumber", "po_number", "PO Number");
@@ -306,9 +292,6 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
         </Field>
         <Field label="Reference">
           <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} />
-        </Field>
-        <Field label="Handled By">
-          <SelectInput value={form.handledBy} onChange={(value) => updateField("handledBy", value)} options={handlerOptions} placeholder="Nobody" />
         </Field>
         {record.po_sent_date ? (
           <Field label="PO Sent Date" required>

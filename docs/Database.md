@@ -488,7 +488,7 @@ Fields:
 
 - `request_number`
 - `client` (required, protected)
-- `request_date`, `reference` (free text, e.g. the email subject), `quotation_number` (our quotation's number, a reference), `handled_by` (optional user), `notes`
+- `request_date`, `reference` (free text, e.g. the email subject), `quotation_number` (our quotation's number, a reference), `handled_by` (optional user; no longer shown or set by the UI, kept so old data survives), `notes`
 - `status`
 - `po_sent_date`, `po_approved_date`, `po_number` (accounting's purchase order, stored as a reference)
 - `order_date`, `supplier` (protected), `expected_date`

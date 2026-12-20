@@ -132,11 +132,6 @@ urlpatterns = [
         name="client-requests",
     ),
     path(
-        "client-requests/handlers/",
-        api_views.ClientRequestHandlerListAPIView.as_view(),
-        name="client-request-handlers",
-    ),
-    path(
         "client-requests/<int:pk>/advance/",
         api_views.ClientRequestAdvanceAPIView.as_view(),
         name="client-request-advance",

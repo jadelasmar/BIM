@@ -837,3 +837,20 @@ class NeedsActionSourceTests(SimpleTestCase):
                 self.assertIn("primary: true", block)
         self.assertIn("More workflows", source)
         self.assertNotIn("OPERATION_GROUPS", source)
+
+    def test_client_request_screens_no_longer_show_handled_by(self):
+        files = (
+            ("components", "client-requests", "ClientRequestTable.jsx"),
+            ("pages", "operations", "client-requests", "clientRequestForm.jsx"),
+            ("pages", "operations", "client-requests", "CreateClientRequestPage.jsx"),
+            ("pages", "operations", "client-requests", "ClientRequestDetailPage.jsx"),
+            ("pages", "operations", "client-requests", "ClientRequestsPage.jsx"),
+            ("pages", "orders", "orderDeliveryPanels.jsx"),
+            ("pages", "orders", "OrdersBoardPage.jsx"),
+            ("pages", "orders", "ordersBoard.js"),
+        )
+        for parts in files:
+            source = (FRONTEND_SRC.joinpath(*parts)).read_text(encoding="utf-8-sig")
+            for text in ("Handled By", "Handled by", "handled_by", "handledBy", "clientRequestHandlers"):
+                with self.subTest(file=parts[-1], text=text):
+                    self.assertNotIn(text, source)

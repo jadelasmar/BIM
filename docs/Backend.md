@@ -270,7 +270,6 @@ Edits: a reservation linked to a request cannot change its client or party (refu
 | `client-requests/<id>/step-back/` | POST | change + step back |
 | `client-requests/<id>/cancel/` | POST | change; plus change reservation and change product unit when it releases any |
 | `client-requests/<id>/reserve/` | POST | change client request, add reservation, change product unit |
-| `client-requests/handlers/` (id and name only) | GET | add or change client request |
 | `receiving-records/` with `request_line` | POST | the receiving pair, plus change client request, add reservation, change product unit |
 
 The payload carries each line's `available_units`, counts and `progress` label, `attention` names, and linked `reservations`, `receivings` and `deliveries` (each null without that record's view permission). Reservation, receiving and delivery detail payloads carry `client_requests` (`[{id, request_number}]`, null without the client request view permission; only on a single record, not in lists). A delivery counts only when made from the request's reservation to its client. Search (list `q` and the global search group) matches number, client, reference, quotation #, supplier and PO number.

@@ -195,7 +195,6 @@ export function ClientRequestDetailPage({ data }) {
                 <DetailRow label="Client" strong value={<EntityLink href={`/clients/${record.client}/`}>{record.client_name}</EntityLink>} />
                 <DetailRow label="Quotation #" value={record.quotation_number || "-"} />
                 <DetailRow label="Reference" value={record.reference || "-"} />
-                <DetailRow label="Handled By" value={record.handled_by_name || "-"} />
                 <DetailRow label="Notes" value={record.notes || "-"} />
                 {isCancelled ? <DetailRow label="Cancelled" value={formatDate(record.cancelled_at)} /> : null}
                 {isCancelled ? <DetailRow label="Cancel Reason" value={record.cancel_reason || "-"} /> : null}

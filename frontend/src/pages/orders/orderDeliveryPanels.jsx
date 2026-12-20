@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "../../constants/icons";
 import { Button, DateInput } from "../../components/ui";
-import { Field, TextInput, SelectInput } from "../../components/common/forms";
+import { Field, TextInput } from "../../components/common/forms";
 import { ShareActions } from "../../components/common/ShareActions";
 import { ClientPicker } from "../../components/party/ClientPicker";
 import { usePartyLookups, pendingNamedPartyCreator } from "../../components/party/partyPickers";
@@ -13,7 +13,6 @@ import { clientSerialsMessage } from "../../utils/shareMessages";
 import { clientUpgradeClientPayload } from "../../utils/upgrades";
 import { NOT_LOADED } from "../../utils/clientSearch";
 import {
-  useClientRequestHandlers,
   useProductCatalogue,
   clientRequestLinePayload,
   ClientRequestLinesEditor
@@ -342,11 +341,10 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
 
 // A new client order, with an option to reserve what is already in stock.
 export function NewOrderPanel({ data, onClose, onDone }) {
-  const [form, setForm] = useState({ requestDate: todayLocal(), client: "", quotationNumber: "", handledBy: "", notes: "" });
+  const [form, setForm] = useState({ requestDate: todayLocal(), client: "", quotationNumber: "", notes: "" });
   const [lines, setLines] = useState([]);
   const [reserveNow, setReserveNow] = useState(true);
   const lookups = usePartyLookups(data, { clients: true });
-  const handlerOptions = useClientRequestHandlers(data, null);
   const catalogue = useProductCatalogue(data);
   const [busy, save] = useOrderSave(onDone);
   const canReserve = Boolean(data.permissions?.canReserveForClientRequest);
@@ -363,7 +361,6 @@ export function NewOrderPanel({ data, onClose, onDone }) {
         request_date: form.requestDate,
         ...clientUpgradeClientPayload(form.client, lookups.clients),
         quotation_number: form.quotationNumber,
-        handled_by: form.handledBy ? Number(form.handledBy) : null,
         notes: form.notes,
         line_inputs: clientRequestLinePayload(lines)
       },
@@ -407,9 +404,6 @@ export function NewOrderPanel({ data, onClose, onDone }) {
         />
         <Field label="Quotation #">
           <TextInput value={form.quotationNumber} onChange={(value) => update("quotationNumber", value)} placeholder="Our quotation's number" />
-        </Field>
-        <Field label="Handled By">
-          <SelectInput value={form.handledBy} onChange={(value) => update("handledBy", value)} options={handlerOptions} placeholder="Nobody yet" />
         </Field>
         <section aria-label="Products">
           <h3 className="mb-2 text-sm font-semibold text-white">Products</h3>
