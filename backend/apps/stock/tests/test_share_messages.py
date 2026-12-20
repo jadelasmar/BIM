@@ -14,6 +14,7 @@ SHARE_HELPER = FRONTEND_SRC / "utils" / "shareMessages.js"
 NODE_TESTS = [
     PROJECT_ROOT / "frontend" / "tests" / "shareMessages.test.js",
     PROJECT_ROOT / "frontend" / "tests" / "csv.test.js",
+    PROJECT_ROOT / "frontend" / "tests" / "globalSearch.test.js",
 ]
 NODE = shutil.which("node")
 

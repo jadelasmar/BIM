@@ -764,6 +764,18 @@ class SearchPaletteSourceTests(SimpleTestCase):
         self.assertIn("document.body", source)
         self.assertIn('"Tab"', source)
 
+    def test_enter_waits_for_the_current_querys_results(self):
+        # While the results on screen are still the previous query's, Enter must
+        # not open one of them; arrows and Escape keep working.
+        palette = react_declarations("SearchPalette")
+        self.assertIn("search.resultsCurrent", palette)
+        hook = react_declarations("useGlobalSearch")
+        self.assertIn("setResultsQuery(trimmedQuery)", hook)
+        self.assertIn("searchResultsCurrent(", hook)
+        helper = react_declarations("searchResultsCurrent")
+        self.assertIn("loading", helper)
+        self.assertIn("resultsQuery", helper)
+
     def test_topbar_field_and_palette_share_one_search_hook(self):
         self.assertIn("useGlobalSearch(", react_declarations("GlobalSearch"))
         self.assertIn("fetch(", react_declarations("useGlobalSearch"))

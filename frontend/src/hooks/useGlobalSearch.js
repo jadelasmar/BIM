@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import { GLOBAL_SEARCH_MIN_QUERY_LENGTH, searchResultsCurrent } from "../utils/globalSearch";
 
-export const GLOBAL_SEARCH_MIN_QUERY_LENGTH = 2;
 const GLOBAL_SEARCH_DEBOUNCE_MS = 250;
 
 // Debounced results of the global search endpoint (/api/stock/search/) for a
 // query: the topbar field and the Ctrl K palette both read it.
 export function useGlobalSearch(endpoint, query) {
   const [groups, setGroups] = useState([]);
+  // The query `groups` were loaded for.
+  const [resultsQuery, setResultsQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const trimmedQuery = query.trim();
@@ -14,6 +16,7 @@ export function useGlobalSearch(endpoint, query) {
   useEffect(() => {
     if (!endpoint || trimmedQuery.length < GLOBAL_SEARCH_MIN_QUERY_LENGTH) {
       setGroups([]);
+      setResultsQuery("");
       setLoading(false);
       setError("");
       return undefined;
@@ -31,6 +34,7 @@ export function useGlobalSearch(endpoint, query) {
         }
         const payload = await response.json();
         setGroups(payload.groups || []);
+        setResultsQuery(trimmedQuery);
         setLoading(false);
       } catch (searchError) {
         if (searchError.name !== "AbortError") {
@@ -52,6 +56,8 @@ export function useGlobalSearch(endpoint, query) {
     error,
     trimmedQuery,
     hasQuery: trimmedQuery.length >= GLOBAL_SEARCH_MIN_QUERY_LENGTH,
-    hasResults: groups.some((group) => group.results.length)
+    hasResults: groups.some((group) => group.results.length),
+    // False while the groups shown are still an earlier query's.
+    resultsCurrent: !endpoint || searchResultsCurrent({ query: trimmedQuery, resultsQuery, loading })
   };
 }

@@ -215,7 +215,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 ### Shared frontend code
 
 - `components/layout/Shell.jsx`: app shell, sidebar, topbar, theme toggle, account menu.
-- `components/search/GlobalSearch.jsx` (topbar field) and `SearchPalette.jsx` (Ctrl K palette, `paletteActions`); both use `hooks/useGlobalSearch.js`.
+- `components/search/GlobalSearch.jsx` (topbar field) and `SearchPalette.jsx` (Ctrl K palette, `paletteActions`); both use `hooks/useGlobalSearch.js` (its pure part, `searchResultsCurrent`, in `utils/globalSearch.js`, tested by `frontend/tests/globalSearch.test.js`).
 - `components/common/`: `display.jsx`, `forms.jsx`, `links.jsx` (`ClickableRow`, `RecordNumberLink`, `EntityLink`, `PartyLink`), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
 - `components/dashboard/`: `KpiGrid.jsx`, `NeedsAttention.jsx`.
 - `components/stock/`: `genericUnits.jsx`, `unitPickers.jsx`.

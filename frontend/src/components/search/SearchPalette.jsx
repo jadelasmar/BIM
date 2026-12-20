@@ -116,7 +116,8 @@ export function SearchPalette({ data, onClose }) {
       setActive((current) => (current - 1 + items.length) % items.length);
     } else if (event.key === "Enter" && items[active]) {
       event.preventDefault();
-      window.location.assign(items[active].href);
+      // The list may still hold the previous query's results: open nothing until the new ones load.
+      if (search.resultsCurrent) window.location.assign(items[active].href);
     } else if (event.key === "Tab") {
       // Focus stays in the dialog: Tab cycles its field and buttons (arrows move in the list).
       const stops = [...event.currentTarget.querySelectorAll("input, button:not([disabled])")];
