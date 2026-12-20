@@ -174,7 +174,7 @@ Django reads these values from the OS environment, or from `backend/.env` if pre
 - `BIM_ADMIN_EMAIL`: recipient for login-page account access requests; defaults to `jad.alasmar@bimpos.com` when unset.
 - `BIM_VITE_DEV_SERVER`
 - `BIM_SKIP_DOTENV`: set to `1` by `run_production.py` only; `settings.py` then does not read `backend/.env`. Do not set it for development.
-- `BIM_IMAP_ENABLED` (default off), `BIM_IMAP_HOST`, `BIM_IMAP_PORT` (default 993), `BIM_IMAP_USER`, `BIM_IMAP_PASSWORD`, `BIM_IMAP_FOLDER`, `BIM_IMAP_ACCEPTED_SENDERS` (comma-separated addresses): the [quotation import](#quotation-import-production-only). Production only; leave them out of a development `.env`.
+- `BIM_IMAP_ENABLED` (default off), `BIM_IMAP_HOST`, `BIM_IMAP_PORT` (default 993), `BIM_IMAP_USER`, `BIM_IMAP_PASSWORD`, `BIM_IMAP_FOLDER`, `BIM_IMAP_ACCEPTED_SENDERS` (comma-separated addresses), `BIM_IMAP_MAX_ATTACHMENT_MB` (default 15; a larger quotation PDF is never parsed and waits for review): the [quotation import](#quotation-import-production-only). Production only; leave them out of a development `.env`.
 
 ## Database Concurrency
 

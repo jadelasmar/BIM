@@ -9,6 +9,7 @@ opened read-only: no mail is ever marked, moved or deleted.
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -104,8 +105,14 @@ class Command(BaseCommand):
     def _import_one(self, mail, label, filename, data):
         """Imports one PDF; returns (counts key, what happened)."""
         # The PDF is read in memory only; just its parsed text goes further.
+        limit_mb = settings.BIM_IMAP_MAX_ATTACHMENT_MB
         try:
-            text, problem = extract_pdf_text(data), ""
+            if len(data) > limit_mb * 1024 * 1024:
+                # Too large to hand to the parser; it waits for review.
+                logger.warning("Quotation %s is over %s MB; not read.", label, limit_mb)
+                text, problem = None, f"The PDF is larger than {limit_mb} MB and was not read."
+            else:
+                text, problem = extract_pdf_text(data), ""
         except PdfTextError as exc:
             text, problem = None, str(exc)
         except Exception:

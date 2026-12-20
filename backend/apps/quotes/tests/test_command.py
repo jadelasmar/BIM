@@ -37,7 +37,10 @@ def make_email(message_id, sender=ACCOUNTING, attachments=(("Quotation Q-42.pdf"
         message["Message-ID"] = message_id
     message.set_content("Please find the quotation attached.")
     for filename, text in attachments:
-        data = make_pdf(text.strip().split("\n")) if text is not None else b"not a pdf"
+        if isinstance(text, bytes):
+            data = text
+        else:
+            data = make_pdf(text.strip().split("\n")) if text is not None else b"not a pdf"
         message.add_attachment(data, maintype="application", subtype="pdf", filename=filename)
     return message.as_bytes()
 
@@ -198,6 +201,20 @@ class ImportQuotationsCommandTests(QuotationTestData):
         self._run(fake)
         self.assertEqual(IncomingQuotation.objects.count(), 2)
         self.assertFalse([call for call in fake.calls if call[:2] == ("uid", "FETCH") and "HEADER" not in call[3]])
+
+    @override_settings(**IMAP_ON, BIM_IMAP_MAX_ATTACHMENT_MB=1)
+    def test_an_oversized_pdf_is_never_parsed(self):
+        oversized = b"%PDF-1.4\n" + b"0" * (1024 * 1024)
+        fake = FakeImap([make_email("<big@example>", attachments=(("Quotation huge.pdf", oversized),))])
+
+        with mock.patch.object(import_command, "extract_pdf_text") as extract:
+            out, _err = self._run(fake)
+
+        extract.assert_not_called()
+        self.assertIn("larger than 1 MB", out)
+        quotation = IncomingQuotation.objects.get()
+        self.assertEqual(quotation.status, "pending")
+        self.assertIn("larger than 1 MB", quotation.problem)
 
     @override_settings(**IMAP_ON)
     def test_a_refused_login_stops_the_run(self):

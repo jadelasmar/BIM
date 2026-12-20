@@ -235,6 +235,8 @@ BIM_IMAP_ACCEPTED_SENDERS = [
     for address in os.environ.get("BIM_IMAP_ACCEPTED_SENDERS", "").split(",")
     if address.strip()
 ]
+# A larger quotation attachment is never parsed; it waits for review instead.
+BIM_IMAP_MAX_ATTACHMENT_MB = int(os.environ.get("BIM_IMAP_MAX_ATTACHMENT_MB", "15") or "15")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
