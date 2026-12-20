@@ -19,3 +19,11 @@ class IncomingQuotationsFrontendTests(SimpleTestCase):
         self.assertIn("data.api.incomingQuotationCreateRequest", page)
         self.assertIn("data.api.incomingQuotationDismiss", page)
         self.assertIn("line_inputs: quotationLinePayload(lines)", page)
+
+    def test_dismiss_reason_is_a_plain_input_not_a_search_bar(self):
+        # A search icon on the reason box read as a filter.
+        row = react_declarations("QuotationRow")
+        self.assertNotIn("<SearchBar", row)
+        self.assertIn("<Input", row)
+        self.assertIn('aria-label="Dismiss reason"', row)
+        self.assertIn("setReason(event.target.value)", row)

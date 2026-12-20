@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Badge, Button, EmptyState, SearchBar, useToast } from "../../../components/ui";
+import { Badge, Button, EmptyState, Input, SearchBar, useToast } from "../../../components/ui";
 import { Shell } from "../../../components/layout/Shell";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { usePartyLookups } from "../../../components/party/partyPickers";
@@ -137,11 +137,12 @@ function QuotationRow({ data, quotation, canReview, partyLookups, products, onCh
       ) : null}
       {dismissing ? (
         <div className="mt-4 flex flex-col gap-3 rounded-panel border border-nexus-line bg-nexus-page p-4 md:flex-row md:items-center">
-          <SearchBar
+          <Input
             className="md:flex-1"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             placeholder="Why it needs no request (optional)"
+            aria-label="Dismiss reason"
           />
           <div className="flex gap-2">
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setDismissing(false)}>
