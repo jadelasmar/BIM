@@ -297,6 +297,8 @@ One-time setup on the production server:
 
 `deploy\import-quotations.ps1` imports `backend\run_production.py` before running the command, so it uses `.env.production` (production database and `BIM_IMAP_*`) and never `backend\.env`, exactly like the service, and it appends each output line to `backend\backups\quotation-import.log` with `OK` or `FAILED`. A failed run exits non-zero, so Task Scheduler's "Last Run Result" shows it. To stop the import, set `BIM_IMAP_ENABLED=false` or disable the task.
 
+**Try it without the mailbox.** `python manage.py import_quotations --from-folder <folder>` imports saved `.eml` files (in Outlook, drag a quotation email to a folder on the desktop) with no login and no `BIM_IMAP_*` settings, from any sender, still only PDFs named `Quotation...`. Run it against the dev database (port 8001, `db.sqlite3`), then open Client Requests and Incoming Quotations to see what was created or is waiting for review. Running it again skips emails it already imported.
+
 The parser was written without a real accounting quotation. When the first real ones arrive, check the Incoming Quotations page: if the client or lines are read wrongly, take the PDF's text (with prices replaced) as a new fixture in `backend/apps/quotes/tests/fixtures.py` and adjust `parser.py`.
 
 ## UI smoke testing (Playwright)

@@ -223,3 +223,50 @@ class ImportQuotationsCommandTests(QuotationTestData):
         with self.assertRaises(CommandError):
             self._run(fake)
         self.assertIn(("logout",), fake.calls)
+
+
+class ImportFromFolderTests(QuotationTestData):
+    """--from-folder rehearses the import from saved .eml files: no mailbox, no login."""
+
+    def _folder_with(self, **files):
+        import tempfile
+        from pathlib import Path
+
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        for name, raw in files.items():
+            (folder / name).write_bytes(raw)
+        return folder
+
+    def _run(self, folder):
+        out, err = StringIO(), StringIO()
+        call_command("import_quotations", from_folder=str(folder), stdout=out, stderr=err)
+        return out.getvalue(), err.getvalue()
+
+    def test_imports_saved_emails_without_any_mailbox_settings(self):
+        folder = self._folder_with(**{"one.eml": make_email("<f1@example>"), "notes.txt": b"ignored"})
+
+        out, _err = self._run(folder)
+
+        self.assertIn("created REQ-", out)
+        self.assertEqual(ClientRequest.objects.get().quotation_number, "Q-2026-0042")
+
+        out, _err = self._run(folder)
+        self.assertEqual(ClientRequest.objects.count(), 1)
+        self.assertIn("0 request(s) created", out)
+
+    def test_any_sender_is_accepted_but_only_quotation_pdfs(self):
+        folder = self._folder_with(
+            **{
+                "a.eml": make_email("<f2@example>", sender="someone@elsewhere.example"),
+                "b.eml": make_email("<f3@example>", attachments=(("Invoice 7.pdf", fixtures.SECTIONED_TABLE),)),
+            }
+        )
+
+        self._run(folder)
+
+        self.assertEqual(ClientRequest.objects.count(), 1)
+
+    def test_missing_folder_is_an_error(self):
+        with self.assertRaises(CommandError):
+            call_command("import_quotations", from_folder="C:/definitely/not/here", stdout=StringIO())

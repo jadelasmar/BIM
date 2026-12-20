@@ -14,7 +14,21 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from ...mailbox import ImapSettings, MailboxError, connect_imap, read_quotation_emails
+import email
+from email import policy
+from pathlib import Path
+
+from ...mailbox import (
+    ImapSettings,
+    MailboxError,
+    QuotationEmail,
+    _received_at,
+    _sender_address,
+    connect_imap,
+    message_key,
+    quotation_attachments,
+    read_quotation_emails,
+)
 from ...pdf_text import PdfTextError, extract_pdf_text
 from ...services import OUTCOME_CREATED, import_quotation, message_already_imported
 
@@ -36,12 +50,45 @@ class Command(BaseCommand):
             default=DEFAULT_DAYS,
             help=f"Look at mail from the last N days (default {DEFAULT_DAYS}).",
         )
+        parser.add_argument(
+            "--from-folder",
+            dest="from_folder",
+            help="Rehearsal: import saved .eml files from this folder instead of the mailbox (no login, any sender).",
+        )
 
     def _say(self, text, level=logging.INFO):
         logger.log(level, text)
         self.stdout.write(text)
 
+    def _read_folder(self, folder):
+        """QuotationEmail for each saved .eml file with a quotation PDF."""
+        path = Path(folder)
+        if not path.is_dir():
+            raise CommandError(f"Folder not found: {folder}")
+        for eml in sorted(path.glob("*.eml")):
+            message = email.message_from_bytes(eml.read_bytes(), policy=policy.default)
+            key = message_key(message)
+            attachments = quotation_attachments(message)
+            if not attachments or message_already_imported(key):
+                continue
+            yield QuotationEmail(
+                message_id=key,
+                sender=_sender_address(message),
+                subject=" ".join(str(message.get("Subject", "")).split()),
+                received_at=_received_at(message),
+                attachments=attachments,
+            )
+
     def handle(self, *args, **options):
+        if options.get("from_folder"):
+            counts = {"created": 0, "pending": 0, "skipped": 0, "failed": 0}
+            for mail in self._read_folder(options["from_folder"]):
+                self._import_mail(mail, counts)
+            self._say(
+                "Quotation import (folder): {created} request(s) created, {pending} waiting for review, "
+                "{skipped} already imported, {failed} failed.".format(**counts)
+            )
+            return
         config = ImapSettings.from_settings()
         if not config.enabled:
             self._say("Quotation import is off (BIM_IMAP_ENABLED is not set). No mail was read.")
