@@ -8,6 +8,7 @@ from django.test import override_settings
 
 from apps.stock.models import ClientRequest
 
+from ..management.commands import import_quotations as import_command
 from ..management.commands.import_quotations import Command
 from ..models import IncomingQuotation
 from . import fixtures
@@ -155,6 +156,48 @@ class ImportQuotationsCommandTests(QuotationTestData):
         self.assertTrue(pending.filter(message_id__startswith="<no-message-id-").exists())
         self.assertIn("could not be read", pending.get(message_id="<bad@example>").problem)
         self.assertFalse(ClientRequest.objects.exists())
+
+    @override_settings(**IMAP_ON)
+    def test_a_failed_pdf_is_tried_again_without_duplicating_its_sibling(self):
+        fake = FakeImap(
+            [
+                make_email(
+                    "<two@example>",
+                    attachments=(
+                        ("Quotation A.pdf", fixtures.QTY_FIRST),
+                        ("Quotation B.pdf", fixtures.SECTIONED_TABLE),
+                    ),
+                )
+            ]
+        )
+        real_import = import_command.import_quotation
+        failing = {"Quotation A.pdf"}
+
+        def flaky_import(**kwargs):
+            if kwargs["attachment_name"] in failing:
+                failing.discard(kwargs["attachment_name"])
+                raise RuntimeError("database is locked")
+            return real_import(**kwargs)
+
+        with mock.patch.object(import_command, "import_quotation", side_effect=flaky_import):
+            out, err = self._run(fake)
+            self.assertIn("1 failed", out)
+            self.assertIn("tried again", err)
+
+            out, _err = self._run(fake)
+
+        self.assertIn("0 failed", out)
+        self.assertEqual(
+            sorted(IncomingQuotation.objects.values_list("attachment_name", flat=True)),
+            ["Quotation A.pdf", "Quotation B.pdf"],
+        )
+        self.assertEqual(ClientRequest.objects.count(), 1)
+
+        # Now the whole email is handled: a third run skips it from its header.
+        fake.calls.clear()
+        self._run(fake)
+        self.assertEqual(IncomingQuotation.objects.count(), 2)
+        self.assertFalse([call for call in fake.calls if call[:2] == ("uid", "FETCH") and "HEADER" not in call[3]])
 
     @override_settings(**IMAP_ON)
     def test_a_refused_login_stops_the_run(self):

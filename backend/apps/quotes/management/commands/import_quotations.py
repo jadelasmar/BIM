@@ -10,7 +10,7 @@ import logging
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from ...mailbox import ImapSettings, MailboxError, connect_imap, read_quotation_emails
@@ -66,8 +66,7 @@ class Command(BaseCommand):
                 client, config.folder, config.senders, since, skip_message_id=message_already_imported
             )
             for mail in emails:
-                for filename, data in mail.attachments:
-                    self._import_one(mail, filename, data, counts)
+                self._import_mail(mail, counts)
         except MailboxError as exc:
             raise CommandError(str(exc)) from exc
         finally:
@@ -80,13 +79,38 @@ class Command(BaseCommand):
             "{skipped} already imported, {failed} failed.".format(**counts)
         )
 
-    def _import_one(self, mail, filename, data, counts):
-        label = f"{mail.message_id} {filename}"
+    def _import_mail(self, mail, counts):
+        """One email's quotation PDFs are kept all together or not at all: the
+        next run skips an email it already knows, so if one PDF fails the others
+        are rolled back and the whole email is read again next time."""
+        results = []
+        with transaction.atomic():
+            for filename, data in mail.attachments:
+                label = f"{mail.message_id} {filename}"
+                results.append((label, *self._import_one(mail, label, filename, data)))
+            failed = any(kind == "failed" for _label, kind, _text in results)
+            if failed:
+                transaction.set_rollback(True)
+        for label, kind, text in results:
+            if kind == "failed":
+                counts["failed"] += 1
+                self.stderr.write(f"{label}: failed; it will be tried again on the next run.")
+            elif failed:
+                self._say(f"{label}: not kept; the email will be read again on the next run.")
+            else:
+                counts[kind] += 1
+                self._say(f"{label}: {text}")
+
+    def _import_one(self, mail, label, filename, data):
+        """Imports one PDF; returns (counts key, what happened)."""
         # The PDF is read in memory only; just its parsed text goes further.
         try:
             text, problem = extract_pdf_text(data), ""
         except PdfTextError as exc:
             text, problem = None, str(exc)
+        except Exception:
+            logger.exception("Quotation import failed for %s", label)
+            return "failed", ""
         try:
             outcome, quotation = import_quotation(
                 message_id=mail.message_id,
@@ -99,20 +123,12 @@ class Command(BaseCommand):
             )
         except IntegrityError:
             # Another run imported it at the same moment.
-            counts["skipped"] += 1
-            self._say(f"{label}: already imported.")
-            return
+            return "skipped", "already imported."
         except Exception:
-            counts["failed"] += 1
             logger.exception("Quotation import failed for %s", label)
-            self.stderr.write(f"{label}: failed; it will be tried again on the next run.")
-            return
+            return "failed", ""
         if outcome == OUTCOME_CREATED:
-            counts["created"] += 1
-            self._say(f"{label}: created {quotation.client_request.request_number}.")
-        elif quotation is not None:
-            counts["pending"] += 1
-            self._say(f"{label}: waiting for review ({quotation.problem}).")
-        else:
-            counts["skipped"] += 1
-            self._say(f"{label}: already imported ({outcome.replace('_', ' ')}).")
+            return "created", f"created {quotation.client_request.request_number}."
+        if quotation is not None:
+            return "pending", f"waiting for review ({quotation.problem})."
+        return "skipped", f"already imported ({outcome.replace('_', ' ')})."
