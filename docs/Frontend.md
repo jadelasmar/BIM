@@ -313,7 +313,7 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 - Updaters: list with Overdue / Planned / Upgraded counts; detail with edit, Edit History and every client grouped Overdue, Planned, Upgraded, Cancelled; **Plan Rollout** for active updaters.
 - Plan Rollout: one planned date or one per client, search, multi-select, "All clients not yet on this updater"; clients who already have it are marked, counted as skipped and listed on the result screen.
 - Client page: **Current version** and the upgrade history (`ClientUpgradeSection`, needs the upgrade view permission).
-- Operations page, Clients group: Add Client Upgrade and Add Updater.
+- Operations page: Add Client Upgrade is one of the four everyday cards; Add Updater is under "Corrections & setup".
 
 ## Clients: markers, filters and pickers
 
@@ -398,6 +398,10 @@ References that link: product name and serial in every record item table (serial
 - The party block also shows Status (and the cancel reason), the delivery Receiver (`receiver_name`, editable on Create Delivery and the delivery Edit Details panel) with its source reservation/repair, the assignment party kind and return details, and the client return Resolution. In print, `:root` is forced to `color-scheme: light` so the page margin is white even from the dark theme.
 - These are operational notes, not invoices: no cost, price, sale price, invoice or PO number is ever read by the note.
 - `PrintNoteButton` is in `components/print/PrintNoteButton.jsx`.
+
+## Operations page
+
+`pages/operations/OperationsPage.jsx` has three tiers: (1) open work (`NeedsAttention`: reservations, temporary assignments, repairs, overdue upgrades); (2) **Everyday**, four big cards for the workflows used daily (Receive Stock, Create Delivery, New Client Request, Add Client Upgrade), each with its live count, a primary New button and a Records link; (3) **More workflows**, one compact list grouped Holds & loans, Repairs & returns, Corrections & setup (Add Unit, Remove Unit, Add Updater), each row with a small New button and Records. To promote a workflow to a big card set `primary: true` and `group: "Daily"` on its entry; keep it to four.
 
 ## Inventory CSV Export
 

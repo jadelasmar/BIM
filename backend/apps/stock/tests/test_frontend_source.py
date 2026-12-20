@@ -825,3 +825,15 @@ class NeedsActionSourceTests(SimpleTestCase):
         row = react_declarations("NeedsActionRow")
         self.assertIn("{item.actionLabel}", row)
         self.assertIn("<Button", row)
+
+    def test_operations_page_has_four_everyday_cards_and_a_compact_list(self):
+        source = (FRONTEND_SRC / "pages" / "operations" / "OperationsPage.jsx").read_text(encoding="utf-8")
+
+        self.assertEqual(source.count("primary: true,"), 4)
+        for title in ("Receive Stock", "Create Delivery", "New Client Request", "Add Client Upgrade"):
+            with self.subTest(title=title):
+                block = source.split(f'title: "{title}"')[0].rsplit("group:", 1)[1]
+                self.assertIn('"Daily"', block.split("\n")[0])
+                self.assertIn("primary: true", block)
+        self.assertIn("More workflows", source)
+        self.assertNotIn("OPERATION_GROUPS", source)

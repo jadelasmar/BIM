@@ -319,6 +319,10 @@ The first time Claude Code opens this project it asks you to approve the project
 
 ## Deployment Notes
 
+### One-off release step: clear scheduled upgrades
+
+Before the new Upgrades week board is used, cancel every scheduled client upgrade (still needed, with a planned date, overdue ones included) with `python manage.py cancel_scheduled_upgrades`. It is a dry run that only prints the count; add `--apply` to cancel them (`--reason "text"` changes the saved reason). It uses the same cancel as the Cancel button, so each record stays in the list as Cancelled with its reason; upgrades with no date and finished upgrades are never touched. The deploy script backs the database up first. Run it once on production after the deploy (with the production environment), then it is not needed again.
+
 - Set a real `DJANGO_SECRET_KEY`.
 - Set `DJANGO_DEBUG=false`.
 - Configure allowed hosts for the target environment.
