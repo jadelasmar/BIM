@@ -79,8 +79,6 @@ def _stat(key, label, value, href, tone=None):
 # A provider returns at most this many rows of a kind (oldest first) plus how
 # many there are; apps.core.dashboard merges, sorts and caps them.
 NEEDS_ACTION_LIMIT = 8
-# A delivery made in the last this many days without a signature is listed.
-UNSIGNED_DELIVERY_DAYS = 7
 
 
 def _action(module, key, title, subtitle, label, since, href, action_label, tone, icon):
@@ -149,32 +147,6 @@ def client_request_actions(user):
                 )
             )
     return rows, total
-
-
-def unsigned_delivery_actions(user):
-    """Completed deliveries of the last few days that nobody signed for."""
-    signed = RecordSignature.objects.filter(record_type="delivery").values("record_id")
-    deliveries = (
-        DeliveryRecord.objects.filter(
-            isactive=True,
-            status=DeliveryRecord.STATUS_COMPLETED,
-            delivery_date__gte=timezone.localdate() - timedelta(days=UNSIGNED_DELIVERY_DAYS),
-        )
-        .exclude(pk__in=signed)
-        .select_related("client")
-    )
-    action_label = "Collect signature" if user.has_perm(stock_constants.ADD_RECORD_SIGNATURE) else "Open"
-    rows = [
-        _action(
-            "operations", f"delivery_unsigned_{delivery.pk}", delivery.delivery_number,
-            delivery.client.name if delivery.client_id else delivery.customer_name,
-            "Delivered, not signed for", delivery.delivery_date,
-            reverse("operations_delivery_detail", kwargs={"pk": delivery.pk}),
-            action_label, "warning", "delivery",
-        )
-        for delivery in deliveries.order_by("delivery_date", "delivery_number")[:NEEDS_ACTION_LIMIT]
-    ]
-    return rows, deliveries.count()
 
 
 def overdue_upgrade_actions(user):
@@ -308,7 +280,6 @@ def operations_dashboard(user):
     actions, action_count = [], 0
     if user.has_perm(stock_constants.VIEW_DELIVERY_RECORD):
         stats.append(_stat("deliveries", "Deliveries", delivery_record_count(), reverse("operations_deliveries")))
-        actions, action_count = unsigned_delivery_actions(user)
 
     if not stats:
         return {"section": None, "attention": attention}

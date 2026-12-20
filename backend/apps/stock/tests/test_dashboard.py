@@ -991,20 +991,16 @@ class NeedsActionTests(ClientRequestTestCase):
 
         self.assertEqual(row["actionLabel"], "Open")
 
-    def test_recent_unsigned_delivery_waits_for_its_signature(self):
-        request = self._received_request()
+    def test_deliveries_never_wait_for_a_signature(self):
+        # Deliveries go to client sites (the app is only reachable in the office)
+        # and sold ones carry an invoice, so a missing signature is not a to-do.
+        self._received_request()
         reservation = self._unit_by_serial("NA-1").reservation_items.get().reservation
         delivery = self._deliver(reservation)
-        old = DeliveryRecord.objects.create(customer_name="Old Co", delivery_date=self.today - timedelta(days=30))
 
         rows = self._actions("view_deliveryrecord", "add_recordsignature")
 
-        row = rows[f"delivery_unsigned_{delivery.pk}"]
-        self.assertEqual(row["actionLabel"], "Collect signature")
-        self.assertEqual(row["href"], f"/operations/deliveries/{delivery.pk}/")
-        self.assertNotIn(f"delivery_unsigned_{old.pk}", rows)
-        # Requests need their own permission.
-        self.assertNotIn(f"client_request_to_deliver_{request.pk}", rows)
+        self.assertNotIn(f"delivery_unsigned_{delivery.pk}", rows)
 
     def test_overdue_upgrade_comes_first(self):
         upgrade = ClientUpgradeRecord.objects.create(
