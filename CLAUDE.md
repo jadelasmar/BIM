@@ -28,8 +28,8 @@ All Django page URLs intentionally render one React shell; React routes; data go
 
 ## Safety
 
-- `C:\Projects\BIM-Release` is production. Develop only in `C:\Projects\BIM`; never edit files in, or run anything against, `BIM-Release` unless the user explicitly asks. Changes reach it by commit and push, then the user runs `deploy.bat`. Never run `deploy.bat` / `rollback.bat` yourself.
-- On this PC **port 8000 is production** (the `BIMNexus` service): never stop, restart, or send test traffic to it. The dev server is **8001**; always pass the port (`python manage.py runserver 8001`), because a bare `runserver` means 8000.
+- `C:\Projects\BIM-Release` is production. Develop only in `C:\Projects\BIM`; never edit files in, or run anything against, `BIM-Release` unless the user explicitly asks. Changes reach it by commit and push, then `deploy.bat` (in `BIM-Release`) pulls, backs up, builds, migrates and restarts the service. You may run `deploy.bat` yourself when the user asks, after the tests have passed and the work is pushed, and you report its output. `rollback.bat` only when the user asks. Never edit files in `BIM-Release` by hand.
+- On this PC **port 8000 is production** (the `BIMNexus` service): never stop, restart, or send test traffic to it, except through `deploy.bat` / `rollback.bat` when the user asks for a deploy or rollback. The dev server is **8001**; always pass the port (`python manage.py runserver 8001`), because a bare `runserver` means 8000.
 - Verify UI with Playwright (MCP) on the dev server `http://127.0.0.1:8001/` (`db.sqlite3`; writes are fine; [throwaway DB optional](docs/Development.md#ui-smoke-testing-playwright)). Never point it at production (`db_prod.sqlite3`). The user logs in; never create users or store credentials.
 - Never edit generated files (`backend/static/frontend/`, `backend/staticfiles/`). `.claude/hooks/guard.mjs` blocks that, and asks before `.status` assignments outside `services.py`.
 
