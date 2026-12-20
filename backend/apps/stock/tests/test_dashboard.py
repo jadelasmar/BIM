@@ -9,6 +9,7 @@ from apps.core.dashboard import build_dashboard
 from ..models import (
     Brand,
     Category,
+    ClientRequest,
     ClientReturnRecord,
     DeliveryRecord,
     IssueRecord,
@@ -856,7 +857,7 @@ class ModuleDashboardTests(TestCase):
 
         self.assertEqual(
             build_dashboard(self._user()),
-            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0},
+            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0, "actionsCover": []},
         )
 
     def test_rows_and_numbers_follow_each_record_permission(self):
@@ -1017,6 +1018,29 @@ class NeedsActionTests(ClientRequestTestCase):
         self.assertEqual(actions[0]["tone"], "danger")
         self.assertEqual(actions[0]["days"], 3)
         self.assertEqual(actions[0]["href"], f"/operations/upgrades/{upgrade.pk}/")
+
+    def test_each_record_counts_once_in_needs_action(self):
+        # Filled from stock before any PO: received (to send to accounting) and
+        # without a PO number, one record that fits two kinds.
+        no_po = self._request()
+        self._reserve(no_po, [self._unit("NA-5")])
+        no_po.refresh_from_db()
+        self.assertEqual((no_po.status, no_po.po_number), (ClientRequest.STATUS_RECEIVED, ""))
+        upgrade = ClientUpgradeRecord.objects.create(
+            client=self.acme, client_name="Acme", upgrade_date=self.today - timedelta(days=3)
+        )
+
+        dashboard = self._dashboard("view_clientrequest", "change_clientrequest", "view_clientupgraderecord")
+
+        request_rows = [row["key"] for row in dashboard["actions"] if row["key"].endswith(f"_{no_po.pk}") and row["module"] == "client_requests"]
+        self.assertEqual(request_rows, [f"client_request_missing_po_{no_po.pk}"])
+        self.assertIn(f"client_upgrade_overdue_{upgrade.pk}", [row["key"] for row in dashboard["actions"]])
+        # The overdue upgrade already has its own action row: its attention row
+        # is listed as covered, so the Command Center does not count it again.
+        self.assertIn("overdue_client_upgrades", [row["key"] for row in dashboard["attention"]])
+        self.assertEqual(dashboard["actionsCover"], ["overdue_client_upgrades"])
+        uncovered = [row for row in dashboard["attention"] if row["key"] not in dashboard["actionsCover"]]
+        self.assertEqual(dashboard["actionsTotal"] + len(uncovered), 2)
 
     def test_the_list_is_capped_with_the_total_kept(self):
         for number in range(12):

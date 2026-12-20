@@ -110,7 +110,7 @@ The Command Center dashboard focuses on stock KPIs, system overview shortcuts, r
 
 A Needs Attention row or module-card stat with no `href` renders as plain text, without hover or chevron (the administrators' backup status has no page to open).
 
-The Command Center's panel is titled "Needs action". Above the count rows it lists one row per record waiting on the team (`dashboard.actions`, at most 8, red first then the longest waiting, with `actionsTotal` for the "And N more" line): record number, client, what it waits for and for how long, and one outline button (`actionLabel`). The rows come from the providers (see [Backend](Backend.md#extending-the-stock-app)); a user without the write permission gets "Open" instead of the action word.
+The Command Center's panel is titled "Needs action". Above the count rows it lists one row per record waiting on the team (`dashboard.actions`, at most 8, red first then the longest waiting, with `actionsTotal` for the "And N more" line): record number, client, what it waits for and for how long, and one outline button (`actionLabel`). The rows come from the providers (see [Backend](Backend.md#extending-the-stock-app)); a user without the write permission gets "Open" instead of the action word. Count rows listed in `dashboard.actionsCover` (the same records as action rows, such as overdue client upgrades) are left out, so each record counts once.
 
 ## Serial Lookup and the search palette
 

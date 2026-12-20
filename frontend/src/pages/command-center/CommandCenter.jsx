@@ -42,6 +42,11 @@ export function CommandCenter({ data }) {
     return () => window.clearInterval(intervalId);
   }, [commandCenterEndpoint, pollIntervalMs, refreshDashboardData]);
 
+  // Attention rows whose records already have a Needs action row are left out,
+  // so each record counts once.
+  const actionsCover = dashboardData.dashboard?.actionsCover || [];
+  const attentionItems = (dashboardData.dashboard?.attention || []).filter((item) => !actionsCover.includes(item.key));
+
   return (
     <Shell data={dashboardData}>
       <header className="mb-5 border-b border-nexus-line pb-4">
@@ -50,7 +55,7 @@ export function CommandCenter({ data }) {
       </header>
       <NeedsAttention
         title="Needs action"
-        items={dashboardData.dashboard?.attention || []}
+        items={attentionItems}
         actions={dashboardData.dashboard?.actions || []}
         actionsTotal={dashboardData.dashboard?.actionsTotal || 0}
       />

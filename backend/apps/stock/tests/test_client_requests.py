@@ -968,5 +968,5 @@ class ClientRequestDashboardTests(ClientRequestTestCase):
 
         self.assertEqual(
             build_dashboard(User.objects.get(pk=user.pk)),
-            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0},
+            {"attention": [], "sections": [], "actions": [], "actionsTotal": 0, "actionsCover": []},
         )

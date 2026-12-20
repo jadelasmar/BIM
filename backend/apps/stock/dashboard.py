@@ -14,7 +14,9 @@ page shows its own rows and per-workflow counts from them).
 A provider may also return "actions" (one row per record waiting on the team:
 {key, module, title, subtitle, label, since, days, href, actionLabel, tone,
 icon}, at most NEEDS_ACTION_LIMIT per kind) and "actionCount" (how many there
-are in all) for the Command Center's Needs action list.
+are in all) for the Command Center's Needs action list, and "actionsCover"
+(keys of its attention rows that count the same records as its actions, which
+the Command Center then leaves out so a record counts once).
 """
 
 from datetime import timedelta
@@ -113,9 +115,12 @@ def client_request_actions(user):
         ClientRequest.STATUS_ORDERED,
         *ClientRequest.READY_STATUSES,
     )
+    # One row per request: a missing PO number comes first, so a received or
+    # invoiced request without one is listed (and counted) only for that.
+    with_po = requests.exclude(po_number="")
     kinds = (
         (
-            "to_accounting", requests.filter(status=ClientRequest.STATUS_RECEIVED), "received_date",
+            "to_accounting", with_po.filter(status=ClientRequest.STATUS_RECEIVED), "received_date",
             "Received, serials not sent to accounting", "Send to accounting", "upload",
             lambda record: _orders_href(record, "to_accounting"),
         ),
@@ -125,7 +130,7 @@ def client_request_actions(user):
             lambda record: reverse("operations_client_request_detail", kwargs={"pk": record.pk}),
         ),
         (
-            "to_deliver", requests.filter(status=ClientRequest.STATUS_INVOICED), "invoice_date",
+            "to_deliver", with_po.filter(status=ClientRequest.STATUS_INVOICED), "invoice_date",
             "Invoiced, ready to deliver", "Deliver", "delivery",
             lambda record: _orders_href(record, "to_deliver"),
         ),
@@ -436,8 +441,13 @@ def clients_dashboard(user):
                     _attention("clients", key, count, one, many, f"{upgrades}?filter={group}", tone, icon)
                 )
 
+    # The overdue upgrades' action rows are the same records as that attention row.
+    cover = ["overdue_client_upgrades"] if action_count else []
     if not stats:
-        return {"section": None, "attention": attention, "actions": actions, "actionCount": action_count}
+        return {
+            "section": None, "attention": attention, "actions": actions, "actionCount": action_count,
+            "actionsCover": cover,
+        }
 
     section = {
         "key": "clients",
@@ -448,4 +458,7 @@ def clients_dashboard(user):
         "linkLabel": "Open Clients",
         "stats": stats,
     }
-    return {"section": section, "attention": attention, "actions": actions, "actionCount": action_count}
+    return {
+        "section": section, "attention": attention, "actions": actions, "actionCount": action_count,
+        "actionsCover": cover,
+    }

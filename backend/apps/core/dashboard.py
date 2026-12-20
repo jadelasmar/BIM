@@ -36,6 +36,7 @@ def build_dashboard(user):
     attention = []
     actions = []
     actions_total = 0
+    actions_cover = []
     for provider in DASHBOARD_PROVIDERS:
         result = provider(user)
         if result.get("section"):
@@ -43,6 +44,7 @@ def build_dashboard(user):
         attention.extend(result.get("attention", []))
         actions.extend(result.get("actions", []))
         actions_total += result.get("actionCount", 0)
+        actions_cover.extend(result.get("actionsCover", []))
     attention.sort(key=lambda item: ATTENTION_TONE_ORDER.get(item["tone"], 2))
     # Needs action: red first, then the longest waiting.
     actions.sort(key=lambda item: (ATTENTION_TONE_ORDER.get(item["tone"], 2), -(item["days"] or 0)))
@@ -51,4 +53,7 @@ def build_dashboard(user):
         "sections": sections,
         "actions": actions[:NEEDS_ACTION_LIMIT],
         "actionsTotal": actions_total,
+        # Attention rows whose records are already Needs action rows: the
+        # Command Center leaves them out (the Operations page still shows them).
+        "actionsCover": [key for key in actions_cover if any(item["key"] == key for item in attention)],
     }

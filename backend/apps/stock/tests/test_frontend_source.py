@@ -807,6 +807,8 @@ class NeedsActionSourceTests(SimpleTestCase):
         command_center = react_declarations("CommandCenter")
         self.assertIn('title="Needs action"', command_center)
         self.assertIn("dashboardData.dashboard?.actions", command_center)
+        # Attention rows already shown as action rows are not counted twice.
+        self.assertIn("actionsCover.includes(item.key)", command_center)
 
         row = react_declarations("NeedsActionRow")
         self.assertIn("{item.actionLabel}", row)
