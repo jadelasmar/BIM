@@ -2,13 +2,10 @@ import { useEffect, useState } from "react";
 import { Plus, Save, X } from "../../../constants/icons";
 import { Button, DateInput, SearchBar, useToast } from "../../../components/ui";
 import { AvailableCount } from "../../../components/common/AvailableCount";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { Field, TextInput, CompactField } from "../../../components/common/forms";
-import {
-  usePartyLookups,
-  supplierPayload,
-  pendingNamedPartyCreator
-} from "../../../components/party/partyPickers";
+import { usePartyLookups, pendingNamedPartyCreator } from "../../../components/party/partyPickers";
+import { LineSupplierFields } from "../../../components/common/SupplierOrderBlocks";
+import { lineSuppliersPayload } from "../../../utils/requestSuppliers";
 import { QuickAddProductModal } from "../../../components/product/QuickAddProductModal";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
@@ -189,7 +186,6 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
     poApprovedDate: record.po_approved_date || "",
     poNumber: record.po_number || "",
     orderDate: record.order_date || "",
-    supplier: record.supplier ? String(record.supplier) : "",
     expectedDate: record.expected_date || "",
     accountingSentDate: record.accounting_sent_date || "",
     invoiceNumber: record.invoice_number || "",
@@ -205,6 +201,9 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
   }));
   const [form, setForm] = useState(original);
   const [lines, setLines] = useState(originalLines);
+  // Each line's supplier once ordered: { line id: supplier id }.
+  const originalSuppliers = Object.fromEntries(record.lines.map((line) => [line.id, line.supplier ? String(line.supplier) : ""]));
+  const [lineSuppliers, setLineSuppliers] = useState(originalSuppliers);
   const partyLookups = usePartyLookups(data, { clients: true, suppliers: true });
   const catalogue = useProductCatalogue(data);
   const { showError } = useToast();
@@ -213,7 +212,10 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
   const withCurrent = (list, id, name) =>
     id && !list.some((item) => item.id === id) ? [...list, { id, name }] : list;
   const clients = withCurrent(partyLookups.clients, record.client, record.client_name);
-  const suppliers = withCurrent(partyLookups.suppliers, record.supplier, record.supplier_name);
+  const suppliers = record.lines.reduce(
+    (list, line) => withCurrent(list, line.supplier, line.supplier_name),
+    partyLookups.suppliers
+  );
 
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -236,10 +238,8 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
       send("poApprovedDate", "po_approved_date", "PO Approved Date");
       send("poNumber", "po_number", "PO Number");
       send("orderDate", "order_date", "Order Date");
-      if (changed("supplier")) {
-        if (!form.supplier) throw new Error("Supplier is required.");
-        Object.assign(payload, supplierPayload(form.supplier, suppliers, "supplier", "supplier_name_input"));
-      }
+      const changedSuppliers = record.lines.filter((line) => lineSuppliers[line.id] !== originalSuppliers[line.id]);
+      if (changedSuppliers.length) payload.line_suppliers = lineSuppliersPayload(changedSuppliers, lineSuppliers, suppliers);
       if (changed("expectedDate")) {
         if (!form.expectedDate) throw new Error("A saved Expected Date cannot be cleared here. Step back to remove it.");
         payload.expected_date = form.expectedDate;
@@ -313,15 +313,15 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
             <Field label="Order Date" required>
               <DateInput value={form.orderDate} onChange={(value) => updateField("orderDate", value)} />
             </Field>
-            <SearchableCreatableSelect
-              label="Supplier"
-              required
-              value={form.supplier}
-              onChange={(value) => updateField("supplier", value)}
-              options={suppliers}
-              onCreate={pendingNamedPartyCreator(partyLookups.suppliers, partyLookups.setSuppliers)}
-              placeholder="Search or create supplier..."
-            />
+            <div className="md:col-span-2">
+              <LineSupplierFields
+                lines={record.lines}
+                choices={lineSuppliers}
+                onChange={(lineId, value) => setLineSuppliers((current) => ({ ...current, [lineId]: value }))}
+                suppliers={suppliers}
+                setSuppliers={partyLookups.setSuppliers}
+              />
+            </div>
             <Field label="Expected Date">
               <DateInput value={form.expectedDate} onChange={(value) => updateField("expectedDate", value)} />
             </Field>

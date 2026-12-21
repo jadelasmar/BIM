@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "../../constants/icons";
 import { Button, DateInput, useToast } from "../../components/ui";
-import { Field, TextInput } from "../../components/common/forms";
+import { Field, SelectInput, TextInput } from "../../components/common/forms";
 import { AvailableCount } from "../../components/common/AvailableCount";
 import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
@@ -10,7 +10,15 @@ import { ShareActions } from "../../components/common/ShareActions";
 import { usePartyLookups, supplierPayload, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { formatCount, todayLocal } from "../../utils/formatters";
-import { askAccountingForPoMessage, supplierPoMessage } from "../../utils/shareMessages";
+import { askAccountingForPoMessage } from "../../utils/shareMessages";
+import {
+  defaultLineSuppliers,
+  firstWaitingSupplierId,
+  groupLinesBySupplier,
+  lineSuppliersPayload,
+  outstandingLinesFor
+} from "../../utils/requestSuppliers";
+import { LineSupplierFields, SupplierOrderBlocks } from "../../components/common/SupplierOrderBlocks";
 import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
 
 // The side panel every step opens in: a solid drawer on the right (full
@@ -208,27 +216,29 @@ export function RecordPoPanel({ data, record, onClose, onDone }) {
 }
 
 export function OrderFromSupplierPanel({ data, record, onClose, onDone }) {
-  const [form, setForm] = useState({ date: todayLocal(), supplier: "", expectedDate: "" });
+  const [form, setForm] = useState({ date: todayLocal(), expectedDate: "" });
+  const [choices, setChoices] = useState(() => defaultLineSuppliers(record));
   const lookups = usePartyLookups(data, { suppliers: true });
   const [busy, save] = useOrderSave(onDone);
   const update = (name, value) => setForm((current) => ({ ...current, [name]: value }));
-  const supplier = lookups.suppliers.find((option) => String(option.id) === String(form.supplier));
+  // A line already filled from stock needs no supplier.
+  const lines = record.lines.filter((line) => line.outstanding > 0);
+  const groups = groupLinesBySupplier(lines, lookups.suppliers, choices);
   return (
     <OrderPanel
       title="Order"
       record={record}
-      description="Who the items are ordered from and when they should arrive."
+      description="Who each item is ordered from and when it should arrive. Items from different suppliers are ordered separately."
       onClose={onClose}
       footer={
         <OrderSaveButton
           busy={busy}
           onClick={() =>
             save(async () => {
-              if (!form.supplier) throw new Error("Choose the supplier.");
               await advanceOrder(data, record, {
                 to_stage: "ordered",
                 order_date: form.date || null,
-                ...supplierPayload(form.supplier, lookups.suppliers, "supplier", "supplier_name_input"),
+                line_suppliers: lineSuppliersPayload(lines, choices, lookups.suppliers),
                 expected_date: form.expectedDate || null
               });
               return "Marked as ordered.";
@@ -244,40 +254,17 @@ export function OrderFromSupplierPanel({ data, record, onClose, onDone }) {
         <Field label="Order Date" required>
           <DateInput value={form.date} onChange={(value) => update("date", value)} />
         </Field>
-        <SearchableCreatableSelect
-          label="Supplier"
-          required
-          value={form.supplier}
-          onChange={(value) => update("supplier", value)}
-          options={lookups.suppliers}
-          onCreate={pendingNamedPartyCreator(lookups.suppliers, lookups.setSuppliers)}
-          placeholder="Search or create supplier..."
+        <LineSupplierFields
+          lines={lines}
+          choices={choices}
+          onChange={(lineId, value) => setChoices((current) => ({ ...current, [lineId]: value }))}
+          suppliers={lookups.suppliers}
+          setSuppliers={lookups.setSuppliers}
         />
         <Field label="Expected Date">
           <DateInput value={form.expectedDate} onChange={(value) => update("expectedDate", value)} />
         </Field>
-        {supplier ? (
-          <section aria-label="Draft PO email to supplier">
-            <h3 className="mb-1 text-sm font-semibold text-white">Draft PO email to supplier</h3>
-            <p className="mb-2 text-xs text-zinc-400">
-              A draft to {supplier.name} with the PO number and the quantities to order. You press Send.
-            </p>
-            <ShareActions
-              {...supplierPoMessage({
-                supplierName: supplier.name,
-                poNumber: record.po_number,
-                requestNumber: record.request_number,
-                lines: record.lines.map((line) => ({ product: line.product_name, quantity: line.outstanding }))
-              })}
-              email={supplier.email}
-              phone={supplier.phone}
-              recipientRequired
-              missingEmail="This supplier has no email. Add it on the supplier's page."
-              missingPhone="This supplier has no phone number. Add it on the supplier's page."
-              copyLabel="PO message copied."
-            />
-          </section>
-        ) : null}
+        <SupplierOrderBlocks groups={groups} record={record} intro="A draft per supplier with the PO number and its quantities. You press Send." />
       </div>
     </OrderPanel>
   );
@@ -408,20 +395,24 @@ function SerialEntry({ serials, onChange, max }) {
 // through the same endpoint as Receive Stock, each line linked to its request
 // line, so the units are reserved for the client on arrival.
 export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
-  const open = record.lines.filter((line) => line.outstanding > 0);
+  const allOpen = record.lines.filter((line) => line.outstanding > 0);
   const lookups = usePartyLookups(data, { suppliers: true });
-  const suppliers =
-    record.supplier && !lookups.suppliers.some((supplier) => supplier.id === record.supplier)
-      ? [...lookups.suppliers, { id: record.supplier, name: record.supplier_name }]
-      : lookups.suppliers;
+  // A request bought from several suppliers: the delivery that arrived is one
+  // supplier's, so only that supplier's outstanding lines are listed. Without
+  // line suppliers (old rows) every supplier can be chosen and every line shows.
+  const requestSuppliers = record.suppliers || [];
+  const suppliers = requestSuppliers.length
+    ? requestSuppliers.map((supplier) => lookups.suppliers.find((found) => found.id === supplier.id) || supplier)
+    : lookups.suppliers;
   const [form, setForm] = useState({
     date: todayLocal(),
-    supplier: record.supplier ? String(record.supplier) : "",
+    supplier: firstWaitingSupplierId(record),
     poNumber: record.po_number || "",
     notes: ""
   });
+  const open = requestSuppliers.length ? outstandingLinesFor(record, form.supplier) : allOpen;
   const [lines, setLines] = useState(() =>
-    Object.fromEntries(open.map((line) => [line.id, { quantity: line.outstanding, serials: [] }]))
+    Object.fromEntries(allOpen.map((line) => [line.id, { quantity: line.outstanding, serials: [] }]))
   );
   // One key per panel: a double click or retry cannot create two receipts.
   const idempotencyKey = useMemo(() => `rcv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, []);
@@ -478,23 +469,47 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
       }
     >
       <div className="grid gap-5">
+        {requestSuppliers.length ? (
+          <SupplierOrderBlocks
+            groups={groupLinesBySupplier(allOpen, lookups.suppliers)}
+            record={record}
+            intro="What each supplier still owes. Resend the order if you need to chase it."
+          />
+        ) : null}
         <Field label="Received Date" required>
           <DateInput value={form.date} onChange={(value) => update("date", value)} />
         </Field>
-        <SearchableCreatableSelect
-          label="Supplier"
-          required
-          value={form.supplier}
-          onChange={(value) => update("supplier", value)}
-          options={suppliers}
-          onCreate={pendingNamedPartyCreator(lookups.suppliers, lookups.setSuppliers)}
-          placeholder="Search or create supplier..."
-        />
+        {requestSuppliers.length ? (
+          <Field label="Delivery From" required>
+            <SelectInput
+              value={form.supplier}
+              onChange={(value) => update("supplier", value)}
+              options={suppliers.map((supplier) => [String(supplier.id), supplier.name])}
+              placeholder="Choose the supplier"
+            />
+          </Field>
+        ) : (
+          <SearchableCreatableSelect
+            label="Supplier"
+            required
+            value={form.supplier}
+            onChange={(value) => update("supplier", value)}
+            options={suppliers}
+            onCreate={pendingNamedPartyCreator(lookups.suppliers, lookups.setSuppliers)}
+            placeholder="Search or create supplier..."
+          />
+        )}
+        {requestSuppliers.length > 1 ? (
+          <p className="-mt-3 text-xs text-zinc-400">
+            This order is bought from several suppliers. Receive one supplier's delivery at a time; the request moves on when every item has arrived.
+          </p>
+        ) : null}
         <Field label="PO Number">
           <TextInput value={form.poNumber} onChange={(value) => update("poNumber", value)} />
         </Field>
         <section aria-label="Items">
           <h3 className="mb-2 text-sm font-semibold text-white">Items</h3>
+          {open.length ? null : <p className="text-sm text-zinc-400">Nothing is outstanding from this supplier.</p>}
           <ul className="divide-y divide-nexus-line rounded-lg border border-nexus-line">
             {open.map((line) => {
               const { quantity, serials } = lines[line.id];

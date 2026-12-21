@@ -279,6 +279,7 @@ Display formatting helpers for counts, dates, and currency.
 - `apiErrors.js` (`firstApiError`), `navigation.js` (`navigateAfterDelay`).
 - `clientRequests.js` (stages, filters, links), `upgrades.js` (week days, Share week and Upgraded report text and CSV rows), `csv.js` (`downloadCsv`, used by Inventory and the Upgraded report).
 - `shareMessages.js`: pure message drafts (`shareLinks` for `mailto:` / `wa.me`, `supplierPoMessage`, `clientSerialsMessage`); rendered by `components/common/ShareActions.jsx`; unit tests in `frontend/tests/shareMessages.test.js`.
+- `requestSuppliers.js`: per-supplier grouping, order messages and payloads for a request bought from several suppliers; used with `components/common/SupplierOrderBlocks.jsx`; unit tests in `frontend/tests/requestSuppliers.test.js`.
 
 ### `frontend/src/assets/brand/`
 

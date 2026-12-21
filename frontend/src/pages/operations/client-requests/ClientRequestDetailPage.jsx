@@ -4,6 +4,7 @@ import Icon from "../../../components/common/Icon";
 import { Button, useToast } from "../../../components/ui";
 import { workflowMeta } from "../../../constants/uiRegistry";
 import { formatCount, formatDate } from "../../../utils/formatters";
+import { RequestSupplierBlocks } from "../../../components/common/SupplierOrderBlocks";
 import { DetailRow, Status, PanelHeader, SectionTitle } from "../../../components/common/display";
 import { EntityLink } from "../../../components/common/links";
 import { Shell } from "../../../components/layout/Shell";
@@ -200,6 +201,12 @@ export function ClientRequestDetailPage({ data }) {
                 {isCancelled ? <DetailRow label="Cancel Reason" value={record.cancel_reason || "-"} /> : null}
               </dl>
             </section>
+
+            {record.status === "ordered" && record.suppliers?.length ? (
+              <section className="rounded-panel border border-nexus-line bg-nexus-panel p-5">
+                <RequestSupplierBlocks data={data} record={record} />
+              </section>
+            ) : null}
 
             <ClientRequestLinkedTable
               title="Reservations"

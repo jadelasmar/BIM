@@ -5,15 +5,12 @@ import { Button, DateInput, SearchBar, useToast } from "../../../components/ui";
 import { workflowMeta } from "../../../constants/uiRegistry";
 import { formatCount, formatDate, todayLocal } from "../../../utils/formatters";
 import { AvailableCount } from "../../../components/common/AvailableCount";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { Status, PanelHeader } from "../../../components/common/display";
 import { Field, TextInput } from "../../../components/common/forms";
 import { productHref, EntityLink, RecordNumberLink, ClickableRow } from "../../../components/common/links";
-import {
-  usePartyLookups,
-  supplierPayload,
-  pendingNamedPartyCreator
-} from "../../../components/party/partyPickers";
+import { usePartyLookups } from "../../../components/party/partyPickers";
+import { LineSupplierFields } from "../../../components/common/SupplierOrderBlocks";
+import { defaultLineSuppliers, lineSuppliersPayload } from "../../../utils/requestSuppliers";
 import {
   findUnitBySerial,
   buildUnitPickerRows,
@@ -34,7 +31,9 @@ export function ClientRequestStageTrack({ record }) {
     po_approved: [date(record.po_approved_date), record.po_number ? `PO ${record.po_number}` : ""],
     ordered: [
       date(record.order_date),
-      record.supplier ? <EntityLink href={`/suppliers/${record.supplier}/`}>{record.supplier_name}</EntityLink> : "",
+      ...(record.suppliers || []).map((supplier) => (
+        <EntityLink key={supplier.id} href={`/suppliers/${supplier.id}/`}>{supplier.name}</EntityLink>
+      )),
       record.expected_date ? `Expected ${date(record.expected_date)}` : ""
     ],
     received: [date(record.received_date), record.received_date && record.filled_from_stock ? "Filled from stock" : ""],
@@ -92,13 +91,17 @@ export function ClientRequestStageTrack({ record }) {
 export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
   const step = CLIENT_REQUEST_NEXT_STEPS[record.status];
   const canEdit = Boolean(data.permissions?.canEditClientRequest);
-  const [form, setForm] = useState({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "", invoiceNumber: "" });
+  const [form, setForm] = useState({ date: todayLocal(), poNumber: "", expectedDate: "", invoiceNumber: "" });
+  // Each line still to buy has its own supplier: { line id: supplier id }.
+  const [lineSuppliers, setLineSuppliers] = useState(() => defaultLineSuppliers(record));
+  const toBuy = record.lines.filter((line) => line.outstanding > 0);
   const partyLookups = usePartyLookups(data, { suppliers: true, enabled: canEdit && record.status === "po_approved" });
   const receiveHref = `${data.routes.receiveStock}?request=${record.id}`;
   const activeReservations = (record.reservations || []).filter((reservation) => reservation.status === "active");
 
   useEffect(() => {
-    setForm({ date: todayLocal(), poNumber: "", supplier: "", expectedDate: "", invoiceNumber: "" });
+    setForm({ date: todayLocal(), poNumber: "", expectedDate: "", invoiceNumber: "" });
+    setLineSuppliers(defaultLineSuppliers(record));
   }, [record.status]);
 
   function updateField(name, value) {
@@ -114,7 +117,7 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
     }
     if (step.toStage === "ordered") {
       payload.order_date = form.date || null;
-      Object.assign(payload, supplierPayload(form.supplier, partyLookups.suppliers, "supplier", "supplier_name_input"));
+      payload.line_suppliers = lineSuppliersPayload(toBuy, lineSuppliers, partyLookups.suppliers);
       payload.expected_date = form.expectedDate || null;
     }
     if (step.toStage === "sent_to_accounting") payload.accounting_sent_date = form.date || null;
@@ -203,14 +206,12 @@ export function ClientRequestNextStep({ data, record, busy, onAdvance }) {
         ) : null}
         {step.toStage === "ordered" ? (
           <>
-            <SearchableCreatableSelect
-              label="Supplier"
-              required
-              value={form.supplier}
-              onChange={(value) => updateField("supplier", value)}
-              options={partyLookups.suppliers}
-              onCreate={pendingNamedPartyCreator(partyLookups.suppliers, partyLookups.setSuppliers)}
-              placeholder="Search or create supplier..."
+            <LineSupplierFields
+              lines={toBuy}
+              choices={lineSuppliers}
+              onChange={(lineId, value) => setLineSuppliers((current) => ({ ...current, [lineId]: value }))}
+              suppliers={partyLookups.suppliers}
+              setSuppliers={partyLookups.setSuppliers}
             />
             <Field label="Expected Date">
               <DateInput value={form.expectedDate} onChange={(value) => updateField("expectedDate", value)} />

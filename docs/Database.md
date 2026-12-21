@@ -491,7 +491,7 @@ Fields:
 - `request_date`, `reference` (free text, e.g. the email subject), `quotation_number` (our quotation's number, a reference), `handled_by` (optional user; no longer shown or set by the UI, kept so old data survives), `notes`
 - `status`
 - `po_sent_date`, `po_approved_date`, `po_number` (accounting's purchase order, stored as a reference)
-- `order_date`, `supplier` (protected), `expected_date`
+- `order_date`, `supplier` (protected; the summary of the lines' suppliers, see ClientRequestLine), `expected_date`
 - `received_date`, `filled_from_stock`, `delivered_date` (set by `services.sync_client_request()`, never by hand)
 - `accounting_sent_date`, `invoice_number`, `invoice_date` (migration `0054`; references only, no amounts)
 - `cancel_reason`, `cancelled_at`, `cancelled_by`
@@ -507,9 +507,11 @@ Rules:
 
 ### ClientRequestLine
 
-Fields: `request`, `product` (protected), `quantity`, `isactive`, `crdate`.
+Fields: `request`, `product` (protected), `quantity`, `supplier` (optional, set null on delete; migration `0055`), `isactive`, `crdate`.
 
 Rules:
+
+- `supplier` is who this line is bought from, chosen when the request is ordered, so one request can be bought from several suppliers (POS from one, a printer from another). `ClientRequest.supplier` stays as the summary: the supplier every supplied line shares, else empty. A line already filled from stock needs none. Migration `0055` copied the request-level supplier onto the lines of existing requests; a request whose lines have none still reads as bought from its own supplier (`selectors.client_request_stock`, `services._effective_line_suppliers`). No prices are stored.
 
 - One active line per product per request. Removing a line deactivates it.
 - `ReservationItem.request_line` and `ReceivingItem.request_line` (nullable, protected) are the only links between a request and stock records. Reservations, receivings, deliveries and per-line progress are derived from them.

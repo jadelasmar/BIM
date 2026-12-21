@@ -13,6 +13,7 @@ from .test_orders_board import OrdersApiTestCase
 SHARE_HELPER = FRONTEND_SRC / "utils" / "shareMessages.js"
 NODE_TESTS = [
     PROJECT_ROOT / "frontend" / "tests" / "shareMessages.test.js",
+    PROJECT_ROOT / "frontend" / "tests" / "requestSuppliers.test.js",
     PROJECT_ROOT / "frontend" / "tests" / "csv.test.js",
     PROJECT_ROOT / "frontend" / "tests" / "globalSearch.test.js",
 ]
@@ -53,9 +54,12 @@ class ShareMessagesHelperTests(OrdersApiTestCase):
         self.assertIn("<ShareActions", accounting)
         self.assertIn("accountingListText(record)", accounting)
         self.assertNotIn("accountingMailto", accounting)
+        # The PO drafts are one block per supplier (SupplierOrderBlocks).
         order = react_declarations("OrderFromSupplierPanel")
-        self.assertIn("<ShareActions", order)
-        self.assertIn("supplierPoMessage(", order)
+        self.assertIn("<SupplierOrderBlocks", order)
+        blocks = react_declarations("SupplierOrderBlocks")
+        self.assertIn("<ShareActions", blocks)
+        self.assertIn("supplierPoMessage(", react_declarations("supplierGroupMessage"))
         deliver = react_declarations("DeliverOrderPanel")
         self.assertIn("<ShareActions", deliver)
         self.assertIn("clientSerialsMessage(", deliver)

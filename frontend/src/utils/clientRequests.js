@@ -1,5 +1,6 @@
 import { formatDate } from "./formatters";
 import { firstApiError } from "./apiErrors";
+import { suppliersLabel, waitingSuppliersText } from "./requestSuppliers";
 
 // Client requests: one request tracked from the client's email to delivery. The
 // stages up to Ordered, and Sent to accounting and Invoiced after Received, are
@@ -75,7 +76,7 @@ export function clientRequestStanding(record) {
     case "po_approved":
       return `PO ${record.po_number}, approved ${formatDate(record.po_approved_date)}`;
     case "ordered":
-      return `${record.supplier_name || "Supplier"}, expected ${formatDate(record.expected_date)}`;
+      return `${waitingSuppliersText(record) || suppliersLabel(record) || "Supplier"}, expected ${formatDate(record.expected_date)}`;
     case "received":
       return `${record.filled_from_stock ? "Ready from stock" : "Received"} ${formatDate(record.received_date)}`;
     case "sent_to_accounting":

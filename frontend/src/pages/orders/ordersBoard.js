@@ -87,6 +87,8 @@ export function orderMatchesSearch(record, query) {
     record.po_number,
     record.invoice_number,
     record.supplier_name,
+    ...(record.suppliers || []).map((supplier) => supplier.name),
+    ...record.lines.map((line) => line.supplier_name),
     ...record.lines.map((line) => line.product_name),
     ...(record.units || []).map((unit) => unit.serial_number)
   ]
