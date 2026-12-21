@@ -18,7 +18,6 @@ from .services import client_relation_counts
 RATIO_MIN = 0.85
 BUCKET_MAX = 400  # a key shared by more clients than this (a very common word) is skipped
 _PAREN_NUMBER = re.compile(r"\(\s*(\d+)\s*\)\s*$")
-_TRAILING_NUMBER = re.compile(r"^(.*?)[\s#-]*(\d+)$")
 
 
 def _words(text):
