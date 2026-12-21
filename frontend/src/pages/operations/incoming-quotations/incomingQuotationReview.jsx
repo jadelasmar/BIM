@@ -28,10 +28,12 @@ export function quotationLinePayload(lines) {
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new Error(`Quantity must be at least 1${line.description ? ` for ${line.description}` : ""}.`);
     }
-    totals.set(line.product, (totals.get(line.product) || 0) + quantity);
+    const seen = totals.get(line.product);
+    // The first wording per product is sent so the next quotation matches by itself.
+    totals.set(line.product, { quantity: (seen?.quantity || 0) + quantity, description: seen?.description || line.description || "" });
   }
   if (!totals.size) throw new Error("Pick the product for at least one line.");
-  return [...totals].map(([product, quantity]) => ({ product: Number(product), quantity }));
+  return [...totals].map(([product, { quantity, description }]) => ({ product: Number(product), quantity, description }));
 }
 
 const MAX_SUGGESTIONS = 3;

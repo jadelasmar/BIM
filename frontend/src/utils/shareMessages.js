@@ -122,7 +122,7 @@ export function replySubject(subject) {
 }
 
 // The reply to accounting's quotation email, asking for the client's PO. Lines
-// are { product, quantity }: names and quantities only, never prices.
+// are { product, quantity }: names and quantities only, no money fields.
 export function askAccountingForPoMessage({ sourceEmail = null, clientName = "", quotationNumber = "", lines = [] }) {
   const items = lines.filter((line) => Number(line.quantity) > 0).map((line) => `- ${line.quantity} × ${line.product}`);
   const body = [
