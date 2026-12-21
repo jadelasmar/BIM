@@ -9,28 +9,15 @@ opened read-only: no mail is ever marked, moved or deleted.
 import logging
 from datetime import timedelta
 
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-import email
-from email import policy
 from pathlib import Path
 
-from ...mailbox import (
-    ImapSettings,
-    MailboxError,
-    QuotationEmail,
-    _received_at,
-    _sender_address,
-    connect_imap,
-    message_key,
-    quotation_attachments,
-    read_quotation_emails,
-)
-from ...pdf_text import PdfTextError, extract_pdf_text
-from ...services import OUTCOME_CREATED, import_quotation, message_already_imported
+from ...emailfile import EmailFileError, read_email_file
+from ...mailbox import ImapSettings, MailboxError, connect_imap, read_quotation_emails
+from ...importer import import_email
+from ...services import message_already_imported
 
 logger = logging.getLogger("apps.quotes.import")
 
@@ -53,36 +40,34 @@ class Command(BaseCommand):
         parser.add_argument(
             "--from-folder",
             dest="from_folder",
-            help="Rehearsal: import saved .eml files from this folder instead of the mailbox (no login, any sender).",
+            help="Rehearsal: import saved .eml / .msg files from this folder instead of the mailbox (no login, any sender).",
         )
 
     def _say(self, text, level=logging.INFO):
         logger.log(level, text)
         self.stdout.write(text)
 
-    def _read_folder(self, folder):
-        """QuotationEmail for each saved .eml file with a quotation PDF."""
+    def _read_folder(self, folder, counts):
+        """QuotationEmail for each saved .eml or .msg file with a quotation PDF."""
         path = Path(folder)
         if not path.is_dir():
             raise CommandError(f"Folder not found: {folder}")
-        for eml in sorted(path.glob("*.eml")):
-            message = email.message_from_bytes(eml.read_bytes(), policy=policy.default)
-            key = message_key(message)
-            attachments = quotation_attachments(message)
-            if not attachments or message_already_imported(key):
+        files = sorted(file for file in path.iterdir() if file.suffix.lower() in (".eml", ".msg"))
+        for file in files:
+            try:
+                mail = read_email_file(file.name, file.read_bytes())
+            except (EmailFileError, OSError) as exc:
+                counts["failed"] += 1
+                self.stderr.write(f"{file.name}: {exc}")
                 continue
-            yield QuotationEmail(
-                message_id=key,
-                sender=_sender_address(message),
-                subject=" ".join(str(message.get("Subject", "")).split()),
-                received_at=_received_at(message),
-                attachments=attachments,
-            )
+            if mail is None or not mail.attachments or message_already_imported(mail.message_id):
+                continue
+            yield mail
 
     def handle(self, *args, **options):
         if options.get("from_folder"):
             counts = {"created": 0, "pending": 0, "skipped": 0, "failed": 0}
-            for mail in self._read_folder(options["from_folder"]):
+            for mail in self._read_folder(options["from_folder"], counts):
                 self._import_mail(mail, counts)
             self._say(
                 "Quotation import (folder): {created} request(s) created, {pending} waiting for review, "
@@ -128,61 +113,15 @@ class Command(BaseCommand):
         )
 
     def _import_mail(self, mail, counts):
-        """One email's quotation PDFs are kept all together or not at all: the
-        next run skips an email it already knows, so if one PDF fails the others
-        are rolled back and the whole email is read again next time."""
-        results = []
-        with transaction.atomic():
-            for filename, data in mail.attachments:
-                label = f"{mail.message_id} {filename}"
-                results.append((label, *self._import_one(mail, label, filename, data)))
-            failed = any(kind == "failed" for _label, kind, _text in results)
-            if failed:
-                transaction.set_rollback(True)
-        for label, kind, text in results:
+        results = import_email(mail)
+        for result in results:
+            label = f"{mail.message_id} {result['attachment']}"
+            kind = result["outcome"]
             if kind == "failed":
                 counts["failed"] += 1
                 self.stderr.write(f"{label}: failed; it will be tried again on the next run.")
-            elif failed:
+            elif result["rolled_back"]:
                 self._say(f"{label}: not kept; the email will be read again on the next run.")
             else:
                 counts[kind] += 1
-                self._say(f"{label}: {text}")
-
-    def _import_one(self, mail, label, filename, data):
-        """Imports one PDF; returns (counts key, what happened)."""
-        # The PDF is read in memory only; just its parsed text goes further.
-        limit_mb = settings.BIM_IMAP_MAX_ATTACHMENT_MB
-        try:
-            if len(data) > limit_mb * 1024 * 1024:
-                # Too large to hand to the parser; it waits for review.
-                logger.warning("Quotation %s is over %s MB; not read.", label, limit_mb)
-                text, problem = None, f"The PDF is larger than {limit_mb} MB and was not read."
-            else:
-                text, problem = extract_pdf_text(data), ""
-        except PdfTextError as exc:
-            text, problem = None, str(exc)
-        except Exception:
-            logger.exception("Quotation import failed for %s", label)
-            return "failed", ""
-        try:
-            outcome, quotation = import_quotation(
-                message_id=mail.message_id,
-                attachment_name=filename,
-                sender=mail.sender,
-                subject=mail.subject,
-                received_at=mail.received_at,
-                text=text,
-                problem=problem,
-            )
-        except IntegrityError:
-            # Another run imported it at the same moment.
-            return "skipped", "already imported."
-        except Exception:
-            logger.exception("Quotation import failed for %s", label)
-            return "failed", ""
-        if outcome == OUTCOME_CREATED:
-            return "created", f"created {quotation.client_request.request_number}."
-        if quotation is not None:
-            return "pending", f"waiting for review ({quotation.problem})."
-        return "skipped", f"already imported ({outcome.replace('_', ' ')})."
+                self._say(f"{label}: {result['text']}")

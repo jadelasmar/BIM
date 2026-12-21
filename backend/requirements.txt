@@ -27,3 +27,6 @@ tzdata==2026.2
 
 # Reads the text of accounting's quotation PDFs (pure Python) for the quotation import.
 pypdf==7.4.2
+
+# Reads Outlook .msg files dragged onto the Incoming quotations page (and --from-folder).
+extract-msg==0.59.0

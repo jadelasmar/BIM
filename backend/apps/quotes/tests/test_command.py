@@ -8,7 +8,7 @@ from django.test import override_settings
 
 from apps.stock.models import ClientRequest
 
-from ..management.commands import import_quotations as import_command
+from .. import importer as import_command
 from ..management.commands.import_quotations import Command
 from ..models import IncomingQuotation
 from . import fixtures
@@ -270,3 +270,26 @@ class ImportFromFolderTests(QuotationTestData):
     def test_missing_folder_is_an_error(self):
         with self.assertRaises(CommandError):
             call_command("import_quotations", from_folder="C:/definitely/not/here", stdout=StringIO())
+
+
+class ImportFromFolderMsgTests(ImportFromFolderTests):
+    """A .msg file in the folder goes through the same importer (reader mocked)."""
+
+    def test_msg_files_are_imported_and_garbage_is_reported(self):
+        from .. import emailfile
+        from .test_emailfile import FakeAttachment, FakeMsg
+
+        pdf = make_pdf(fixtures.SECTIONED_TABLE.strip().split("\n"))
+        folder = self._folder_with(**{"a.msg": b"x", "bad.msg": b"junk"})
+
+        def opener(data):
+            if data == b"junk":
+                raise ValueError("not ole")
+            return FakeMsg(attachments=[FakeAttachment("Quotation Q-42.pdf", pdf)])
+
+        with mock.patch.object(emailfile, "_open_msg", side_effect=opener):
+            out, err = self._run(folder)
+
+        self.assertEqual(ClientRequest.objects.count(), 1)
+        self.assertIn("bad.msg", err)
+        self.assertIn("1 failed", out)
