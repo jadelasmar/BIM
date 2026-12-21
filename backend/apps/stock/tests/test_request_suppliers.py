@@ -10,6 +10,7 @@ from django.db import connection
 
 from ..models import Supplier
 from ..services import create_receiving_record, step_back_client_request, update_client_request
+from .helpers import react_declarations
 from .test_orders_board import OrdersApiTestCase
 
 
@@ -80,6 +81,19 @@ class OrderFromSeveralSuppliersTests(RequestSupplierTestCase):
         self.assertEqual(request.status, "po_approved")
         with self.assertRaisesMessage(ValidationError, "Supplier is required."):
             self._advance(request, "ordered", order_date=request.request_date)
+
+    def test_a_line_filled_from_stock_needs_no_supplier(self):
+        request = self._two_line_request()
+        self._reserve(request, [self._unit("ST-1"), self._unit("ST-2")], line=self._line(request, self.product))
+        request = self._advance(
+            request,
+            "ordered",
+            order_date=request.request_date,
+            line_suppliers=[{"line": self._line(request, self.pos), "supplier": self.ctnet}],
+        )
+        self.assertEqual(request.status, "ordered")
+        self.assertEqual(request.supplier, self.ctnet)
+        self.assertIsNone(self._line(request, self.product).supplier)
 
     def test_a_typed_supplier_name_is_created(self):
         request = self._two_line_request()
@@ -308,3 +322,37 @@ class RequestSupplierPayloadTests(RequestSupplierTestCase):
             },
         )
         self.assertEqual(response.status_code, 403)
+
+
+class RequestSupplierPanelSourceTests(RequestSupplierTestCase):
+    def test_order_panel_picks_a_supplier_per_line_and_drafts_per_supplier(self):
+        panel = react_declarations("OrderFromSupplierPanel")
+        self.assertIn("<LineSupplierFields", panel)
+        self.assertIn("defaultLineSuppliers(record)", panel)
+        self.assertIn("line_suppliers: lineSuppliersPayload(", panel)
+        self.assertIn("<SupplierOrderBlocks", panel)
+        self.assertNotIn("supplierPayload", panel)
+
+    def test_receive_panel_limits_the_supplier_and_its_lines(self):
+        panel = react_declarations("ReceiveOrderPanel")
+        self.assertIn("firstWaitingSupplierId(record)", panel)
+        self.assertIn("outstandingLinesFor(record, form.supplier)", panel)
+        self.assertIn("record.suppliers", panel)
+        # Still the one receiving endpoint, with each line linked to its request line.
+        self.assertIn("data.api.receivingRecords", panel)
+        self.assertIn("request_line: line.id", panel)
+
+    def test_supplier_blocks_use_the_shared_share_helper(self):
+        blocks = react_declarations("SupplierOrderBlocks")
+        self.assertIn("supplierGroupMessage(group, record)", blocks)
+        self.assertIn("<ShareActions", blocks)
+        helper = react_declarations("supplierGroupMessage")
+        self.assertIn("supplierPoMessage(", helper)
+
+    def test_request_pages_use_line_suppliers(self):
+        self.assertIn("line_suppliers", react_declarations("ClientRequestNextStep"))
+        self.assertIn("line_suppliers", react_declarations("ClientRequestEditPanel"))
+        self.assertIn("<RequestSupplierBlocks", react_declarations("ClientRequestDetailPage"))
+        search = react_declarations("orderMatchesSearch")
+        self.assertIn("line.supplier_name", search)
+        self.assertIn("waitingSuppliersText", react_declarations("clientRequestStanding"))

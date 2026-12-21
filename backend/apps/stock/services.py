@@ -3115,23 +3115,33 @@ def _apply_line_suppliers(client_request, line_suppliers, supplier):
     return bool(chosen)
 
 
+def _effective_line_suppliers(client_request, lines):
+    """{line id: supplier id or None}. A line's own supplier; an old row ordered
+    from one supplier before lines had their own (no line has one) reads as the
+    request's supplier on every line."""
+    legacy = None if any(line.supplier_id for line in lines) else client_request.supplier_id
+    return {line.pk: line.supplier_id or legacy for line in lines}
+
+
 def _sync_request_supplier(client_request):
-    """ClientRequest.supplier is the summary: the supplier every active line
+    """ClientRequest.supplier is the summary: the supplier every supplied line
     shares, else empty."""
-    suppliers = {
-        line.supplier_id or client_request.supplier_id
-        for line in client_request.lines.filter(isactive=True)
-    }
+    lines = list(client_request.lines.filter(isactive=True))
+    suppliers = set(_effective_line_suppliers(client_request, lines).values()) - {None}
     client_request.supplier_id = suppliers.pop() if len(suppliers) == 1 else None
 
 
 def _check_line_suppliers(client_request):
-    """Every active line is bought from someone (old rows: the request's own)."""
+    """Every line that still has to be bought has a supplier. A line already
+    filled from stock needs none."""
     lines = list(client_request.lines.filter(isactive=True).select_related("product"))
-    missing = [line for line in lines if not (line.supplier_id or client_request.supplier_id)]
+    progress = client_request_line_progress(lines)
+    effective = _effective_line_suppliers(client_request, lines)
+    open_lines = [line for line in lines if progress[line.pk]["filled"] < line.quantity]
+    missing = [line for line in open_lines if not effective[line.pk]]
     if not missing:
         return
-    if len(missing) == len(lines):
+    if len(missing) == len(open_lines):
         raise ValidationError("Supplier is required.")
     raise ValidationError(f"Choose the supplier for {missing[0].product}.")
 

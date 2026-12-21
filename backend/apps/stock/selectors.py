@@ -254,12 +254,15 @@ def client_request_stock(client_requests):
         .select_related("product", "supplier")
         .order_by("pk")
     )
-    request_suppliers = {record.pk: record.supplier for record in client_requests}
     lines_by_request = defaultdict(list)
     for line in lines:
-        # Old rows were ordered from one supplier at request level.
-        line.effective_supplier = line.supplier or request_suppliers.get(line.request_id)
         lines_by_request[line.request_id].append(line)
+    for record in client_requests:
+        # Old rows were ordered from one supplier at request level: no line has
+        # its own, so each reads as the request's supplier.
+        own = any(line.supplier_id for line in lines_by_request[record.pk])
+        for line in lines_by_request[record.pk]:
+            line.effective_supplier = line.supplier or (None if own else record.supplier)
     available = dict(
         ProductUnit.objects.filter(
             product_id__in={line.product_id for line in lines},
