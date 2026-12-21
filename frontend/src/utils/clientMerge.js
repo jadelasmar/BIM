@@ -39,3 +39,46 @@ export function mergeSummary(result, keepName, loseName) {
   const moved = parts.length ? parts.join(", ") : "no records";
   return `Merged ${loseName} into ${keepName}: moved ${moved}.`;
 }
+
+// "Without Client ID" tab: an old hand-made client (row.client) and the imported
+// clients (row.candidates) it may be. The imported one is always the one kept.
+const SAME_NAME = "Same name apart";
+
+// Candidate to preselect: an exact same name, or a score of 0.9+ that beats the
+// next one. Otherwise nothing, so the owner chooses.
+export function preselectedCandidate(candidates) {
+  const [best, next] = candidates;
+  if (!best) return null;
+  if (best.reasons.some((reason) => reason.startsWith(SAME_NAME)) && !(next && next.reasons.some((r) => r.startsWith(SAME_NAME)))) {
+    return best.id;
+  }
+  if (best.score >= 0.9 && (!next || best.score > next.score)) return best.id;
+  return null;
+}
+
+export function oldMergeConfirmMessage(oldClient, keep) {
+  const count = recordTotal(oldClient);
+  const records = count === 1 ? "1 record" : `${count} records`;
+  return (
+    `Merge "${oldClient.name}" into "${keep.name}"?\n\n` +
+    `${records} of the old client "${oldClient.name}" will move to the imported client "${keep.name}". ` +
+    `"${oldClient.name}" is kept as an inactive client with a note, and its blank details are not lost: ` +
+    `empty fields of "${keep.name}" are filled from it.`
+  );
+}
+
+export function oldRowsAfterMerge(rows, mergedAwayId) {
+  return rows.filter((row) => row.client.id !== mergedAwayId);
+}
+
+export function oldRowCounts(rows) {
+  return { total: rows.length, withMatch: rows.filter((row) => row.candidates.length).length };
+}
+
+export function filterOldRows(rows, query, onlyWithMatch) {
+  const needle = query.trim().toLowerCase();
+  return rows.filter(
+    (row) =>
+      (!onlyWithMatch || row.candidates.length) && (!needle || row.client.name.toLowerCase().includes(needle))
+  );
+}

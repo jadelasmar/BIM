@@ -31,3 +31,38 @@ test("the summary lists what moved", () => {
   assert.equal(text, "Merged A into B: moved 2 delivery records.");
   assert.match(mergeSummary({ moved: [] }, "B", "A"), /no records/);
 });
+
+import {
+  filterOldRows,
+  oldMergeConfirmMessage,
+  oldRowCounts,
+  oldRowsAfterMerge,
+  preselectedCandidate
+} from "../src/utils/clientMerge.js";
+
+const cand = (id, score, ...reasons) => ({ id, name: `C${id}`, score, reasons });
+
+test("preselect only an exact name or a clearly best 0.9+ score", () => {
+  assert.equal(preselectedCandidate([]), null);
+  assert.equal(preselectedCandidate([cand(1, 1, "Same name apart from spacing or punctuation")]), 1);
+  assert.equal(preselectedCandidate([cand(1, 0.9, "x"), cand(2, 0.9, "x")]), null);
+  assert.equal(preselectedCandidate([cand(1, 0.95, "x"), cand(2, 0.85, "x")]), 1);
+  assert.equal(preselectedCandidate([cand(1, 0.85, "x")]), null);
+});
+
+test("the old client's records move into the selected imported client", () => {
+  const text = oldMergeConfirmMessage(client(1, "Old Co", 3), client(2, "Old Co - HO"));
+  assert.match(text, /3 records of the old client "Old Co" will move to the imported client "Old Co - HO"/);
+  assert.match(text, /inactive client with a note/);
+});
+
+test("old rows: counts, filter and removal", () => {
+  const rows = [
+    { client: client(1, "Alpha"), candidates: [cand(9, 1)] },
+    { client: client(2, "Beta"), candidates: [] }
+  ];
+  assert.deepEqual(oldRowCounts(rows), { total: 2, withMatch: 1 });
+  assert.equal(filterOldRows(rows, "", true).length, 1);
+  assert.equal(filterOldRows(rows, "bet", false)[0].client.id, 2);
+  assert.deepEqual(oldRowsAfterMerge(rows, 1).map((r) => r.client.id), [2]);
+});

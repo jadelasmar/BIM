@@ -3,7 +3,18 @@ import { Badge, Button, Card, EmptyState, SearchBar, useToast } from "../../comp
 import { Shell } from "../../components/layout/Shell";
 import { firstApiError } from "../../utils/apiErrors";
 import { formatCount } from "../../utils/formatters";
-import { mergeConfirmMessage, mergeDirection, mergeSummary, pairsAfterMerge, samePair } from "../../utils/clientMerge";
+import {
+  filterOldRows,
+  mergeConfirmMessage,
+  mergeDirection,
+  mergeSummary,
+  oldMergeConfirmMessage,
+  oldRowCounts,
+  oldRowsAfterMerge,
+  pairsAfterMerge,
+  samePair
+} from "../../utils/clientMerge";
+import { OldClientCard } from "./OldClientCard";
 
 const PAGE_SIZE = 40;
 
@@ -86,14 +97,23 @@ export function MergeClientsPage({ data }) {
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState("");
   const [visible, setVisible] = useState(PAGE_SIZE);
+  const [oldRows, setOldRows] = useState([]);
+  const [tab, setTab] = useState(null);
+  const [onlyMatched, setOnlyMatched] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(data.api.clientDuplicates, { signal: controller.signal });
-        if (!response.ok) throw new Error("Could not look for duplicate clients.");
-        setPairs(await response.json());
+        const [pairsResponse, oldResponse] = await Promise.all([
+          fetch(data.api.clientDuplicates, { signal: controller.signal }),
+          fetch(data.api.clientDuplicatesOld, { signal: controller.signal })
+        ]);
+        if (!pairsResponse.ok || !oldResponse.ok) throw new Error("Could not look for duplicate clients.");
+        const oldList = await oldResponse.json();
+        setPairs(await pairsResponse.json());
+        setOldRows(oldList);
+        setTab((current) => current || (oldList.length ? "old" : "pairs"));
       } catch (loadError) {
         if (loadError.name !== "AbortError") setError(loadError.message);
       } finally {
@@ -102,7 +122,7 @@ export function MergeClientsPage({ data }) {
     }
     load();
     return () => controller.abort();
-  }, [data.api.clientDuplicates]);
+  }, [data.api.clientDuplicates, data.api.clientDuplicatesOld]);
 
   async function post(url, body) {
     const response = await fetch(url, {
@@ -144,37 +164,103 @@ export function MergeClientsPage({ data }) {
     }
   }
 
+  async function mergeOld(row, keep) {
+    if (!window.confirm(oldMergeConfirmMessage(row.client, keep))) return;
+    setBusy(true);
+    try {
+      const result = await post(data.api.clientMerge.replace("{id}", row.client.id), { into: keep.id });
+      const text = mergeSummary(result, keep.name, row.client.name);
+      setOldRows((current) => oldRowsAfterMerge(current, row.client.id));
+      setPairs((current) => pairsAfterMerge(current, row.client.id));
+      setSummary(text);
+      showSuccess(text);
+    } catch (mergeError) {
+      showError(mergeError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepOld(row) {
+    setBusy(true);
+    try {
+      for (const candidate of row.candidates) {
+        await post(data.api.clientDuplicateDismiss, { a: row.client.id, b: candidate.id });
+      }
+      setOldRows((current) => oldRowsAfterMerge(current, row.client.id));
+      setPairs((current) =>
+        current.filter((pair) => !row.candidates.some((candidate) => samePair(pair, row.client.id, candidate.id)))
+      );
+    } catch (dismissError) {
+      showError(dismissError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const oldTab = tab === "old";
+  const counts = oldRowCounts(oldRows);
+  const shownOld = filterOldRows(oldRows, query, onlyMatched);
   const needle = query.trim().toLowerCase();
   const shown = needle
     ? pairs.filter((pair) => `${pair.a.name} ${pair.b.name}`.toLowerCase().includes(needle))
     : pairs;
 
+  const total = oldTab ? shownOld.length : shown.length;
   return (
     <Shell data={data}>
       <header className="mb-5 border-b border-nexus-line pb-4">
         <h1 className="bim-page-title">Merge Clients</h1>
         <p className="bim-page-description">
-          Clients that look like the same company. Pick the one to keep: its records and details stay,
-          and the other one's records move to it.
+          {oldTab
+            ? "Clients made by hand before the Tasklogger import (no Client ID). Pick the imported client each one is: the imported client is kept, and the old client's records move to it."
+            : "Clients that look like the same company. Pick the one to keep: its records and details stay, and the other one's records move to it."}
         </p>
       </header>
-      <section className="mb-4 flex items-center gap-3">
+      <div className="mb-4 flex gap-2">
+        <Button variant={oldTab ? "primary" : "outline"} onClick={() => { setTab("old"); setVisible(PAGE_SIZE); }}>
+          Without Client ID ({formatCount(counts.total)})
+        </Button>
+        <Button variant={oldTab ? "outline" : "primary"} onClick={() => { setTab("pairs"); setVisible(PAGE_SIZE); }}>
+          All duplicate pairs ({formatCount(pairs.length)})
+        </Button>
+      </div>
+      <section className="mb-4 flex flex-wrap items-center gap-3">
         <SearchBar
           className="flex-1"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search the pairs by client name..."
+          placeholder={oldTab ? "Search by client name..." : "Search the pairs by client name..."}
         />
-        <span className="text-xs text-zinc-500">{formatCount(shown.length)} pairs</span>
+        {oldTab ? (
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            <input type="checkbox" checked={onlyMatched} onChange={(event) => setOnlyMatched(event.target.checked)} />
+            Only with a match
+          </label>
+        ) : null}
+        <span className="text-xs text-zinc-500">
+          {oldTab
+            ? `${formatCount(counts.total)} clients without a Client ID, ${formatCount(counts.withMatch)} with a likely match`
+            : `${formatCount(shown.length)} pairs`}
+        </span>
       </section>
       {summary ? <p className="mb-4 text-sm text-zinc-300">{summary}</p> : null}
       {loading ? <p className="py-8 text-center text-zinc-500">Looking for duplicates...</p> : null}
       {error ? <p className="py-8 text-center text-[var(--tone-red-text)]">{error}</p> : null}
-      {!loading && !error && !shown.length ? (
-        <EmptyState icon="clients" title="No duplicate clients found" description="Nothing left to merge." />
+      {!loading && !error && !total ? (
+        <EmptyState
+          icon="clients"
+          title={oldTab ? "No clients without a Client ID" : "No duplicate clients found"}
+          description="Nothing left to merge."
+        />
       ) : null}
       <div className="space-y-4">
-        {shown.slice(0, visible).map((pair) => (
+        {oldTab
+          ? shownOld.slice(0, visible).map((row) => (
+              <OldClientCard key={row.client.id} row={row} busy={busy} onMerge={mergeOld} onKeep={keepOld} />
+            ))
+          : null}
+        {(oldTab ? [] : shown.slice(0, visible)).map((pair) => (
           <DuplicatePairCard
             key={`${pair.a.id}-${pair.b.id}`}
             pair={pair}
@@ -184,10 +270,10 @@ export function MergeClientsPage({ data }) {
           />
         ))}
       </div>
-      {shown.length > visible ? (
+      {total > visible ? (
         <div className="mt-4 text-center">
           <Button variant="outline" onClick={() => setVisible((count) => count + PAGE_SIZE)}>
-            Show more ({formatCount(shown.length - visible)} left)
+            Show more ({formatCount(total - visible)} left)
           </Button>
         </div>
       ) : null}

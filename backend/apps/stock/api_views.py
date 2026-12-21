@@ -104,7 +104,7 @@ from .serializers import (
     UpgradeRolloutSerializer,
     ProductUnitCorrectionSerializer,
 )
-from .client_duplicates import find_duplicate_client_pairs
+from .client_duplicates import find_duplicate_client_pairs, old_client_matches
 from .services import client_request_active_reservations, create_stock_movement, merge_clients
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
@@ -2023,6 +2023,16 @@ class ClientDuplicatesAPIView(APIView):
     def get(self, request):
         _require_perm(request.user, stock_constants.MERGE_CLIENT)
         return Response(find_duplicate_client_pairs())
+
+
+class ClientDuplicatesOldAPIView(APIView):
+    """Clients without a Client ID with the imported clients they may match."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        _require_perm(request.user, stock_constants.MERGE_CLIENT)
+        return Response(old_client_matches())
 
 
 class ClientDuplicateDismissAPIView(APIView):

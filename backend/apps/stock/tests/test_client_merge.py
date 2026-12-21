@@ -10,7 +10,7 @@ from django.test import TestCase
 from apps.quotes.models import IncomingQuotation, QuotationAlias
 
 from .. import constants
-from ..client_duplicates import find_duplicate_client_pairs
+from ..client_duplicates import find_duplicate_client_pairs, old_client_matches
 from ..models import (
     Client,
     ClientDuplicateDismissal,
@@ -266,6 +266,71 @@ class FindDuplicatesTests(TestCase):
         self.assertLess(time.perf_counter() - started, 3.0)
 
 
+class OldClientMatchTests(TestCase):
+    def setUp(self):
+        self.old = Client.objects.create(name="Casper & Gambini's")
+        self.branches = [
+            Client.objects.create(name=f"Casper & Gambini's - {tag}", client_code=f"TL-{n}")
+            for n, tag in enumerate(("HO", "DT", "CPU"), start=1)
+        ]
+
+    def _by_name(self):
+        return {row["client"]["name"]: row for row in old_client_matches()}
+
+    def test_old_client_gets_its_branches_as_candidates(self):
+        row = self._by_name()["Casper & Gambini's"]
+
+        self.assertEqual({c["id"] for c in row["candidates"]}, {b.pk for b in self.branches})
+        self.assertTrue(all(c["client_code"] and c["score"] > 0 and c["reasons"] for c in row["candidates"]))
+
+    def test_client_without_match_appears_last_with_no_candidates(self):
+        lonely = Client.objects.create(name="Zzyzx Quarry")
+
+        rows = old_client_matches()
+
+        self.assertEqual(rows[-1]["client"]["id"], lonely.pk)
+        self.assertEqual(rows[-1]["candidates"], [])
+        self.assertEqual(rows[0]["client"]["id"], self.old.pk)
+
+    def test_imported_and_inactive_clients_are_never_old(self):
+        Client.objects.create(name="Gone Co", isactive=False)
+
+        names = {row["client"]["name"] for row in old_client_matches()}
+
+        self.assertEqual(names, {"Casper & Gambini's"})
+
+    def test_exact_name_ranks_first_and_candidates_are_capped(self):
+        exact = Client.objects.create(name="CASPER & GAMBINIS", client_code="TL-9")
+        for n in range(10, 18):
+            Client.objects.create(name=f"Casper & Gambini's - B{n}", client_code=f"TL-{n}")
+
+        row = self._by_name()["Casper & Gambini's"]
+
+        self.assertEqual(len(row["candidates"]), 5)
+        self.assertEqual(row["candidates"][0]["id"], exact.pk)
+
+    def test_dismissed_pairs_are_hidden(self):
+        ClientDuplicateDismissal.objects.create(client_a=self.old, client_b=self.branches[0])
+
+        row = self._by_name()["Casper & Gambini's"]
+
+        self.assertEqual({c["id"] for c in row["candidates"]}, {b.pk for b in self.branches[1:]})
+
+    def test_viewer_is_refused_and_support_reads(self):
+        viewer = User.objects.create_user(username="old-viewer", password="x")
+        viewer.groups.set([Group.objects.get(name="Viewer")])
+        support = User.objects.create_user(username="old-support", password="x")
+        support.groups.set([Group.objects.get(name="IT Support")])
+
+        self.client.force_login(viewer)
+        self.assertEqual(self.client.get("/api/stock/clients/duplicates/old/").status_code, 403)
+        self.client.force_login(support)
+        response = self.client.get("/api/stock/clients/duplicates/old/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()[0]["candidates"]), 3)
+
+
 class ClientMergeApiTests(StaffStockTestMixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -339,3 +404,12 @@ class ClientMergePageSourceTests(TestCase):
         self.assertIn("clientDuplicates", page)
         self.assertIn("clientMerge", page)
         self.assertIn("Not the same", react_declarations("DuplicatePairCard"))
+
+    def test_without_client_id_tab_exists(self):
+        page = react_declarations("MergeClientsPage")
+        self.assertIn("clientDuplicatesOld", page)
+        self.assertIn("Without Client ID", page)
+        card = react_declarations("OldClientCard")
+        self.assertIn("Merge into selected", card)
+        self.assertIn("Keep as it is", card)
+        self.assertIn("No match found", card)

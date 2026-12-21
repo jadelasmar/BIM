@@ -238,6 +238,7 @@ urlpatterns = [
     path("suppliers/<int:pk>/", api_views.SupplierDetailAPIView.as_view(), name="supplier-detail"),
     path("clients/", api_views.ClientListCreateAPIView.as_view(), name="clients"),
     path("clients/duplicates/", api_views.ClientDuplicatesAPIView.as_view(), name="client-duplicates"),
+    path("clients/duplicates/old/", api_views.ClientDuplicatesOldAPIView.as_view(), name="client-duplicates-old"),
     path(
         "clients/duplicates/dismiss/",
         api_views.ClientDuplicateDismissAPIView.as_view(),

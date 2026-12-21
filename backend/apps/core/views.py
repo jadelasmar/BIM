@@ -347,6 +347,7 @@ def _command_center_initial_data(
             "suppliers": "/api/stock/suppliers/",
             "clients": "/api/stock/clients/",
             "clientDuplicates": "/api/stock/clients/duplicates/",
+            "clientDuplicatesOld": "/api/stock/clients/duplicates/old/",
             "clientDuplicateDismiss": "/api/stock/clients/duplicates/dismiss/",
             "clientMerge": "/api/stock/clients/{id}/merge/",
             "internalParties": "/api/stock/internal-parties/",

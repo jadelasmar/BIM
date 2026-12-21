@@ -74,8 +74,13 @@ def _ratio(left, right):
     return matcher.ratio()
 
 
-def _name_reasons(a_name, b_name, common):
-    """[(score, reason)] from the two names alone; a_name/b_name are normalise() results."""
+BRAND_REASON = "Same company name as this branch"
+
+
+def _name_reasons(a_name, b_name, common, allow_brand=False):
+    """[(score, reason)] from the two names alone; a_name/b_name are normalise() results.
+    allow_brand: "Wooden Bakery" also matches "Wooden Bakery - NBK" (used when an old
+    hand-made client is matched to imported branches)."""
     (a_words, a_number, a_brand), (b_words, b_number, b_brand) = a_name, b_name
     if a_number and b_number and a_number != b_number:
         return []
@@ -85,7 +90,7 @@ def _name_reasons(a_name, b_name, common):
     if a_compact == b_compact:
         if a_number != b_number:  # "Safa Bakery" / "Safa Bakery - 2": likely a branch
             return [(0.6, "Same name, one of them numbered (a branch?)")]
-        return [(1.0, "Same name apart from spacing or punctuation")]
+        return [(1.0, SAME_NAME_REASON)]
     reasons = []
     ratio = _ratio(a_compact, b_compact)
     if ratio >= RATIO_MIN:
@@ -93,7 +98,9 @@ def _name_reasons(a_name, b_name, common):
     (short_words, short, _sb), (long_words, long, long_brand) = sorted(
         ((a_words, a_compact, a_brand), (b_words, b_compact, b_brand)), key=lambda item: len(item[1])
     )
-    if len(short) >= 2 and len(long_words) > 1 and not (short == long_brand and long_brand != long):
+    if allow_brand and short == long_brand and long_brand != long:
+        reasons.append((0.85, BRAND_REASON))
+    elif len(short) >= 2 and len(long_words) > 1 and not (short == long_brand and long_brand != long):
         found = False
         for start in range(len(long_words)):
             for end in range(start + 1, len(long_words) + 1):
@@ -160,11 +167,9 @@ def _card(client, counts):
     }
 
 
-def find_duplicate_client_pairs(limit=None):
-    """Candidate duplicate pairs among active clients, best first. Each pair:
-    {score, reasons, a, b, suggested_target_id}; a.id < b.id, no pair twice,
-    pairs the owner dismissed are left out."""
-    clients = list(Client.objects.filter(isactive=True).order_by("pk"))
+def _prepare(clients):
+    """(info, buckets, common): per-client name/email/phone data, the shared-key
+    buckets and the words too common to prove anything."""
     info = {}
     buckets = {}
     for client in clients:
@@ -178,24 +183,46 @@ def find_duplicate_client_pairs(limit=None):
 
     word_counts = Counter(word for name_info, _e, _p in info.values() for word in set(name_info[0]))
     common = {word for word, count in word_counts.items() if count >= COMMON_WORD_CLIENTS}
+    return info, buckets, common
+
+
+def _usable(key, members):
+    if len(members) < 2:
+        return False
+    return not (len(members) > BUCKET_MAX and key[0] in ("name", "word"))
+
+
+def _candidate_pairs(buckets):
     candidates = set()
     for key, members in buckets.items():
-        if len(members) < 2:
-            continue
-        if len(members) > BUCKET_MAX and key[0] in ("name", "word"):
-            continue
-        candidates.update(combinations(members, 2))  # members are in pk order
+        if _usable(key, members):
+            candidates.update(combinations(members, 2))  # members are in pk order
+    return candidates
+
+
+def _pair_reasons(info, common, a_id, b_id, allow_brand=False):
+    a_name, a_email, a_phone = info[a_id]
+    b_name, b_email, b_phone = info[b_id]
+    reasons = _name_reasons(a_name, b_name, common, allow_brand)
+    if a_email and a_email == b_email:
+        reasons.append((1.0, "Same email"))
+    if a_phone and a_phone == b_phone:
+        reasons.append((0.95, "Same phone number"))
+    return reasons
+
+
+def find_duplicate_client_pairs(limit=None):
+    """Candidate duplicate pairs among active clients, best first. Each pair:
+    {score, reasons, a, b, suggested_target_id}; a.id < b.id, no pair twice,
+    pairs the owner dismissed are left out."""
+    clients = list(Client.objects.filter(isactive=True).order_by("pk"))
+    info, buckets, common = _prepare(clients)
+    candidates = _candidate_pairs(buckets)
 
     dismissed = set(ClientDuplicateDismissal.objects.values_list("client_a_id", "client_b_id"))
     found = []
     for a_id, b_id in candidates - dismissed:
-        a_name, a_email, a_phone = info[a_id]
-        b_name, b_email, b_phone = info[b_id]
-        reasons = _name_reasons(a_name, b_name, common)
-        if a_email and a_email == b_email:
-            reasons.append((1.0, "Same email"))
-        if a_phone and a_phone == b_phone:
-            reasons.append((0.95, "Same phone number"))
+        reasons = _pair_reasons(info, common, a_id, b_id)
         if reasons:
             found.append((max(score for score, _ in reasons), a_id, b_id, reasons))
 
@@ -218,3 +245,59 @@ def find_duplicate_client_pairs(limit=None):
             }
         )
     return pairs
+
+
+OLD_CANDIDATE_MAX = 5
+SAME_NAME_REASON = "Same name apart from spacing or punctuation"
+
+
+def old_client_matches():
+    """Active clients without a Client ID (made by hand before the Tasklogger
+    import), each with the imported clients (Client ID set) that look like the
+    same company: [{client, candidates: [card + score + reasons]}]. Clients with
+    candidates come first, best score first; then the ones with none. Same exact
+    name ranks before everything else; at most OLD_CANDIDATE_MAX candidates each;
+    dismissed pairs are left out."""
+    clients = list(Client.objects.filter(isactive=True).order_by("pk"))
+    imported_ids = {client.pk for client in clients if client.client_code}
+    old_clients = [client for client in clients if not client.client_code]
+    if not old_clients:
+        return []
+    info, buckets, common = _prepare(clients)
+    old_ids = {client.pk for client in old_clients}
+    pairs = set()
+    for key, members in buckets.items():
+        if not _usable(key, members):
+            continue
+        olds = [pk for pk in members if pk in old_ids]
+        news = [pk for pk in members if pk in imported_ids]
+        pairs.update((old, new) for old in olds for new in news)
+    dismissed = set(ClientDuplicateDismissal.objects.values_list("client_a_id", "client_b_id"))
+    matches = {}
+    for old_id, new_id in pairs:
+        if tuple(sorted((old_id, new_id))) in dismissed:
+            continue
+        reasons = _pair_reasons(info, common, old_id, new_id, allow_brand=True)
+        if reasons:
+            matches.setdefault(old_id, []).append((max(score for score, _ in reasons), new_id, reasons))
+
+    def rank(item):
+        score, new_id, reasons = item
+        exact = any(reason == SAME_NAME_REASON for _s, reason in reasons)
+        return (not exact, -score, new_id)
+
+    chosen = {old_id: sorted(items, key=rank)[:OLD_CANDIDATE_MAX] for old_id, items in matches.items()}
+    by_id = {client.pk: client for client in clients}
+    ids = set(old_ids) | {new_id for items in chosen.values() for _s, new_id, _r in items}
+    counts = client_relation_counts(ids)
+    rows = []
+    for client in old_clients:
+        candidates = []
+        for score, new_id, reasons in chosen.get(client.pk, []):
+            card = _card(by_id[new_id], counts)
+            card["score"] = round(score, 2)
+            card["reasons"] = [reason for _s, reason in sorted(reasons, key=lambda item: -item[0])]
+            candidates.append(card)
+        rows.append({"client": _card(client, counts), "candidates": candidates})
+    rows.sort(key=lambda row: (not row["candidates"], -(row["candidates"][0]["score"] if row["candidates"] else 0), row["client"]["id"]))
+    return rows

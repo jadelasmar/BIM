@@ -108,6 +108,7 @@ Inventory business app:
 - `api_urls.py`: stock API routing
 - `selectors.py`: reusable read queries for dashboards/app shell
 - `client_duplicates.py`: `find_duplicate_client_pairs()` for the Merge Clients page; the merge itself is `merge_clients()` in `services.py`
+  - also `old_client_matches()` (clients without a Client ID and their imported candidates)
 - `services.py`: multi-model stock write workflows
 - `serial_lookup.py`: read-only serial lookup (`serial_lookup`, `serial_history`: client request steps plus `selectors.unit_journey`)
 - `serials.py`: generates serials for units with no typed serial (flagged `serial_is_generated` by the serializers)
