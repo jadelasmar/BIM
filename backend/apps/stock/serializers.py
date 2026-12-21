@@ -2954,6 +2954,16 @@ class ClientRequestLineInputSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1)
 
 
+class ClientRequestLineSupplierSerializer(serializers.Serializer):
+    """The supplier of one request line, picked or typed (created on save)."""
+
+    line = serializers.PrimaryKeyRelatedField(queryset=ClientRequestLine.objects.all())
+    supplier = serializers.PrimaryKeyRelatedField(
+        queryset=Supplier.objects.filter(isactive=True), required=False, allow_null=True
+    )
+    supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+
+
 def _source_emails(records):
     """{request id: {"sender", "subject"}} of the newest quotation email each
     request was created from, in one query. Imported lazily: the quotes app
@@ -3006,6 +3016,8 @@ class ClientRequestSerializer(serializers.ModelSerializer):
     )
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True, default="")
+    suppliers = serializers.SerializerMethodField()
+    waiting_suppliers = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
     cancelled_by_name = serializers.SerializerMethodField()
     attention = serializers.SerializerMethodField()
@@ -3042,6 +3054,8 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "order_date",
             "supplier",
             "supplier_name",
+            "suppliers",
+            "waiting_suppliers",
             "expected_date",
             "received_date",
             "filled_from_stock",
@@ -3136,6 +3150,8 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         rows = []
         for line in stock["lines"].get(obj.pk, []):
             progress = stock["progress"][line.pk]
+            supplier = line.effective_supplier
+            suggested = stock["suggested_suppliers"].get(line.product_id)
             rows.append(
                 {
                     "id": line.pk,
@@ -3143,6 +3159,10 @@ class ClientRequestSerializer(serializers.ModelSerializer):
                     "product_name": str(line.product),
                     "product_sku": line.product.sku,
                     "quantity": line.quantity,
+                    "supplier": supplier.pk if supplier else None,
+                    "supplier_name": supplier.name if supplier else "",
+                    "suggested_supplier": suggested.pk if suggested else None,
+                    "suggested_supplier_name": suggested.name if suggested else "",
                     "available_units": stock["available"].get(line.product_id, 0),
                     "filled_count": progress["filled"],
                     "reserved_count": progress["held"],
@@ -3153,6 +3173,26 @@ class ClientRequestSerializer(serializers.ModelSerializer):
                 }
             )
         return rows
+
+    def get_suppliers(self, obj):
+        """The distinct suppliers of the lines, in line order (empty before ordering)."""
+        found = {}
+        for line in self._stock(obj)["lines"].get(obj.pk, []):
+            supplier = line.effective_supplier
+            if supplier is not None:
+                found.setdefault(supplier.pk, {"id": supplier.pk, "name": supplier.name})
+        return list(found.values())
+
+    def get_waiting_suppliers(self, obj):
+        """Names of the suppliers that still have lines to deliver."""
+        stock = self._stock(obj)
+        names = []
+        for line in stock["lines"].get(obj.pk, []):
+            supplier = line.effective_supplier
+            outstanding = line.quantity - stock["progress"][line.pk]["filled"]
+            if supplier is not None and outstanding > 0 and supplier.name not in names:
+                names.append(supplier.name)
+        return names
 
     def get_total_quantity(self, obj):
         return sum(line.quantity for line in self._stock(obj)["lines"].get(obj.pk, []))
@@ -3235,6 +3275,7 @@ class ClientRequestCorrectionSerializer(serializers.Serializer):
         queryset=Supplier.objects.all(), required=False
     )
     supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+    line_suppliers = ClientRequestLineSupplierSerializer(many=True, required=False)
     expected_date = serializers.DateField(required=False)
     accounting_sent_date = serializers.DateField(required=False)
     invoice_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
@@ -3279,6 +3320,7 @@ class ClientRequestAdvanceSerializer(_ClientRequestActionSerializer):
         queryset=Supplier.objects.filter(isactive=True), required=False, allow_null=True
     )
     supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+    line_suppliers = ClientRequestLineSupplierSerializer(many=True, required=False)
     expected_date = serializers.DateField(required=False, allow_null=True)
     accounting_sent_date = serializers.DateField(required=False, allow_null=True)
     invoice_number = serializers.CharField(required=False, allow_blank=True, max_length=100)

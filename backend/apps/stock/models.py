@@ -1775,6 +1775,17 @@ class ClientRequest(models.Model):
     def get_filled_from_stock_display(self):
         return "Yes" if self.filled_from_stock else "No"
 
+    @property
+    def line_suppliers_text(self):
+        """"CTNet: Sunmi POS; Ayoub: Xprinter" for the history log: the active
+        lines grouped by supplier (a line without one is left out)."""
+        groups = {}
+        for line in self.lines.filter(isactive=True).select_related("product", "supplier"):
+            supplier = line.supplier or self.supplier
+            if supplier is not None:
+                groups.setdefault(supplier.name, []).append(str(line.product))
+        return "; ".join(f"{name}: {', '.join(products)}" for name, products in sorted(groups.items(), key=lambda row: row[0].lower()))
+
     def __str__(self):
         return self.request_number or "Client request"
 
@@ -1786,6 +1797,16 @@ class ClientRequestLine(models.Model):
     request = models.ForeignKey(ClientRequest, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="request_lines")
     quantity = models.PositiveIntegerField(default=1)
+    # Who this line is bought from, chosen when the request is ordered. One
+    # request can be bought from several suppliers; ClientRequest.supplier is
+    # only the summary (the supplier when all lines share one).
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="client_request_lines",
+    )
     isactive = models.BooleanField(default=True)
     crdate = models.DateTimeField(auto_now_add=True)
 

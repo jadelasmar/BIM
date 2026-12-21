@@ -218,6 +218,32 @@ def client_request_stage_counts():
     return {status: counts.get(status, 0) for status in ClientRequest.OPEN_STATUSES}
 
 
+def last_suppliers_for_products(product_ids):
+    """{product id: Supplier} the product was last bought from: the newest
+    request line that has a supplier, else the newest receiving with one."""
+    found = {}
+    product_ids = set(product_ids)
+    if not product_ids:
+        return found
+    for line in (
+        ClientRequestLine.objects.filter(product_id__in=product_ids, supplier__isnull=False)
+        .select_related("supplier")
+        .order_by("pk")
+    ):
+        found[line.product_id] = line.supplier
+    missing = product_ids - set(found)
+    if missing:
+        for item in (
+            ReceivingItem.objects.filter(
+                product_id__in=missing, isactive=True, receiving__supplier__isnull=False
+            )
+            .select_related("receiving__supplier")
+            .order_by("pk")
+        ):
+            found[item.product_id] = item.receiving.supplier
+    return found
+
+
 def client_request_stock(client_requests):
     """Everything the stock side says about these requests, in a fixed number of
     queries: active lines, their progress, available units per product and the
@@ -225,11 +251,14 @@ def client_request_stock(client_requests):
     ids = [record.pk for record in client_requests]
     lines = list(
         ClientRequestLine.objects.filter(request_id__in=ids, isactive=True)
-        .select_related("product")
+        .select_related("product", "supplier")
         .order_by("pk")
     )
+    request_suppliers = {record.pk: record.supplier for record in client_requests}
     lines_by_request = defaultdict(list)
     for line in lines:
+        # Old rows were ordered from one supplier at request level.
+        line.effective_supplier = line.supplier or request_suppliers.get(line.request_id)
         lines_by_request[line.request_id].append(line)
     available = dict(
         ProductUnit.objects.filter(
@@ -303,6 +332,7 @@ def client_request_stock(client_requests):
     return {
         "requests": set(ids),
         "lines": lines_by_request,
+        "suggested_suppliers": last_suppliers_for_products({line.product_id for line in lines}),
         "progress": client_request_line_progress(lines),
         "available": available,
         "reservations": reservations,
@@ -1514,7 +1544,8 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
             | Q(quotation_number__icontains=query)
             | Q(po_number__icontains=query)
             | Q(supplier__name__icontains=query)
-        ).order_by("-request_date", "-request_number")
+            | Q(lines__supplier__name__icontains=query)
+        ).distinct().order_by("-request_date", "-request_number")
         group = _search_group(
             "client_requests",
             "Client Requests",

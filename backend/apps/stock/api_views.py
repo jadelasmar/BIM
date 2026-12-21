@@ -1790,7 +1790,8 @@ class ClientRequestListCreateAPIView(WritePermissionRequiredMixin, generics.List
                 | Q(quotation_number__icontains=query)
                 | Q(po_number__icontains=query)
                 | Q(supplier__name__icontains=query)
-            )
+                | Q(lines__supplier__name__icontains=query)
+            ).distinct()
         client = params.get("client", "").strip()
         if client:
             if not client.isdecimal() or len(client) > 18:

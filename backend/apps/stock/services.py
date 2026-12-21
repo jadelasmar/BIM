@@ -2824,6 +2824,7 @@ CLIENT_REQUEST_HISTORY_FIELDS = (
     ("po_number", "PO number"),
     ("order_date", "Order date"),
     ("supplier", "Supplier"),
+    ("line_suppliers_text", "Suppliers"),
     ("expected_date", "Expected date"),
     ("received_date", "Received date"),
     ("filled_from_stock", "Filled from stock"),
@@ -2853,7 +2854,6 @@ CLIENT_REQUEST_STAGE_FIELDS = {
     ),
     ClientRequest.STATUS_ORDERED: (
         ("order_date", "Order date"),
-        ("supplier", "Supplier"),
         ("expected_date", "Expected date"),
     ),
     ClientRequest.STATUS_SENT_TO_ACCOUNTING: (
@@ -2875,6 +2875,9 @@ CLIENT_REQUEST_READY_DATE_ORDER = (
     ("accounting_sent_date", "Sent to accounting date", "sent to accounting date"),
     ("invoice_date", "Invoice date", "invoice date"),
 )
+
+# The supplier is not a stage field: each active line has its own (the request's
+# is the summary), checked by _check_line_suppliers() when ordering.
 
 # Stage fields that may stay empty. With no expected date an ordered request is
 # never overdue.
@@ -3085,6 +3088,54 @@ def _resolve_request_client(client, client_name_input):
     return client
 
 
+def _apply_line_suppliers(client_request, line_suppliers, supplier):
+    """Set the suppliers of the request's active lines. line_suppliers are
+    {"line", "supplier" or "supplier_name_input"} entries; a line they leave out
+    takes `supplier` when one is given (the old one-supplier way), else keeps its
+    own. The request's own supplier then follows: the supplier all lines share,
+    else empty. Returns whether anything was given."""
+    lines = {line.pk: line for line in client_request.lines.filter(isactive=True)}
+    chosen = {}
+    for entry in line_suppliers or ():
+        line = entry["line"]
+        if line.pk not in lines:
+            raise ValidationError("A line does not belong to this request.")
+        picked = _resolve_supplier(entry.get("supplier"), entry.get("supplier_name_input", ""))
+        if picked is not None:
+            chosen[line.pk] = picked
+    if supplier is not None:
+        for pk in lines:
+            chosen.setdefault(pk, supplier)
+    for pk, picked in chosen.items():
+        if lines[pk].supplier_id != picked.pk:
+            lines[pk].supplier = picked
+            lines[pk].save(update_fields=("supplier",))
+    if chosen:
+        _sync_request_supplier(client_request)
+    return bool(chosen)
+
+
+def _sync_request_supplier(client_request):
+    """ClientRequest.supplier is the summary: the supplier every active line
+    shares, else empty."""
+    suppliers = {
+        line.supplier_id or client_request.supplier_id
+        for line in client_request.lines.filter(isactive=True)
+    }
+    client_request.supplier_id = suppliers.pop() if len(suppliers) == 1 else None
+
+
+def _check_line_suppliers(client_request):
+    """Every active line is bought from someone (old rows: the request's own)."""
+    lines = list(client_request.lines.filter(isactive=True).select_related("product"))
+    missing = [line for line in lines if not (line.supplier_id or client_request.supplier_id)]
+    if not missing:
+        return
+    if len(missing) == len(lines):
+        raise ValidationError("Supplier is required.")
+    raise ValidationError(f"Choose the supplier for {missing[0].product}.")
+
+
 def _validate_request_stages(client_request, stage):
     """Every stage up to `stage` has its fields, and the dates are in order."""
     manual = ClientRequest.MANUAL_STATUSES
@@ -3214,7 +3265,11 @@ def _update_client_request_lines(client_request, lines, changed_by):
     for product_id, (product, quantity) in wanted.items():
         if product_id not in current:
             ClientRequestLine.objects.create(
-                request=client_request, product=product, quantity=quantity
+                request=client_request,
+                product=product,
+                quantity=quantity,
+                # Added after ordering: bought from the one supplier, if there is one.
+                supplier=client_request.supplier,
             )
             after[_request_line_label(product)] = str(quantity)
     _log_client_request(client_request, before, after, changed_by)
@@ -3239,6 +3294,7 @@ def update_client_request(
     order_date=None,
     supplier=None,
     supplier_name_input="",
+    line_suppliers=None,
     expected_date=None,
     accounting_sent_date=None,
     invoice_number=None,
@@ -3283,7 +3339,6 @@ def update_client_request(
         "po_approved_date": po_approved_date,
         "po_number": None if po_number is None else po_number.strip(),
         "order_date": order_date,
-        "supplier": supplier,
         "expected_date": expected_date,
     }
     for index, stage in enumerate(ClientRequest.MANUAL_STATUSES[1:], start=1):
@@ -3299,7 +3354,16 @@ def update_client_request(
                     f"The request has not reached the stage that records the {label}."
                 )
             setattr(client_request, field, value)
+    suppliers_edited = supplier is not None or bool(line_suppliers)
+    if suppliers_edited:
+        if reached < ClientRequest.MANUAL_STATUSES.index(ClientRequest.STATUS_ORDERED):
+            raise ValidationError(
+                "The request has not reached the stage that records the Supplier."
+            )
+        _apply_line_suppliers(client_request, line_suppliers, supplier)
     _validate_request_stages(client_request, ClientRequest.MANUAL_STATUSES[reached])
+    if suppliers_edited:
+        _check_line_suppliers(client_request)
 
     # The stages after Received, reached when their fields are stored.
     ready_values = {
@@ -3350,6 +3414,7 @@ def advance_client_request(
     order_date=None,
     supplier=None,
     supplier_name_input="",
+    line_suppliers=None,
     expected_date=None,
     accounting_sent_date=None,
     invoice_number="",
@@ -3363,8 +3428,7 @@ def advance_client_request(
         raise ValidationError(
             "That is not the next stage for this request. Reload the page and try again."
         )
-    if to_stage == ClientRequest.STATUS_ORDERED:
-        supplier = _resolve_supplier(supplier, supplier_name_input)
+    supplier = _resolve_supplier(supplier, supplier_name_input)
 
     before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
     values = {
@@ -3372,7 +3436,6 @@ def advance_client_request(
         "po_approved_date": po_approved_date,
         "po_number": (po_number or "").strip(),
         "order_date": order_date,
-        "supplier": supplier,
         "expected_date": expected_date,
         "accounting_sent_date": accounting_sent_date,
         "invoice_number": (invoice_number or "").strip(),
@@ -3380,6 +3443,9 @@ def advance_client_request(
     }
     for field, _label in CLIENT_REQUEST_STAGE_FIELDS[to_stage]:
         setattr(client_request, field, values[field])
+    if to_stage == ClientRequest.STATUS_ORDERED:
+        _apply_line_suppliers(client_request, line_suppliers, supplier)
+        _check_line_suppliers(client_request)
     _validate_client_request_stage(client_request, to_stage)
     client_request.status = to_stage
     client_request.save()
@@ -3409,6 +3475,9 @@ def step_back_client_request(client_request, *, reason, changed_by=None):
     before = _snapshot(client_request, CLIENT_REQUEST_HISTORY_FIELDS)
     for field, _label in fields:
         setattr(client_request, field, "" if field in CLIENT_REQUEST_TEXT_STAGE_FIELDS else None)
+    if client_request.status == ClientRequest.STATUS_ORDERED:
+        client_request.supplier = None
+        client_request.lines.update(supplier=None)
     if client_request.status in ClientRequest.READY_STATUSES:
         client_request.status = client_request.ready_stage
     else:
