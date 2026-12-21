@@ -51,4 +51,3 @@ Small fixes go straight to Claude Code. Features and schema changes go through a
 - Clients/Suppliers | Supplier and client detail pages show none of their records (deliveries, receivings, reservations, returns) | feature | open
 - UI | Real mouse middle-click on a clickable row is untested; confirm in a normal browser | small fix | open
 - Development | `seed_demo_data` stops while seeding: "The client must match the unit's latest delivery" (`--clear` works; found 2026-12-01) | bug | open
-- Clients | Merge duplicate clients: El Moda / ElModa Sportswear, LU / Lebanese University Cafeteria, LU Cafeteria (3), Molly Churros / Churross, The White / Whitee, The Jungle | small fix | open

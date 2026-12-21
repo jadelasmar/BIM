@@ -78,12 +78,19 @@ export function MasterDataListPage({ data, type }) {
           <h1 className="bim-page-title">{config.title}</h1>
           <p className="bim-page-description">{config.description}</p>
         </div>
-        {canCreate ? (
-          <Button as="a" href={data.routes[config.newRouteKey]} variant="primary">
-            <Plus className="h-4 w-4" />
-            Add {config.singular}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {isClients && data.permissions?.canMergeClient ? (
+            <Button as="a" href={data.routes.clientMerge} variant="outline">
+              Find duplicates
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button as="a" href={data.routes[config.newRouteKey]} variant="primary">
+              <Plus className="h-4 w-4" />
+              Add {config.singular}
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">

@@ -8,6 +8,7 @@ import { ProductDetailsPage } from "../pages/inventory/ProductDetailsPage";
 import { SerialLookupPage } from "../pages/inventory/SerialLookupPage";
 import { MasterDataDetailPage } from "../pages/master-data/MasterDataDetailPage";
 import { MasterDataListPage } from "../pages/master-data/MasterDataListPage";
+import { MergeClientsPage } from "../pages/master-data/MergeClientsPage";
 import { OperationsPage } from "../pages/operations/OperationsPage";
 import { OrdersBoardPage } from "../pages/orders/OrdersBoardPage";
 import { PendingActionsPage } from "../pages/operations/PendingActionsPage";
@@ -64,6 +65,10 @@ const appRoutes = [
   {
     match: (path) => path === "/suppliers/",
     render: (data) => <MasterDataListPage data={data} type="suppliers" />
+  },
+  {
+    match: (path) => path === "/clients/merge/",
+    render: (data) => <MergeClientsPage data={data} />
   },
   {
     match: (path) => /^\/clients\/\d+\//.test(path),

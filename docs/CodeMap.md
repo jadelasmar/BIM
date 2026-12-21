@@ -107,6 +107,7 @@ Inventory business app:
 - `api_views.py`: stock APIs
 - `api_urls.py`: stock API routing
 - `selectors.py`: reusable read queries for dashboards/app shell
+- `client_duplicates.py`: `find_duplicate_client_pairs()` for the Merge Clients page; the merge itself is `merge_clients()` in `services.py`
 - `services.py`: multi-model stock write workflows
 - `serial_lookup.py`: read-only serial lookup (`serial_lookup`, `serial_history`: client request steps plus `selectors.unit_journey`)
 - `serials.py`: generates serials for units with no typed serial (flagged `serial_is_generated` by the serializers)
@@ -209,7 +210,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
 | `operations/incoming-quotations/` | `IncomingQuotationsPage.jsx` (list, dismiss), `incomingQuotationReview.jsx` (Create request form) |
 | `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
-| `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx` |
+| `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx`, `MergeClientsPage.jsx` (`/clients/merge/`, helpers in `utils/clientMerge.js`) |
 | `admin/`, `system/` | Settings; placeholder and not-found pages |
 
 ### Shared frontend code

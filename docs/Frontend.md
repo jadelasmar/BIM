@@ -317,6 +317,8 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 
 ## Clients: markers, filters and pickers
 
+- **Merge Clients** (`pages/master-data/MergeClientsPage.jsx`, `/clients/merge/`, needs `canMergeClient`): the duplicate candidates as cards, two clients side by side (name, Client ID, group, phone, email, record count, Closed / Blacklisted badges), reason badges, a radio to choose the one to keep (default the suggested one), Merge (a `window.confirm` saying how many records move and that the other client stays inactive with a note) and Not the same (dismiss). A merge shows a toast and a summary line and drops every pair holding the merged-away client; 40 cards show at a time. The Clients list has a Find duplicates button for users with the permission. Pure helpers in `utils/clientMerge.js` (node tests in `frontend/tests/clientMerge.test.js`).
+
 - `utils/clientMarkers.js` holds the `clientMarkers` registry from the initial page data; `EntityLink` badges any `/clients/<id>/` link from it (`components/common/ClientMarkers.jsx`: Silverlight, Closed grey, Blacklisted red).
 - `/clients/` defaults to Open, with chips Open / Closed / Silverlight / Blacklisted / All and counts; state is in the URL (`?filter=`, `?group=`). Logic in `pages/master-data/clientFilters.js`. Group is searchable, filterable and shown on the detail page. The Group filter is a `SearchableCreatableSelect` (no `onCreate`, so it only searches) with `clearLabel="All groups"`, `maxOptions={Infinity}` so every group stays listed, and `ariaLabel` in place of a visible label.
 - The client detail page shows its deliveries, reservations, repairs and client returns (`ClientRecordSections.jsx`, via `?client=`), closed or not.

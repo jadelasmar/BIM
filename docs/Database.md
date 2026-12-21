@@ -55,6 +55,12 @@ Fields:
 - `crdate`
 - `isactive`
 
+Meta permission `merge_client` (migration `0056`).
+
+### ClientDuplicateDismissal
+
+A pair of clients the owner marked "Not the same", so the duplicate finder hides it. `client_a`, `client_b` (ordered, `client_a < client_b`, unique together), `dismissed_by`, `created_at`. Migration `0056`.
+
 Rules:
 
 - SKU is auto-generated from category, brand, and model.

@@ -6,6 +6,7 @@ Format: `area | item | type (bug / small fix / feature / UI) | status`
 
 ## Items
 
+- Clients | Merge duplicate clients: El Moda / ElModa Sportswear, LU / Lebanese University Cafeteria, LU Cafeteria (3), Molly Churros / Churross, The White / Whitee, The Jungle | small fix | done: Clients list > Find duplicates (`/clients/merge/`) lists candidate pairs, merges one into the other (records move, the other stays inactive with a note) or dismisses the pair
 - Orders | Board columns are a fixed 240px and never stretch; an empty column collapses to a 48px strip with its header on its side, so all six show at 1366px while three or more are empty; a fuller board scrolls sideways. Phone tabs unchanged | UI | done
 - Orders | Every step panel lists the lines it applies to ("1 × HPE ProLiant, to order"; "1 × Xprinter, already reserved"): Ask for PO, Record PO, Order, Send to accounting, Record invoice (Receive and Deliver already listed theirs) | UI | done
 - Client requests | After a fall back below Received, the kept accounting and invoice fields no longer show in Edit Details or the stage track until the request is received again (`readyStageValue`) | bug | done
