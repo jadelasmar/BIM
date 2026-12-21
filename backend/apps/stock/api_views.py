@@ -21,6 +21,7 @@ from .models import (
     Brand,
     Category,
     Client,
+    ClientDuplicateDismissal,
     ClientRequest,
     ClientReturnRecord,
     ClientUpgradeRecord,
@@ -103,7 +104,8 @@ from .serializers import (
     UpgradeRolloutSerializer,
     ProductUnitCorrectionSerializer,
 )
-from .services import client_request_active_reservations, create_stock_movement
+from .client_duplicates import find_duplicate_client_pairs
+from .services import client_request_active_reservations, create_stock_movement, merge_clients
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
 
@@ -2013,3 +2015,66 @@ class RecordSignatureImageAPIView(APIView):
         response = HttpResponse(bytes(signature.image), content_type="image/png")
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+class ClientDuplicatesAPIView(APIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        _require_perm(request.user, stock_constants.MERGE_CLIENT)
+        return Response(find_duplicate_client_pairs())
+
+
+class ClientDuplicateDismissAPIView(APIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        _require_perm(request.user, stock_constants.MERGE_CLIENT)
+        try:
+            first, second = int(request.data.get("a")), int(request.data.get("b"))
+        except (TypeError, ValueError):
+            raise DRFValidationError({"detail": "Send the two client ids as a and b."})
+        if first == second:
+            raise DRFValidationError({"detail": "Choose two different clients."})
+        low, high = sorted((first, second))
+        if Client.objects.filter(pk__in=(low, high)).count() != 2:
+            raise DRFValidationError({"detail": "Client not found."})
+        ClientDuplicateDismissal.objects.get_or_create(
+            client_a_id=low, client_b_id=high, defaults={"dismissed_by": request.user}
+        )
+        return Response({"dismissed": [low, high]})
+
+
+class ClientMergeAPIView(APIView):
+    """Merge the client in the URL into the one in `into`."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, pk):
+        _require_perm(request.user, stock_constants.MERGE_CLIENT)
+        source = get_object_or_404(Client, pk=pk)
+        try:
+            target = get_object_or_404(Client, pk=int(request.data.get("into")))
+        except (TypeError, ValueError):
+            raise DRFValidationError({"detail": "Send the client to keep as into."})
+        try:
+            result = merge_clients(source, target, merged_by=request.user)
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": " ".join(error.messages)})
+        labels = {
+            rel.related_model._meta.label: rel.related_model._meta.verbose_name_plural
+            for rel in Client._meta.get_fields(include_hidden=True)
+            if rel.auto_created and not rel.concrete
+        }
+        return Response(
+            {
+                "source_id": source.pk,
+                "target_id": target.pk,
+                "moved": [
+                    {"label": str(labels.get(label, label)).capitalize(), "count": count}
+                    for label, count in result["moved"].items()
+                ],
+                "filled": result["filled"],
+                "flags_not_copied": result["flags_not_copied"],
+            }
+        )

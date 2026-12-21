@@ -1,7 +1,8 @@
 from collections import Counter
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.utils import assignable_users
@@ -3670,3 +3671,180 @@ def _reserve_received_request_units(receiving, units_by_request, received_by):
         )
         reservations.append((client_request, reservation))
     return reservations
+
+
+# --- Merging duplicate clients -------------------------------------------------
+
+# Relations to Client that need more than "point the foreign key at the target".
+# Every other relation (found through the model's own field list, so a future
+# model is picked up) is moved with a plain update, unless a unique rule covers
+# the foreign key: then merge_clients refuses to run until it is handled here.
+CLIENT_MERGE_SPECIAL = {
+    "bim_stock.ClientUpgradeRecord": "one counted upgrade per client and updater",
+    "bim_stock.ClientDuplicateDismissal": "a note about the source: dropped",
+}
+
+
+def client_relations():
+    """Every foreign key that points at Client, hidden ones (related_name="+") included."""
+    return [
+        rel
+        for rel in Client._meta.get_fields(include_hidden=True)
+        if rel.auto_created and not rel.concrete
+    ]
+
+
+def _fk_is_unique_somewhere(field):
+    model = field.model
+    if field.unique:
+        return True
+    names = {field.name}
+    for fields in model._meta.unique_together:
+        if names & set(fields):
+            return True
+    for constraint in model._meta.constraints:
+        if isinstance(constraint, models.UniqueConstraint) and names & set(constraint.fields):
+            return True
+    return False
+
+
+def unhandled_client_relations():
+    """Relations merge_clients cannot move on its own: not a plain foreign key,
+    or one under a unique rule that is not handled in CLIENT_MERGE_SPECIAL."""
+    problems = []
+    for rel in client_relations():
+        label = rel.related_model._meta.label
+        if label in CLIENT_MERGE_SPECIAL:
+            continue
+        if not rel.one_to_many or _fk_is_unique_somewhere(rel.field):
+            problems.append(label)
+    return problems
+
+
+def client_relation_counts(client_ids):
+    """{client id: {model label: record count}} over every relation a merge moves
+    (aliases and dismissals are bookkeeping and are left out)."""
+    counts = {client_id: {} for client_id in client_ids}
+    for rel in client_relations():
+        label = rel.related_model._meta.label
+        if label in ("bim_quotes.QuotationAlias", "bim_stock.ClientDuplicateDismissal"):
+            continue
+        name = rel.field.name
+        rows = (
+            rel.related_model._default_manager.filter(**{f"{name}__in": list(client_ids)})
+            .values(name)
+            .annotate(total=models.Count("pk"))
+        )
+        for row in rows:
+            counts[row[name]][label] = row["total"]
+    return counts
+
+
+def _check_client_upgrade_conflicts(source, target):
+    counted = ClientUpgradeRecord.objects.filter(status__in=UPGRADE_COUNTED_STATUSES)
+    target_by_updater = {
+        record.updater_id: record
+        for record in counted.filter(client=target, updater__isnull=False).order_by("-pk")
+    }
+    for record in counted.filter(client=source, updater__isnull=False).order_by("pk"):
+        other = target_by_updater.get(record.updater_id)
+        if other is not None:
+            raise ValidationError(
+                f"Both clients already have an upgrade for updater {record.updater.number}: "
+                f"{record.upgrade_number} ({source.name}) and {other.upgrade_number} ({target.name}). "
+                "Cancel one of them first, then merge again."
+            )
+
+
+@transaction.atomic
+def merge_clients(source, target, *, merged_by=None):
+    """Move everything of `source` to `target`, then keep `source` as an inactive
+    client with a note. Nothing is deleted. All or nothing.
+
+    Name snapshots on the moved records (DeliveryRecord.customer_name and the
+    like) are left as written: they are the wording of the day. The audit trail
+    is the RecordChange history of both clients plus a line in each one's notes.
+    Returns {"moved": {model label: count}, "filled": [labels], "flags_not_copied": [labels]}.
+    (Remembered quotation wording is unique per (kind, text) across all clients,
+    so it can never collide: it simply moves.)"""
+    if source.pk == target.pk:
+        raise ValidationError("Choose two different clients.")
+    first, second = sorted((source.pk, target.pk))
+    locked = {c.pk: c for c in Client.objects.select_for_update().filter(pk__in=(first, second)).order_by("pk")}
+    if len(locked) != 2:
+        raise ValidationError("Client not found.")
+    source, target = locked[source.pk], locked[target.pk]
+    if not target.isactive:
+        raise ValidationError(f"{target.name} is inactive: choose an active client to keep.")
+    if not source.isactive:
+        raise ValidationError(f"{source.name} is already inactive (merged or removed).")
+    problems = unhandled_client_relations()
+    if problems:
+        raise ValidationError(
+            "Clients cannot be merged until these relations are handled: " + ", ".join(problems)
+        )
+
+    _check_client_upgrade_conflicts(source, target)
+
+    source_before = _snapshot(source, CLIENT_HISTORY_FIELDS)
+    target_before = _snapshot(target, CLIENT_HISTORY_FIELDS)
+
+    moved = {}
+    for rel in client_relations():
+        model = rel.related_model
+        label = model._meta.label
+        name = rel.field.name
+        rows = model._default_manager.filter(**{name: source})
+        if label == "bim_stock.ClientDuplicateDismissal":
+            model._default_manager.filter(Q(client_a=source) | Q(client_b=source)).delete()
+            continue
+        count = rows.update(**{name: target})
+        if count:
+            moved[label] = count
+
+    # Fill blanks on the target; a Client ID is unique, so the source lets it go first.
+    filled = []
+    for attr, label in (
+        ("contact_person", "Contact person"),
+        ("phone", "Phone"),
+        ("email", "Email"),
+        ("group", "Group"),
+        ("client_code", "Client ID"),
+    ):
+        value = getattr(source, attr)
+        if value and not getattr(target, attr):
+            if attr == "client_code":
+                source.client_code = ""
+                source.save(update_fields=["client_code"])
+            setattr(target, attr, value)
+            filled.append(label)
+    flags_not_copied = [
+        label
+        for attr, label in (("is_closed", "Closed"), ("is_blacklisted", "Blacklisted"))
+        if getattr(source, attr) and not getattr(target, attr)
+    ]
+
+    today = timezone.localdate().isoformat()
+    who = (merged_by.get_username() if merged_by is not None else "") or "the system"
+    source.isactive = False
+    source.notes = (
+        source.notes.rstrip() + "\n" if source.notes.strip() else ""
+    ) + f"Merged into {target.name} (#{target.pk}) on {today} by {who}"
+    target.notes = (
+        target.notes.rstrip() + "\n" if target.notes.strip() else ""
+    ) + f"Merged from {source.name} (#{source.pk}) on {today}"
+    source.save()
+    target.save()
+    log_record_changes(
+        "client", source, source.client_code, source_before,
+        _snapshot(source, CLIENT_HISTORY_FIELDS), merged_by,
+    )
+    log_record_changes(
+        "client", target, target.client_code, target_before,
+        _snapshot(target, CLIENT_HISTORY_FIELDS), merged_by,
+    )
+    return {
+        "moved": moved,
+        "filled": filled,
+        "flags_not_copied": flags_not_copied,
+    }

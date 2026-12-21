@@ -237,7 +237,14 @@ urlpatterns = [
     path("suppliers/", api_views.SupplierListAPIView.as_view(), name="suppliers"),
     path("suppliers/<int:pk>/", api_views.SupplierDetailAPIView.as_view(), name="supplier-detail"),
     path("clients/", api_views.ClientListCreateAPIView.as_view(), name="clients"),
+    path("clients/duplicates/", api_views.ClientDuplicatesAPIView.as_view(), name="client-duplicates"),
+    path(
+        "clients/duplicates/dismiss/",
+        api_views.ClientDuplicateDismissAPIView.as_view(),
+        name="client-duplicate-dismiss",
+    ),
     path("clients/<int:pk>/", api_views.ClientDetailAPIView.as_view(), name="client-detail"),
+    path("clients/<int:pk>/merge/", api_views.ClientMergeAPIView.as_view(), name="client-merge"),
     path(
         "clients/<int:pk>/upgrades/",
         api_views.ClientUpgradeHistoryAPIView.as_view(),

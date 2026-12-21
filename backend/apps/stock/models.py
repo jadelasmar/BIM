@@ -248,6 +248,7 @@ class Client(models.Model):
 
     class Meta:
         ordering = ("name",)
+        permissions = [("merge_client", "Can merge duplicate clients")]
         constraints = [
             models.UniqueConstraint(
                 Lower("client_code"),
@@ -258,6 +259,31 @@ class Client(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ClientDuplicateDismissal(models.Model):
+    """A pair of clients the owner said are NOT the same company, so the
+    duplicate finder stops listing it. Stored as an ordered pair
+    (client_a_id < client_b_id). Configuration, not a record: no history,
+    search or dashboard entry."""
+
+    client_a = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="+")
+    client_b = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="+")
+    dismissed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["client_a", "client_b"], name="unique_client_duplicate_dismissal"),
+            models.CheckConstraint(
+                condition=models.Q(client_a__lt=models.F("client_b")), name="client_duplicate_dismissal_ordered"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.client_a_id} / {self.client_b_id}"
 
 
 # InternalParty is an employee or department inside the company. It is the

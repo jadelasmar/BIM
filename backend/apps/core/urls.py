@@ -53,6 +53,7 @@ urlpatterns = [
     path("suppliers/<int:pk>/", views.module_launcher, name="supplier_detail"),
     path("clients/", views.module_launcher, name="clients"),
     path("clients/new/", views.module_launcher, name="client_new"),
+    path("clients/merge/", views.module_launcher, name="client_merge"),
     path("clients/<int:pk>/", views.module_launcher, name="client_detail"),
     path("assets/", views.module_launcher, name="assets"),
     path("knowledge-base/", views.module_launcher, name="knowledge_base"),

@@ -35,6 +35,7 @@ from apps.stock.selectors import (
 
 
 WRITE_PAGE_PERMISSIONS = {
+    "client_merge": (stock_constants.MERGE_CLIENT,),
     "inventory_add_product": (stock_constants.ADD_PRODUCT,),
     "inventory_edit_product": (stock_constants.CHANGE_PRODUCT,),
     "inventory_add_stock_unit": (stock_constants.ADD_PRODUCT_UNIT,),
@@ -282,6 +283,7 @@ def _command_center_initial_data(
             "canEditSupplier": user.has_perm(stock_constants.CHANGE_SUPPLIER),
             "canCreateClient": user.has_perm(stock_constants.ADD_CLIENT),
             "canEditClient": user.has_perm(stock_constants.CHANGE_CLIENT),
+            "canMergeClient": user.has_perm(stock_constants.MERGE_CLIENT),
             "canViewSignature": user.has_perm(stock_constants.VIEW_RECORD_SIGNATURE),
             "canAddSignature": user.has_perm(stock_constants.ADD_RECORD_SIGNATURE),
             "canViewMovementHistory": user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT),
@@ -344,6 +346,9 @@ def _command_center_initial_data(
             "receivingRecordDetail": "/api/stock/receiving-records/{id}/",
             "suppliers": "/api/stock/suppliers/",
             "clients": "/api/stock/clients/",
+            "clientDuplicates": "/api/stock/clients/duplicates/",
+            "clientDuplicateDismiss": "/api/stock/clients/duplicates/dismiss/",
+            "clientMerge": "/api/stock/clients/{id}/merge/",
             "internalParties": "/api/stock/internal-parties/",
             "brands": "/api/stock/brands/",
             "categories": "/api/stock/categories/",
@@ -384,6 +389,7 @@ def _command_center_initial_data(
             "createUpdater": reverse("operations_create_updater"),
             "clients": reverse("clients"),
             "clientNew": reverse("client_new"),
+            "clientMerge": reverse("client_merge"),
             "assets": reverse("assets"),
             "knowledgeBase": reverse("knowledge_base"),
         },
