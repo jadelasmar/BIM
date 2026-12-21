@@ -9,8 +9,8 @@ from django.utils import timezone
 from apps.stock.models import ClientRequest, Product
 from apps.stock.services import create_client_request, log_record_changes
 
-from .matching import match_client, match_product
-from .models import IncomingQuotation
+from .matching import alias_text, match_client, match_product
+from .models import IncomingQuotation, QuotationAlias
 from .parser import parse_quotation_text
 
 IMPORT_NOTE = "Imported from email"
@@ -126,7 +126,7 @@ def import_quotation(
         )
         return OUTCOME_DUPLICATE_QUOTE, None
 
-    client = match_client(parsed["client_name"], parsed["client_phone"], parsed["client_email"])
+    client = match_client(parsed["client_name"], parsed["client_phone"], parsed["client_email"], subject)
     products = list(Product.objects.filter(isactive=True).select_related("model__brand"))
     lines = []
     for line in parsed["lines"]:
@@ -164,6 +164,35 @@ def import_quotation(
     return OUTCOME_CREATED, quotation
 
 
+def remember_alias(kind, text, target, user=None):
+    """Remember that this wording means `target` (a Client or a Product); an
+    existing alias for the same wording is pointed at the new choice."""
+    text = alias_text(text)
+    if not text or target is None:
+        return
+    field = "client" if kind == QuotationAlias.KIND_CLIENT else "product"
+    QuotationAlias.objects.update_or_create(
+        kind=kind,
+        text=text,
+        defaults={"client": None, "product": None, field: target, "created_by": user},
+    )
+
+
+def _remember_choices(quotation, client_request, lines, user):
+    """Store what the reviewer chose, so the next email with the same wording
+    matches on its own. `lines` may carry the quotation line's "description";
+    without it, lines pair by position only when both lists are the same length."""
+    client = client_request.client
+    if client is not None:
+        remember_alias(QuotationAlias.KIND_CLIENT, quotation.client_name, client, user)
+        if quotation.client_id != client.pk:
+            remember_alias(QuotationAlias.KIND_CLIENT, quotation.subject, client, user)
+    same_length = len(lines) == len(quotation.lines)
+    for index, line in enumerate(lines):
+        description = line.get("description") or (quotation.lines[index].get("description") if same_length else "")
+        remember_alias(QuotationAlias.KIND_PRODUCT, description, line["product"], user)
+
+
 def _lock_pending(quotation):
     quotation = IncomingQuotation.objects.select_for_update().get(pk=quotation.pk)
     if quotation.status != IncomingQuotation.STATUS_PENDING:
@@ -187,8 +216,9 @@ def create_request_from_quotation(
     """The reviewer's choice of client and products becomes a request at
     Requested, through the same create_client_request() as a typed one."""
     quotation = _lock_pending(quotation)
+    request_lines = [{"product": line["product"], "quantity": line["quantity"]} for line in lines]
     client_request = create_client_request(
-        lines=lines,
+        lines=request_lines,
         client=client,
         client_name_input=client_name_input,
         request_date=request_date or _request_date(quotation.received_at),
@@ -203,6 +233,7 @@ def create_request_from_quotation(
     quotation.reviewed_by = reviewed_by
     quotation.reviewed_at = timezone.now()
     quotation.save(update_fields=("status", "client_request", "reviewed_by", "reviewed_at"))
+    _remember_choices(quotation, client_request, lines, reviewed_by)
     return client_request
 
 

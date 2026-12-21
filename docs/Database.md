@@ -528,6 +528,10 @@ Fields:
 
 Rules: never deleted (a row is what stops the same email or quote number being imported again); changed only by `apps/quotes/services.py`.
 
+### QuotationAlias (`apps.quotes`)
+
+Migration `bim_quotes.0002_quotation_alias`. Wording the reviewer matched by hand: `kind` (`client` or `product`), `text` (normalized lower-case words; unique with `kind`), `client` or `product` (cascade), `created_at`, `created_by` (set null). Written by `create_request_from_quotation`, read by `matching.py`. Configuration: no history, search or dashboard entry; no role holds permissions on it.
+
 ### StockMovement
 
 Durable operational movement ledger for physical product units.

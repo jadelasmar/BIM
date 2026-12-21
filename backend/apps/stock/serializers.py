@@ -2954,12 +2954,30 @@ class ClientRequestLineInputSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1)
 
 
+def _source_emails(records):
+    """{request id: {"sender", "subject"}} of the newest quotation email each
+    request was created from, in one query. Imported lazily: the quotes app
+    depends on stock, not the other way round."""
+    from apps.quotes.models import IncomingQuotation
+
+    found = {}
+    rows = (
+        IncomingQuotation.objects.filter(client_request__in=[record.pk for record in records])
+        .order_by("-created_at", "-pk")
+        .values_list("client_request_id", "sender", "subject")
+    )
+    for request_id, sender, subject in rows:
+        found.setdefault(request_id, {"sender": sender, "subject": subject})
+    return found
+
+
 class ClientRequestListSerializer(serializers.ListSerializer):
     """Loads the stock side of every listed request at once."""
 
     def to_representation(self, data):
         records = list(data)
         self.child.stock = client_request_stock(records)
+        self.child.source_emails = _source_emails(records)
         return super().to_representation(records)
 
 
@@ -2999,6 +3017,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
     reservations = serializers.SerializerMethodField()
     receivings = serializers.SerializerMethodField()
     deliveries = serializers.SerializerMethodField()
+    source_email = serializers.SerializerMethodField()
 
     class Meta:
         model = ClientRequest
@@ -3046,6 +3065,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "reservations",
             "receivings",
             "deliveries",
+            "source_email",
         )
         read_only_fields = (
             "request_number",
@@ -3078,6 +3098,13 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         if stock is None or obj.pk not in stock["requests"]:
             stock = self.stock = client_request_stock([obj])
         return stock
+
+    def get_source_email(self, obj):
+        # Set by the list serializer for a whole page; one query otherwise.
+        emails = getattr(self, "source_emails", None)
+        if emails is None:
+            emails = _source_emails([obj])
+        return emails.get(obj.pk)
 
     def _can_view(self, permission):
         user = getattr(self.context.get("request"), "user", None)

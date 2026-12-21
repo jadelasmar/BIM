@@ -1,13 +1,18 @@
+import logging
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, serializers, status
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.stock import constants as stock_constants
 from apps.stock.api_views import _require_perm
 
+from .emailfile import MAX_EMAIL_FILE_BYTES, EmailFileError, read_email_file
+from .importer import import_email
 from .models import IncomingQuotation
 from .serializers import (
     CreateRequestFromQuotationSerializer,
@@ -15,6 +20,7 @@ from .serializers import (
     IncomingQuotationSerializer,
 )
 from .services import dismiss_quotation
+from .suggestions import suggest_clients, suggest_products
 
 STATUS_FILTERS = {key for key, _label in IncomingQuotation.STATUS_CHOICES} | {"all"}
 
@@ -96,3 +102,89 @@ class IncomingQuotationDismissAPIView(APIView):
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
         return Response(IncomingQuotationSerializer(quotation).data)
+
+
+MAX_UPLOAD_FILES = 20
+MAX_EMAIL_BYTES = MAX_EMAIL_FILE_BYTES
+logger = logging.getLogger("apps.quotes.import")
+OUTCOME_MESSAGES = {
+    "failed": "Could not import this quotation; try again.",
+}
+
+
+class IncomingQuotationSuggestionsAPIView(APIView):
+    """The closest active clients and products, for the review page's pickers."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, pk):
+        _require_perm(request.user, stock_constants.VIEW_INCOMING_QUOTATION)
+        quotation = get_object_or_404(IncomingQuotation, pk=pk)
+        return Response(
+            {"client": suggest_clients(quotation), "lines": suggest_products(quotation.lines or [])}
+        )
+
+
+def _row(file, outcome, message, quotation=None, request_number=None):
+    return {
+        "file": file,
+        "outcome": outcome,
+        "message": message,
+        "quotation": quotation,
+        "request_number": request_number,
+    }
+
+
+def _upload_rows(name, size, read):
+    """Result rows for one uploaded file; `read()` gives its bytes. Never raises."""
+    if not name.lower().endswith((".msg", ".eml")):
+        return [_row(name, "ignored", "Not an .eml or .msg email file.")]
+    if size > MAX_EMAIL_BYTES:
+        return [_row(name, "failed", "This file is larger than 25 MB and was not read.")]
+    try:
+        mail = read_email_file(name, read())
+    except EmailFileError as exc:
+        return [_row(name, "failed", str(exc))]
+    except Exception:
+        return [_row(name, "failed", "Could not read this file.")]
+    if mail is None or not mail.attachments:
+        return [_row(name, "ignored", "No quotation PDF in this email.")]
+    try:
+        results = import_email(mail)
+    except Exception:
+        logger.exception("Quotation upload failed for %s", name)
+        return [_row(name, "failed", OUTCOME_MESSAGES["failed"])]
+    rows = []
+    for result in results:
+        outcome = "failed" if result["rolled_back"] else result["outcome"]
+        message = result["text"] or OUTCOME_MESSAGES["failed"]
+        if result["rolled_back"] and result["outcome"] != "failed":
+            message = "Not kept because another PDF in this email failed; upload it again."
+        rows.append(
+            {
+                **_row(name, outcome, f"{result['attachment']}: {message}", result["quotation_id"], result["request_number"]),
+            }
+        )
+    return rows
+
+
+class IncomingQuotationUploadAPIView(APIView):
+    """Quotation emails dragged from Outlook (.msg or .eml), multipart field
+    `files`. Read in memory and imported like the mailbox import; neither the
+    email nor its PDF is stored."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+    parser_classes = (MultiPartParser,)
+
+    def post(self, request):
+        _require_perm(request.user, stock_constants.CHANGE_INCOMING_QUOTATION)
+        _require_perm(request.user, stock_constants.ADD_CLIENT_REQUEST)
+        files = request.FILES.getlist("files")
+        if not files:
+            raise serializers.ValidationError({"files": "Choose at least one email file."})
+        if len(files) > MAX_UPLOAD_FILES:
+            raise serializers.ValidationError({"files": f"At most {MAX_UPLOAD_FILES} files at a time."})
+        results = []
+        for upload in files:
+            results.extend(_upload_rows(upload.name or "", upload.size, upload.read))
+        return Response({"results": results})

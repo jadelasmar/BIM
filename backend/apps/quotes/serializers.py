@@ -79,6 +79,11 @@ class IncomingQuotationSerializer(serializers.ModelSerializer):
         return obj.reviewed_by.get_full_name().strip() or obj.reviewed_by.get_username()
 
 
+class QuotationLineInputSerializer(ClientRequestLineInputSerializer):
+    # The quotation line's wording, so the choice can be remembered.
+    description = serializers.CharField(required=False, allow_blank=True, max_length=300)
+
+
 class CreateRequestFromQuotationSerializer(serializers.Serializer):
     """The reviewer's client and products for the request."""
 
@@ -90,7 +95,7 @@ class CreateRequestFromQuotationSerializer(serializers.Serializer):
     quotation_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     reference = serializers.CharField(required=False, allow_blank=True, max_length=200)
     notes = serializers.CharField(required=False, allow_blank=True)
-    line_inputs = ClientRequestLineInputSerializer(many=True)
+    line_inputs = QuotationLineInputSerializer(many=True)
 
     def create_request(self, quotation, reviewed_by):
         from .services import create_request_from_quotation

@@ -13,6 +13,11 @@ NEVER_GRANTED = (
     "delete_clientrequestline",
     # Kept so an email is never imported twice.
     "delete_incomingquotation",
+    # Remembered wording is changed only by the review flow, never by a role.
+    "add_quotationalias",
+    "change_quotationalias",
+    "delete_quotationalias",
+    "view_quotationalias",
 )
 # Corrections only the Administrator group may make.
 ADMIN_ONLY = ("step_back_clientrequest",)

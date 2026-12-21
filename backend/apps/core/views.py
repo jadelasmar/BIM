@@ -324,6 +324,8 @@ def _command_center_initial_data(
             "incomingQuotations": "/api/quotes/incoming/",
             "incomingQuotationCreateRequest": "/api/quotes/incoming/{id}/create-request/",
             "incomingQuotationDismiss": "/api/quotes/incoming/{id}/dismiss/",
+            "incomingQuotationUpload": "/api/quotes/incoming/upload/",
+            "incomingQuotationSuggestions": "/api/quotes/incoming/{id}/suggestions/",
             "recordHistory": "/api/stock/record-history/",
             "signatures": "/api/stock/signatures/",
             "clientUpgrades": "/api/stock/client-upgrades/",
