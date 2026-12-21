@@ -6,6 +6,7 @@ import { usePartyLookups } from "../../../components/party/partyPickers";
 import { formatDate } from "../../../utils/formatters";
 import { sendClientRequest } from "../../../utils/clientRequests";
 import { useProductCatalogue } from "../client-requests/clientRequestForm";
+import { QuotationDropZone } from "./QuotationDropZone";
 import { QuotationReviewForm } from "./incomingQuotationReview";
 
 const QUOTATION_FILTERS = [
@@ -204,6 +205,8 @@ export function IncomingQuotationsPage({ data }) {
           Client Requests
         </Button>
       </header>
+
+      {canReview ? <QuotationDropZone data={data} onUploaded={() => setReloadKey((key) => key + 1)} /> : null}
 
       <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">

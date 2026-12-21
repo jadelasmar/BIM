@@ -113,3 +113,27 @@ export function clientSerialsMessage({
   ].join("\n");
   return { subject: `Delivered items and serial numbers - ${requestNumber}`, body };
 }
+
+// "RE: subject" for a reply, without doubling an existing RE:.
+export function replySubject(subject) {
+  const text = String(subject || "").trim();
+  if (!text) return "RE: Quotation";
+  return /^re:/i.test(text) ? text : `RE: ${text}`;
+}
+
+// The reply to accounting's quotation email, asking for the client's PO. Lines
+// are { product, quantity }: names and quantities only, never prices.
+export function askAccountingForPoMessage({ sourceEmail = null, clientName = "", quotationNumber = "", lines = [] }) {
+  const items = lines.filter((line) => Number(line.quantity) > 0).map((line) => `- ${line.quantity} × ${line.product}`);
+  const body = [
+    "Hello,",
+    "",
+    `Please send us the client's PO for quotation ${quotationNumber || "(number not recorded)"}${clientName ? `, client ${clientName}` : ""}.`,
+    "",
+    ...(items.length ? ["Items:", ...items, ""] : []),
+    "We will order once the PO is approved.",
+    "",
+    "Thank you."
+  ].join("\n");
+  return { to: sourceEmail?.sender || "", subject: replySubject(sourceEmail?.subject), body };
+}

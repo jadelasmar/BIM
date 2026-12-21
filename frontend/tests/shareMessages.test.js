@@ -5,6 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   MAILTO_MAX_LENGTH,
+  askAccountingForPoMessage,
+  replySubject,
   WHATSAPP_MAX_LENGTH,
   clientSerialsMessage,
   phoneDigits,
@@ -108,4 +110,27 @@ test("clientSerialsMessage lists serials, generic counts, date and references", 
   assert.doesNotMatch(message.body, /PO number/);
   assert.match(message.body, /- Terminal: SN-1\n- Cable: no serial × 3/);
   assert.doesNotMatch(message.body, /price|cost/i);
+});
+
+test("replySubject adds RE: once", () => {
+  assert.equal(replySubject("Quotation Q-1"), "RE: Quotation Q-1");
+  assert.equal(replySubject("RE: Quotation Q-1"), "RE: Quotation Q-1");
+  assert.equal(replySubject("re: x"), "re: x");
+  assert.equal(replySubject(""), "RE: Quotation");
+});
+
+test("askAccountingForPoMessage replies to the sender with names and quantities only", () => {
+  const message = askAccountingForPoMessage({
+    sourceEmail: { sender: "tania@bim.test", subject: "Quotation Q-9" },
+    clientName: "Makhlouf",
+    quotationNumber: "Q-9",
+    lines: [{ product: "POS Terminal", quantity: 2 }, { product: "Skipped", quantity: 0 }]
+  });
+  assert.equal(message.to, "tania@bim.test");
+  assert.equal(message.subject, "RE: Quotation Q-9");
+  assert.match(message.body, /quotation Q-9, client Makhlouf/);
+  assert.match(message.body, /- 2 × POS Terminal/);
+  assert.doesNotMatch(message.body, /Skipped/);
+  const links = shareLinks({ email: message.to, subject: message.subject, body: message.body });
+  assert.ok(links.mailto.startsWith("mailto:tania@bim.test?subject=RE%3A%20Quotation%20Q-9"));
 });

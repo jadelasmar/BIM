@@ -10,7 +10,7 @@ import { ShareActions } from "../../components/common/ShareActions";
 import { usePartyLookups, supplierPayload, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { formatCount, todayLocal } from "../../utils/formatters";
-import { supplierPoMessage } from "../../utils/shareMessages";
+import { askAccountingForPoMessage, supplierPoMessage } from "../../utils/shareMessages";
 import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
 
 // The side panel every step opens in: a solid drawer on the right (full
@@ -126,6 +126,14 @@ export function OrderSaveButton({ busy, onClick, children, disabled = false }) {
 export function AskForPoPanel({ data, record, onClose, onDone }) {
   const [date, setDate] = useState(todayLocal());
   const [busy, save] = useOrderSave(onDone);
+  const reply = record.source_email
+    ? askAccountingForPoMessage({
+        sourceEmail: record.source_email,
+        clientName: record.client_name,
+        quotationNumber: record.quotation_number,
+        lines: record.lines.map((line) => ({ product: line.product_name, quantity: line.quantity }))
+      })
+    : null;
   return (
     <OrderPanel
       title="Ask for PO"
@@ -148,6 +156,13 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
     >
       <div className="grid gap-5">
         <OrderLines record={record} />
+        {reply ? (
+          <section aria-label="Ask accounting for the PO">
+            <h3 className="mb-2 text-sm font-semibold text-white">Ask accounting for the PO</h3>
+            <p className="mb-2 text-sm text-zinc-400">Replies to accounting's quotation email ({record.source_email.sender}).</p>
+            <ShareActions subject={reply.subject} body={reply.body} email={reply.to} copyLabel="Reply text copied." />
+          </section>
+        ) : null}
         <Field label="Asked On" required>
           <DateInput value={date} onChange={setDate} />
         </Field>

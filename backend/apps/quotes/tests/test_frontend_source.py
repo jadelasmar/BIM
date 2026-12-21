@@ -27,3 +27,32 @@ class IncomingQuotationsFrontendTests(SimpleTestCase):
         self.assertIn("<Input", row)
         self.assertIn('aria-label="Dismiss reason"', row)
         self.assertIn("setReason(event.target.value)", row)
+
+
+class QuotationEmailUploadFrontendTests(SimpleTestCase):
+    def read(self, *parts):
+        return REACT_APP_SOURCE.parent.parent.joinpath(*parts).read_text(encoding="utf-8-sig")
+
+    def test_drop_zone_accepts_outlook_emails_and_posts_them(self):
+        zone = self.read("pages", "operations", "incoming-quotations", "QuotationDropZone.jsx")
+        self.assertIn('accept=".msg,.eml"', zone)
+        self.assertIn("event.preventDefault()", zone)
+        self.assertIn("onDrop", zone)
+        hook = self.read("hooks", "useQuotationUpload.js")
+        self.assertIn("data.api.incomingQuotationUpload", hook)
+        self.assertIn('body.append("files", file)', hook)
+        self.assertIn("X-CSRFToken", hook)
+        page = react_declarations("IncomingQuotationsPage")
+        self.assertIn("canReview ? <QuotationDropZone", page)
+
+    def test_review_form_requests_and_shows_suggestions(self):
+        form = react_declarations("QuotationReviewForm", "SuggestionChips")
+        self.assertIn("data.api.incomingQuotationSuggestions", form)
+        self.assertIn("Did you mean:", form)
+        self.assertIn("focus-visible:ring-2", form)
+        self.assertIn("Your choices are remembered", form)
+
+    def test_ask_for_po_replies_to_the_source_email(self):
+        panel = react_declarations("AskForPoPanel")
+        self.assertIn("record.source_email", panel)
+        self.assertIn("askAccountingForPoMessage", panel)

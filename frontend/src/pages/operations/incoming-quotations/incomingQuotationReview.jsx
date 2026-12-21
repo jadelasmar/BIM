@@ -5,12 +5,14 @@ import { Field, TextInput } from "../../../components/common/forms";
 import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { ClientPicker } from "../../../components/party/ClientPicker";
 import { pendingNamedPartyCreator } from "../../../components/party/partyPickers";
+import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import { sendClientRequest } from "../../../utils/clientRequests";
 
 function reviewLinesFrom(quotation) {
   return quotation.lines.map((line, index) => ({
     key: `line-${index}`,
+    sourceIndex: index,
     description: line.description,
     product: line.product ? String(line.product) : "",
     quantity: String(line.quantity || 1)
@@ -32,6 +34,29 @@ export function quotationLinePayload(lines) {
   return [...totals].map(([product, quantity]) => ({ product: Number(product), quantity }));
 }
 
+const MAX_SUGGESTIONS = 3;
+
+// Up to three one-click guesses under a picker; a choice already made hides itself.
+function SuggestionChips({ label, items, chosen, onPick }) {
+  const shown = items.filter((item) => String(item.id) !== String(chosen)).slice(0, MAX_SUGGESTIONS);
+  if (!shown.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-zinc-500">{label}</span>
+      {shown.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => onPick(String(item.id))}
+          className="rounded-control border border-nexus-line px-2 py-1 text-zinc-300 hover:border-[var(--bim-orange-focus)] hover:text-[var(--bim-orange-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bim-orange-focus)]"
+        >
+          {item.name || item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Confirm the client and products, then create the request at Requested.
 export function QuotationReviewForm({ data, quotation, partyLookups, products, onCreated, onCancel }) {
   const [client, setClient] = useState(quotation.client ? String(quotation.client) : "");
@@ -39,6 +64,13 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
   const [lines, setLines] = useState(() => reviewLinesFrom(quotation));
   const [saving, setSaving] = useState(false);
   const { showSuccess, showError } = useToast();
+  // Guesses are a convenience: a failed load just shows no chips.
+  const { value: suggestions } = useUpgradeResource(
+    data.api.incomingQuotationSuggestions?.replace("{id}", quotation.id),
+    "Could not load suggestions."
+  );
+  const clientGuesses = suggestions?.client || [];
+  const lineGuesses = (index) => suggestions?.lines?.find((entry) => entry.index === index)?.products || [];
 
   function updateLine(key, changes) {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...changes } : line)));
@@ -66,13 +98,16 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
   return (
     <div className="mt-4 rounded-panel border border-nexus-line bg-nexus-page p-4">
       <div className="grid gap-4 md:grid-cols-2">
-        <ClientPicker
-          warnBlacklisted
-          value={client}
-          onChange={setClient}
-          options={partyLookups.clients}
-          onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
-        />
+        <div>
+          <ClientPicker
+            warnBlacklisted
+            value={client}
+            onChange={setClient}
+            options={partyLookups.clients}
+            onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
+          />
+          <SuggestionChips label="Did you mean:" items={clientGuesses} chosen={client} onPick={setClient} />
+        </div>
         <Field label="Quotation #">
           <TextInput value={quotationNumber} onChange={setQuotationNumber} placeholder="Our quotation's number" />
         </Field>
@@ -82,15 +117,23 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
         {lines.map((line) => (
           <div key={line.key} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_36px] md:items-end">
             <div className="min-w-0 text-sm text-zinc-300 md:pb-2">{line.description || "Added line"}</div>
-            <SearchableCreatableSelect
-              ariaLabel={`Product for ${line.description || "added line"}`}
-              value={line.product}
-              onChange={(value) => updateLine(line.key, { product: value ? String(value) : "" })}
-              options={products}
-              getOptionLabel={(product) => product.display_name || product.descript}
-              placeholder="Leave out, or pick the product..."
-              clearLabel="Leave this line out"
-            />
+            <div className="min-w-0">
+              <SearchableCreatableSelect
+                ariaLabel={`Product for ${line.description || "added line"}`}
+                value={line.product}
+                onChange={(value) => updateLine(line.key, { product: value ? String(value) : "" })}
+                options={products}
+                getOptionLabel={(product) => product.display_name || product.descript}
+                placeholder="Leave out, or pick the product..."
+                clearLabel="Leave this line out"
+              />
+              <SuggestionChips
+                label="Suggested:"
+                items={lineGuesses(line.sourceIndex).map((product) => ({ id: product.id, name: product.label }))}
+                chosen={line.product}
+                onPick={(value) => updateLine(line.key, { product: value })}
+              />
+            </div>
             <TextInput type="number" value={line.quantity} onChange={(value) => updateLine(line.key, { quantity: value })} />
             <button
               type="button"
@@ -112,7 +155,8 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
         </Button>
       </div>
 
-      <div className="mt-4 flex flex-wrap justify-end gap-3">
+      <p className="mt-4 bim-helper-text text-right">Your choices are remembered, so the same wording matches next time.</p>
+      <div className="mt-2 flex flex-wrap justify-end gap-3">
         <Button type="button" variant="ghost" disabled={saving} onClick={onCancel}>
           Cancel
         </Button>
