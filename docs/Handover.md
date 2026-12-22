@@ -60,7 +60,7 @@ Not accounting, invoicing or payments. No prices, approvals or money on operatio
 1. **Tasklogger client import** — reviewed files done (`imports\` on the work PC, gitignored), applied on dev (2,648 clients), screen checks passed. **Pending:** picker fix (search by Client ID/Group, no "Create" when a closed client matches or for ID-like text), security review of the import commits (plugin sign-in had expired), then production: `deploy.bat` → copy 5 files to `BIM-Release\imports` → dry run → compare with dev (~2,602 created, 26 linked) → `-Apply`.
 2. **Employees import** from `tasklogger-lebanon-users.csv` (prompt written, not run): Employee list for assignments, skip shared/test accounts.
 3. **App shell redesign = navigation + glass** (prompt written, not run): sections Command Center / Work / Stock / Directory (Clients, Employees, Suppliers) / Coming later / Administration, "+ New" menu, breadcrumbs, phone drawer, glass on shell and KPI cards, one pause for 2–3 visual directions.
-4. **Monthly Tasklogger refresh** (planned): bookmarklet export + admin upload page; match by Client ID only, never rename, new companies flagged "Needs review".
+4. **Tasklogger refresh** (built, 22 Dec): the Clients page button **Update from Tasklogger** signs in with the login in `.env` / `.env.production` and updates Client ID, name and status, and adds new companies (matched by Tasklogger's company id; Group is never touched). See [Backend](Backend.md#updating-clients-from-tasklogger).
 
 ## 8. Open backlog (short)
 

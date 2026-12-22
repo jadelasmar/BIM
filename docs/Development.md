@@ -172,6 +172,7 @@ Django reads these values from the OS environment, or from `backend/.env` if pre
 - `BIM_EMAIL_HOST_PASSWORD`
 - `BIM_DEFAULT_FROM_EMAIL`
 - `BIM_ADMIN_EMAIL`: recipient for login-page account access requests; defaults to `jad.alasmar@bimpos.com` when unset.
+- `TASKLOGGER_EMAIL`, `TASKLOGGER_PASSWORD`: the Tasklogger login the Update from Tasklogger button signs in with (an email, not a username). `TASKLOGGER_BRANCH_ID` (default `bimpos.lb`) and `TASKLOGGER_API_URL` (default `https://api.tasklogger.io/api/v1`) rarely change. Development: `backend/.env`. Production: `backend/.env.production` (the launcher does not read `.env`). Never commit them; without them the button answers that the login is not saved yet.
 - `BIM_VITE_DEV_SERVER`
 - `BIM_SKIP_DOTENV`: set to `1` by `run_production.py` only; `settings.py` then does not read `backend/.env`. Do not set it for development.
 - `BIM_IMAP_ENABLED` (default off), `BIM_IMAP_HOST`, `BIM_IMAP_PORT` (default 993), `BIM_IMAP_USER`, `BIM_IMAP_PASSWORD`, `BIM_IMAP_FOLDER`, `BIM_IMAP_ACCEPTED_SENDERS` (comma-separated addresses), `BIM_IMAP_MAX_ATTACHMENT_MB` (default 15; a larger quotation PDF is never parsed and waits for review): the [quotation import](#quotation-import-production-only). Production only; leave them out of a development `.env`.
@@ -243,6 +244,10 @@ Copy-Item backend\backups\dev\db_dev_YYYYMMDD_HHMMSS.sqlite3 db.sqlite3 -Force
 ```
 
 Then run `python manage.py migrate` from `backend\` if the code has moved on since it was saved. Each refresh saves whatever `db.sqlite3` holds at that moment, so after 5 more refreshes your own test data is pruned: copy it somewhere else under `backend\backups\` first if you want to keep it. Production media copied into `backend\media` stays after a restore; the restored database does not refer to it.
+
+## Updating clients from Tasklogger (the button)
+
+The Clients page has **Update from Tasklogger** (Administrator and IT Support). It signs in with `TASKLOGGER_EMAIL` / `TASKLOGGER_PASSWORD` ([Environment Variables](#environment-variables)) and keeps clients in step with Tasklogger; the rules are in [Backend](Backend.md#updating-clients-from-tasklogger). It replaces the monthly refresh that was planned as a bookmarklet export. The first click links every imported client by Client ID and only stores Tasklogger's ids and names; a second click right after should report 0 updated and 0 created. The CSV import below is the one-time import and is not needed for updates.
 
 ## Rerunning the Tasklogger client import
 
