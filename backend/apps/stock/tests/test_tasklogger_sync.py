@@ -571,6 +571,8 @@ class TaskloggerExtensionTests(TestCase):
         self.assertNotIn("reply[1]);", source.split("ALLOWED_BIM_ORIGINS.has")[0])
         self.assertLess(source.index("ALLOWED_BIM_ORIGINS.has"), source.index("fetch("))
         self.assertNotIn('"*"', source)
+        for address in ("http://127.0.0.1:8001", "http://10.10.20.20:8000", "http://10.10.20.20"):
+            self.assertIn('"' + address + '"', source)
 
     def test_panel_opens_tasklogger_and_listens_for_the_answer(self):
         from .helpers import react_declarations

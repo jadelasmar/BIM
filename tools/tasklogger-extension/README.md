@@ -10,7 +10,7 @@ Install once (Chrome or Edge):
 2. Click **Load unpacked** and choose this folder (`tools\tasklogger-extension` in the BIM folder).
 
 The extension answers only the BIM addresses listed at the top of `content.js` (`ALLOWED_BIM_ORIGINS`: this
-PC's port 8001 and 8000 by default). If you open BIM at another address, for example `http://192.168.1.50:8000`,
+PC's ports 8001 and 8000, and the production address `10.10.20.20`). If you open BIM at another address,
 add it there exactly (scheme, host and port) and click Reload on the extension in `chrome://extensions`. This
 keeps any other web page from opening Tasklogger in a tab and receiving your company list.
 
