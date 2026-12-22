@@ -27,15 +27,45 @@ export const TASKLOGGER_EXPORT_SOURCE = `(async () => {
         if (!body.hasMore) break;
       }
     }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(companies)], { type: "application/json" }));
-    link.download = "tasklogger-companies.json";
-    link.click();
-    alert(companies.length + " companies saved as tasklogger-companies.json. Now choose that file in BIM Nexus.");
+    const reply = /^bim-sync\\|(.+)$/.exec(window.name || "");
+    if (reply && window.opener) {
+      window.opener.postMessage({ type: "bim-tasklogger-companies", companies }, reply[1]);
+      alert(companies.length + " companies sent to BIM Nexus. You can close this tab.");
+    } else {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(companies)], { type: "application/json" }));
+      link.download = "tasklogger-companies.json";
+      link.click();
+      alert(companies.length + " companies saved as tasklogger-companies.json. Now choose that file in BIM Nexus.");
+    }
   } catch (error) {
     alert("Could not read the companies: " + error.message);
   }
 })()`;
+
+export const TASKLOGGER_ORIGIN = "https://tasklogger.io";
+export const TASKLOGGER_COMPANIES_URL = TASKLOGGER_ORIGIN + "/admin/companies";
+
+// BIM opens Tasklogger in a tab with this name; the bookmark (and the browser extension) read it to
+// know which page to send the companies back to.
+export function bimSyncWindowName(bimOrigin) {
+  return "bim-sync|" + bimOrigin;
+}
+
+// What a message from the Tasklogger tab says: { companies }, { error } or null when it is not for us.
+// Only the tab BIM opened, and only from Tasklogger's own address, is believed.
+export function readTaskloggerMessage(event, tab) {
+  if (!tab || event.source !== tab || event.origin !== TASKLOGGER_ORIGIN || !event.data) {
+    return null;
+  }
+  if (event.data.type === "bim-tasklogger-companies") {
+    return { companies: event.data.companies };
+  }
+  if (event.data.type === "bim-tasklogger-error") {
+    return { error: event.data.message || "Tasklogger could not be read." };
+  }
+  return null;
+}
 
 export const TASKLOGGER_EXPORT_BOOKMARK = "javascript:" + encodeURIComponent(TASKLOGGER_EXPORT_SOURCE);
 

@@ -30,3 +30,40 @@ test("a file that is not a companies list is refused with a plain message", () =
   assert.throws(() => parseCompaniesFile("{}"), /not a Tasklogger companies file/);
   assert.throws(() => parseCompaniesFile("[]"), /no companies/);
 });
+
+import {
+  TASKLOGGER_COMPANIES_URL,
+  TASKLOGGER_ORIGIN,
+  bimSyncWindowName,
+  readTaskloggerMessage
+} from "../src/utils/taskloggerExport.js";
+
+test("the tab BIM opens is named so the bookmark and the extension know where to reply", () => {
+  assert.equal(bimSyncWindowName("http://127.0.0.1:8001"), "bim-sync|http://127.0.0.1:8001");
+  assert.ok(TASKLOGGER_COMPANIES_URL.startsWith(TASKLOGGER_ORIGIN + "/"));
+});
+
+test("the bookmark replies to the BIM tab that opened it, and downloads a file otherwise", () => {
+  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("window.opener.postMessage"));
+  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("bim-sync\\|")); // the | is escaped inside the regex
+  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("tasklogger-companies.json"));
+});
+
+test("only the Tasklogger tab BIM opened can send companies back", () => {
+  const tab = {};
+  const good = { origin: TASKLOGGER_ORIGIN, source: tab, data: { type: "bim-tasklogger-companies", companies: [{ id: 1 }] } };
+  assert.deepEqual(readTaskloggerMessage(good, tab), { companies: [{ id: 1 }] });
+  assert.equal(readTaskloggerMessage({ ...good, origin: "https://evil.example" }, tab), null);
+  assert.equal(readTaskloggerMessage({ ...good, source: {} }, tab), null);
+  assert.equal(readTaskloggerMessage({ ...good, data: { type: "other" } }, tab), null);
+  assert.equal(readTaskloggerMessage({ ...good, data: null }, tab), null);
+  assert.equal(readTaskloggerMessage(good, null), null);
+});
+
+test("a Tasklogger error message is passed on with its text", () => {
+  const tab = {};
+  const event = { origin: TASKLOGGER_ORIGIN, source: tab, data: { type: "bim-tasklogger-error", message: "Sign in first." } };
+  assert.deepEqual(readTaskloggerMessage(event, tab), { error: "Sign in first." });
+  const bare = { ...event, data: { type: "bim-tasklogger-error" } };
+  assert.match(readTaskloggerMessage(bare, tab).error, /Tasklogger/);
+});

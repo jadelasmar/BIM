@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "BIM Nexus - Tasklogger companies",
+  "version": "1.0",
+  "description": "When BIM Nexus opens Tasklogger, reads the company list (id, Client ID, name, closed, blacklisted) with your own sign-in and sends it back to BIM Nexus. Does nothing on any other tab.",
+  "content_scripts": [
+    {
+      "matches": ["https://tasklogger.io/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -536,3 +536,37 @@ class CompaniesFileTests(StaffStockTestMixin, TestCase):
         response = self._upload({"companies": [company(9, "", "Twin"), company(9, "", "Twin")]})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Client.objects.filter(tasklogger_id=9).count(), 1)
+
+
+class TaskloggerExtensionTests(TestCase):
+    """The browser extension that makes Update from Tasklogger one click (tools/tasklogger-extension)."""
+
+    def _folder(self):
+        from .helpers import PROJECT_ROOT
+
+        return PROJECT_ROOT / "tools" / "tasklogger-extension"
+
+    def test_manifest_runs_only_on_tasklogger_and_asks_for_no_permissions(self):
+        manifest = json.loads((self._folder() / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertEqual([m for block in manifest["content_scripts"] for m in block["matches"]], ["https://tasklogger.io/*"])
+        self.assertNotIn("permissions", manifest)
+        self.assertNotIn("host_permissions", manifest)
+
+    def test_content_script_acts_only_in_the_tab_bim_opened_and_keeps_five_fields(self):
+        source = (self._folder() / "content.js").read_text(encoding="utf-8")
+        self.assertIn("bim-sync", source)
+        self.assertIn("window.opener", source)
+        self.assertIn("bimpos.lb", source)
+        for field in ("id:", "client_id:", "business_name:", "is_closed:", "is_black_listed:"):
+            self.assertIn(field, source)
+        for forbidden in ("password", "phone", "contact", "localStorage", "document.cookie"):
+            self.assertNotIn(forbidden, source.lower().replace("company_contacts", ""))
+
+    def test_panel_opens_tasklogger_and_listens_for_the_answer(self):
+        from .helpers import react_declarations
+
+        panel = react_declarations("TaskloggerSyncPanel")
+        self.assertIn("readTaskloggerMessage", panel)
+        self.assertIn("bimSyncWindowName", panel)
+        self.assertIn("window.open", panel)
