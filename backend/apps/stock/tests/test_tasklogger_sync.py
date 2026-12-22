@@ -338,3 +338,62 @@ class TaskloggerSyncTests(StaffStockTestMixin, TestCase):
             with self.assertRaises(TaskloggerError):
                 run_sync(self.user)
         self.assertFalse(self._reload(client).is_closed)
+
+
+# ---- the endpoint ------------------------------------------------------------
+
+from django.contrib.auth.models import User
+
+SYNC_URL = "/api/stock/clients/tasklogger-sync/"
+
+
+class TaskloggerSyncApiTests(StaffStockTestMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.support = User.objects.create_user(username="sync-support", password="x")
+        self.support.groups.set([Group.objects.get(name="IT Support")])
+        self.viewer = User.objects.create_user(username="sync-viewer", password="x")
+        self.viewer.groups.set([Group.objects.get(name="Viewer")])
+
+    def _post(self, rows=None, error=None):
+        target = mock.patch.object(
+            tasklogger_sync, "fetch_companies", return_value=rows or [], side_effect=error
+        )
+        with target:
+            return self.client.post(SYNC_URL, {}, content_type="application/json")
+
+    def test_sync_requires_permission(self):
+        self.client.force_login(self.viewer)
+        response = self._post([row(1, "A1", "Acme")])
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Client.objects.count(), 0)
+
+    def test_anonymous_is_refused(self):
+        self.assertIn(self._post([row(1, "A1", "Acme")]).status_code, (401, 403))
+        self.assertEqual(Client.objects.count(), 0)
+
+    def test_sync_returns_summary_and_changes_clients(self):
+        self.client.force_login(self.support)
+        response = self._post([row(1, "A1", "Acme", closed=True)])
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["created"], 1)
+        self.assertEqual(body["created_names"], ["Acme"])
+        self.assertTrue(Client.objects.get(tasklogger_id=1).is_closed)
+
+    def test_tasklogger_error_returns_502_and_changes_nothing(self):
+        self.client.force_login(self.support)
+        response = self._post(error=TaskloggerError("Could not reach Tasklogger."))
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["detail"], "Could not reach Tasklogger.")
+        self.assertEqual(Client.objects.count(), 0)
+
+    def test_get_is_not_allowed(self):
+        self.client.force_login(self.support)
+        self.assertEqual(self.client.get(SYNC_URL).status_code, 405)
+
+    def test_page_data_carries_flag_and_path(self):
+        self.client.force_login(self.support)
+        page = self.client.get("/clients/").content.decode()
+        self.assertIn("canSyncClients", page)
+        self.assertIn("/api/stock/clients/tasklogger-sync/", page)

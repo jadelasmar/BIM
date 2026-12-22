@@ -106,6 +106,8 @@ from .serializers import (
 )
 from .client_duplicates import find_duplicate_client_pairs, old_client_matches
 from .services import client_request_active_reservations, create_stock_movement, merge_clients
+from .tasklogger_client import TaskloggerError
+from .tasklogger_sync import run_sync
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
 
@@ -2053,6 +2055,19 @@ class ClientDuplicateDismissAPIView(APIView):
             client_a_id=low, client_b_id=high, defaults={"dismissed_by": request.user}
         )
         return Response({"dismissed": [low, high]})
+
+
+class ClientTaskloggerSyncAPIView(APIView):
+    """Update clients from Tasklogger: Client ID, name and status of existing ones, new companies added."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        _require_perm(request.user, stock_constants.SYNC_CLIENTS)
+        try:
+            return Response(run_sync(request.user))
+        except TaskloggerError as error:
+            return Response({"detail": str(error)}, status=502)
 
 
 class ClientMergeAPIView(APIView):
