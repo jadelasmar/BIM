@@ -19,6 +19,35 @@ from .services import update_client
 from .tasklogger_client import fetch_companies
 
 SILVERLIGHT_PREFIX = "***"
+MAX_COMPANIES = 20000
+
+
+class CompaniesFileError(ValueError):
+    """The companies file made in the user's browser is not usable; the message is safe to show."""
+
+
+def parse_companies(payload):
+    """The five fields of every company in a file the browser bookmark made (the same shape
+    tasklogger_client.fetch_companies returns). Anything else in the file is dropped."""
+    if not isinstance(payload, list) or not payload:
+        raise CompaniesFileError("The file has no companies in it.")
+    if len(payload) > MAX_COMPANIES:
+        raise CompaniesFileError(f"The file has more than {MAX_COMPANIES} companies, which is not a normal Tasklogger export.")
+    rows = []
+    for item in payload:
+        pk = item.get("id") if isinstance(item, dict) else None
+        if isinstance(pk, bool) or not isinstance(pk, int):
+            raise CompaniesFileError("This is not a Tasklogger companies file (a company has no id).")
+        rows.append(
+            {
+                "id": pk,
+                "client_id": str(item.get("client_id") or "").strip(),
+                "business_name": str(item.get("business_name") or "").strip(),
+                "is_closed": bool(item.get("is_closed")),
+                "is_black_listed": bool(item.get("is_black_listed")),
+            }
+        )
+    return rows
 
 
 def clean_name(business_name):
@@ -54,6 +83,8 @@ def plan_sync(companies):
     }
 
     for company in companies:
+        if company["id"] in seen_ids:
+            continue  # a company read twice (added to Tasklogger while its pages were being read)
         seen_ids.add(company["id"])
         code = company["client_id"]
         new_name = clean_name(company["business_name"])
@@ -174,9 +205,10 @@ def apply_sync(plan, changed_by=None):
         Client.objects.create(**values)
 
 
-def run_sync(changed_by=None):
-    """Fetch from Tasklogger, plan, apply. Raises TaskloggerError before any change."""
-    plan = plan_sync(fetch_companies())
+def run_sync(changed_by=None, companies=None):
+    """Plan and apply. The companies come from the file the browser bookmark made, or (none given)
+    straight from Tasklogger, which raises TaskloggerError before any change."""
+    plan = plan_sync(companies if companies is not None else fetch_companies())
     apply_sync(plan, changed_by)
     return {
         "updated": plan["updated"],

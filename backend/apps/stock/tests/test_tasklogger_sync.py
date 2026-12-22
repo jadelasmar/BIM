@@ -408,6 +408,8 @@ class TaskloggerSyncPanelSourceTests(TestCase):
         self.assertIn("clientTaskloggerSync", panel)
         self.assertIn("sendClientRequest", panel)  # sends the CSRF token
         self.assertIn("Update from Tasklogger", panel)
+        self.assertIn("parseCompaniesFile", panel)
+        self.assertIn("TASKLOGGER_EXPORT_BOOKMARK", panel)
         self.assertIn("TaskloggerSyncPanel", react_declarations("MasterDataListPage"))
 
 
@@ -477,3 +479,60 @@ class TaskloggerErrorStepTests(TestCase):
         self.assertIn("HTTP 403", str(caught.exception))
         self.assertIn("branches/account/bimpos.lb", str(caught.exception))
         self.assertNotIn("s3cret-pw", str(caught.exception))
+
+
+# ---- importing the companies file (made in the user's own browser) -------------
+
+from ..tasklogger_sync import CompaniesFileError, parse_companies
+
+
+class CompaniesFileTests(StaffStockTestMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.support = User.objects.create_user(username="file-support", password="x")
+        self.support.groups.set([Group.objects.get(name="IT Support")])
+        self.client.force_login(self.support)
+
+    def _upload(self, payload):
+        boom = AssertionError("the file import must not contact Tasklogger")
+        with mock.patch.object(tasklogger_sync, "fetch_companies", side_effect=boom):
+            return self.client.post(SYNC_URL, payload, content_type="application/json")
+
+    def test_parse_keeps_only_the_five_fields_and_cleans_types(self):
+        rows = parse_companies([{**company(5, " AB1 ", " Name "), "is_closed": 1}])
+        self.assertEqual(
+            rows, [{"id": 5, "client_id": "AB1", "business_name": "Name", "is_closed": True, "is_black_listed": False}]
+        )
+
+    def test_parse_refuses_bad_files(self):
+        for bad in (
+            {"id": 1},  # not a list
+            [],  # nothing in it
+            [{"client_id": "A"}],  # no id
+            [{"id": "x", "client_id": "A", "business_name": "N"}],
+            [{"id": True, "client_id": "A", "business_name": "N"}],
+            ["text"],
+            [row(i, "C", "N") for i in range(1, 20002)],
+        ):
+            with self.assertRaises(CompaniesFileError):
+                parse_companies(bad)
+
+    def test_upload_applies_without_contacting_tasklogger(self):
+        response = self._upload({"companies": [company(1, "A1", "***Acme", closed=1)]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["created"], 1)
+        client = Client.objects.get(tasklogger_id=1)
+        self.assertEqual((client.name, client.is_closed, client.is_silverlight), ("Acme", True, True))
+
+    def test_bad_upload_is_a_400_and_changes_nothing(self):
+        for payload in ({"companies": "nope"}, {"companies": [{"id": "x"}]}, {"companies": []}):
+            response = self._upload(payload)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("detail", response.json())
+        self.assertEqual(Client.objects.count(), 0)
+
+    def test_a_company_repeated_in_the_file_is_created_once(self):
+        # Companies added to Tasklogger while the pages are being read can appear twice.
+        response = self._upload({"companies": [company(9, "", "Twin"), company(9, "", "Twin")]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Client.objects.filter(tasklogger_id=9).count(), 1)

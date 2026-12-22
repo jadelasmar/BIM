@@ -107,7 +107,7 @@ from .serializers import (
 from .client_duplicates import find_duplicate_client_pairs, old_client_matches
 from .services import client_request_active_reservations, create_stock_movement, merge_clients
 from .tasklogger_client import TaskloggerError
-from .tasklogger_sync import run_sync
+from .tasklogger_sync import CompaniesFileError, parse_companies, run_sync
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
 
@@ -2064,8 +2064,14 @@ class ClientTaskloggerSyncAPIView(APIView):
 
     def post(self, request):
         _require_perm(request.user, stock_constants.SYNC_CLIENTS)
+        companies = None
+        if isinstance(request.data, dict) and "companies" in request.data:
+            try:
+                companies = parse_companies(request.data["companies"])
+            except CompaniesFileError as error:
+                raise DRFValidationError({"detail": str(error)})
         try:
-            return Response(run_sync(request.user))
+            return Response(run_sync(request.user, companies))
         except TaskloggerError as error:
             return Response({"detail": str(error)}, status=502)
 

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "../../constants/icons";
 import { Button } from "../../components/ui";
 import { sendClientRequest } from "../../utils/clientRequests";
+import { TASKLOGGER_EXPORT_BOOKMARK, parseCompaniesFile } from "../../utils/taskloggerExport";
 
 // The result of one sync: what changed, then the lists to review by hand.
 const RESULT_LISTS = [
@@ -55,19 +56,42 @@ export function TaskloggerSyncPanel({ data, onDone }) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const fileInput = useRef(null);
+  const bookmark = useRef(null);
+
+  // React refuses javascript: links in JSX, so the bookmark's address is set on the element itself.
+  useEffect(() => {
+    bookmark.current?.setAttribute("href", TASKLOGGER_EXPORT_BOOKMARK);
+  });
 
   if (!data.permissions?.canSyncClients) {
     return null;
   }
 
-  async function runSync() {
+  async function copyBookmark() {
+    try {
+      await navigator.clipboard.writeText(TASKLOGGER_EXPORT_BOOKMARK);
+      setCopied(true);
+    } catch {
+      setError("Could not copy. Drag the blue link to your bookmarks bar instead.");
+    }
+  }
+
+  async function importFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
     setRunning(true);
     setError("");
     try {
+      const companies = parseCompaniesFile(await file.text());
       const summary = await sendClientRequest(
         data,
         data.api.clientTaskloggerSync,
-        {},
+        { companies },
         "Could not update from Tasklogger."
       );
       setResult(summary);
@@ -84,12 +108,38 @@ export function TaskloggerSyncPanel({ data, onDone }) {
     <section className="mb-4 rounded-panel border border-nexus-line bg-nexus-panel p-3" aria-label="Update from Tasklogger">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <p className="text-sm text-zinc-400">
-          Reads the companies in Tasklogger: updates Client ID, name and status of existing clients and adds new ones.
+          Update from Tasklogger: in Tasklogger (signed in) click the bookmark, then choose the file it saves here. Client ID,
+          name and status of existing clients are updated and new companies are added.
         </p>
-        <Button variant="outline" iconLeft={<RefreshCw className="h-4 w-4" />} loading={running} onClick={runSync}>
-          {running ? "Updating…" : "Update from Tasklogger"}
+        <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" onChange={importFile} />
+        <Button
+          variant="outline"
+          iconLeft={<RefreshCw className="h-4 w-4" />}
+          loading={running}
+          onClick={() => fileInput.current?.click()}
+        >
+          {running ? "Updating…" : "Choose companies file"}
         </Button>
       </div>
+
+      <details className="mt-2 text-sm text-zinc-400">
+        <summary className="cursor-pointer text-zinc-300">First time? Add the Tasklogger bookmark</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>
+            Drag this link to your browser's bookmarks bar:{" "}
+            <a ref={bookmark} onClick={(event) => event.preventDefault()} className="text-sky-400 underline" title="Drag me to the bookmarks bar">
+              Tasklogger companies
+            </a>
+            . If dragging does not work,{" "}
+            <button type="button" className="text-sky-400 underline" onClick={copyBookmark}>
+              copy the bookmark
+            </button>
+            {copied ? " (copied)" : ""}, make a new bookmark and paste it as its address.
+          </li>
+          <li>Open Tasklogger and sign in, then click that bookmark. It saves tasklogger-companies.json (about 2,700 companies).</li>
+          <li>Come back here and choose that file.</li>
+        </ol>
+      </details>
 
       {error ? (
         <p
