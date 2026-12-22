@@ -92,6 +92,10 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'bim.urls'
 
+# Django's default ("same-origin") cuts the link between a BIM page and any other site's tab it opens.
+# Update from Tasklogger opens Tasklogger in a tab and needs that tab to answer BIM, so allow popups.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',

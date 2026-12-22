@@ -581,3 +581,11 @@ class TaskloggerExtensionTests(TestCase):
         self.assertIn("readTaskloggerMessage", panel)
         self.assertIn("bimSyncWindowName", panel)
         self.assertIn("window.open", panel)
+
+
+class OpenerPolicyTests(TestCase):
+    def test_bim_pages_let_a_tab_they_open_answer_them(self):
+        # Django's default "same-origin" cuts the link to every other site's tab BIM opens, so the
+        # Tasklogger tab could not send the companies back. "same-origin-allow-popups" keeps it.
+        response = self.client.get("/accounts/login/")
+        self.assertEqual(response["Cross-Origin-Opener-Policy"], "same-origin-allow-popups")
