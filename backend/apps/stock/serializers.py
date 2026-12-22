@@ -2230,10 +2230,20 @@ class DeliveryItemCorrectionSerializer(serializers.Serializer):
 
 class DeliveryRecordCorrectionSerializer(serializers.ModelSerializer):
     items = DeliveryItemCorrectionSerializer(many=True, required=False)
+    client = serializers.PrimaryKeyRelatedField(
+        queryset=Client.objects.filter(isactive=True),
+        required=False,
+        allow_null=True,
+    )
+    client_name_input = serializers.CharField(
+        required=False, write_only=True, allow_blank=True
+    )
 
     class Meta:
         model = DeliveryRecord
         fields = (
+            "client",
+            "client_name_input",
             "customer_name",
             "receiver_name",
             "invoice_number",
@@ -2254,6 +2264,8 @@ class DeliveryRecordCorrectionSerializer(serializers.ModelSerializer):
         try:
             return update_delivery_record_header(
                 instance,
+                client=validated_data.get("client"),
+                client_name_input=validated_data.get("client_name_input", ""),
                 customer_name=validated_data.get("customer_name")
                 if "customer_name" in validated_data
                 else instance.customer_name,

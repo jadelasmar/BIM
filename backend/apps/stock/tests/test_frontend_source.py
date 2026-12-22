@@ -387,7 +387,9 @@ class UIRegistryTests(SimpleTestCase):
 
         self.assertIn("Edit Details", detail_source)
         self.assertIn("Cancel Record", detail_source)
-        self.assertIn("customer_name", detail_source)
+        self.assertIn("ClientPicker", detail_source)
+        self.assertIn("client_name_input", detail_source)
+        self.assertNotIn("customer_name: correctionForm", detail_source)
         self.assertIn("delivery_date", detail_source)
         self.assertIn("cancel_reason", detail_source)
         self.assertIn("Wrong unit, product, or serial entries should be cancelled and recreated when safe.", detail_source)

@@ -6,6 +6,8 @@ import { formatCount, formatCurrency, formatDate } from "../../../utils/formatte
 import { RecordHistory } from "../../../components/common/RecordHistory";
 import { DetailRow, Status, PanelHeader } from "../../../components/common/display";
 import { Field, TextInput } from "../../../components/common/forms";
+import { ClientPicker } from "../../../components/party/ClientPicker";
+import { NOT_LOADED } from "../../../utils/clientSearch";
 import { productHref, EntityLink, ClientRequestLinksRow } from "../../../components/common/links";
 import { Shell } from "../../../components/layout/Shell";
 import { PrintNoteButton } from "../../../components/print/PrintNoteButton";
@@ -25,7 +27,9 @@ export function DeliveryRecordDetailPage({ data }) {
   const [savingCorrection, setSavingCorrection] = useState(false);
   const [correctionError, setCorrectionError] = useState("");
   const [correctionMessage, setCorrectionMessage] = useState("");
+  const [clients, setClients] = useState(NOT_LOADED);
   const [correctionForm, setCorrectionForm] = useState({
+    client: "",
     customerName: "",
     receiverName: "",
     invoiceNumber: "",
@@ -80,7 +84,8 @@ export function DeliveryRecordDetailPage({ data }) {
   useEffect(() => {
     if (!record) return;
     setCorrectionForm({
-      customerName: record.customer_name || "",
+      client: record.client ? String(record.client) : "",
+      customerName: record.client_name || record.customer_name || "",
       receiverName: record.receiver_name || "",
       invoiceNumber: record.invoice_number || "",
       deliveryDate: record.delivery_date || "",
@@ -91,6 +96,35 @@ export function DeliveryRecordDetailPage({ data }) {
       }))
     });
   }, [record]);
+
+  // The client list is only needed once the edit form opens.
+  useEffect(() => {
+    if (!editing || !record) return undefined;
+    const controller = new AbortController();
+    fetch(data.api.clients, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : []))
+      .then((list) => {
+        // Keep the record's own client selectable even if it is not in the list.
+        const own = record.client && !list.some((item) => item.id === record.client)
+          ? [{ id: record.client, name: record.client_name || record.customer_name }]
+          : [];
+        setClients([...list, ...own].sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [editing, record, data.api.clients]);
+
+  function createClientOption(name) {
+    // Held locally until the correction saves; then sent as client_name_input.
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      throw new Error("Enter a client name before creating it.");
+    }
+    const pending = { id: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, __pending: true };
+    setClients((current) => [...current, pending].sort((a, b) => a.name.localeCompare(b.name)));
+    setCorrectionForm((current) => ({ ...current, client: pending.id, customerName: pending.name }));
+    return pending;
+  }
 
   function updateCorrectionField(field, value) {
     setCorrectionForm((current) => ({ ...current, [field]: value }));
@@ -112,6 +146,9 @@ export function DeliveryRecordDetailPage({ data }) {
     setCorrectionMessage("");
     try {
       const endpoint = data.api.deliveryDetail.replace("{id}", deliveryId);
+      const selectedClient = clients === NOT_LOADED
+        ? null
+        : clients.find((client) => String(client.id) === String(correctionForm.client));
       const response = await fetch(endpoint, {
         method: "PATCH",
         headers: {
@@ -119,7 +156,11 @@ export function DeliveryRecordDetailPage({ data }) {
           "X-CSRFToken": data.csrfToken
         },
         body: JSON.stringify({
-          customer_name: correctionForm.customerName,
+          ...(selectedClient
+            ? selectedClient.__pending
+              ? { client_name_input: selectedClient.name }
+              : { client: selectedClient.id }
+            : {}),
           receiver_name: correctionForm.receiverName,
           invoice_number: correctionForm.invoiceNumber,
           delivery_date: correctionForm.deliveryDate,
@@ -243,6 +284,8 @@ export function DeliveryRecordDetailPage({ data }) {
         {editing && canEditDelivery ? (
           <DeliveryCorrectionPanel
             form={correctionForm}
+            clients={clients}
+            onCreateClient={createClientOption}
             items={record.items || []}
             saving={savingCorrection}
             error={correctionError}
@@ -384,6 +427,8 @@ export function DeliveryRecordDetailPage({ data }) {
 
 function DeliveryCorrectionPanel({
   form,
+  clients,
+  onCreateClient,
   items,
   saving,
   error,
@@ -408,9 +453,13 @@ function DeliveryCorrectionPanel({
       </div>
 
       <div className="mt-5 grid gap-4 md:grid-cols-2">
-        <Field label="Client" required>
-          <TextInput value={form.customerName} onChange={(value) => onFieldChange("customerName", value)} />
-        </Field>
+        <ClientPicker
+          warnBlacklisted
+          value={form.client}
+          onChange={(value) => onFieldChange("client", value)}
+          options={clients}
+          onCreate={onCreateClient}
+        />
         <Field label="Receiver">
           <TextInput value={form.receiverName} onChange={(value) => onFieldChange("receiverName", value)} />
         </Field>

@@ -2205,6 +2205,8 @@ def cancel_receiving_record(receiving, *, cancelled_by=None, cancel_reason=""):
 def update_delivery_record_header(
     delivery,
     *,
+    client=None,
+    client_name_input="",
     customer_name=None,
     receiver_name=None,
     invoice_number=None,
@@ -2216,7 +2218,27 @@ def update_delivery_record_header(
     if delivery.status == DeliveryRecord.STATUS_CANCELLED:
         raise ValidationError("Cancelled delivery records cannot be edited.")
 
-    before = _snapshot(delivery, DELIVERY_HISTORY_FIELDS)
+    # The client shown everywhere is the linked Client, so a correction changes
+    # the link (and keeps the name snapshot in step), never only the snapshot.
+    if client is None and (client_name_input or "").strip():
+        client, _created = Client.objects.get_or_create(name=client_name_input.strip())
+    if (
+        client is None
+        and customer_name is not None
+        and customer_name.strip()
+        and customer_name.strip() != delivery.customer_name
+    ):
+        # Old callers sending only a changed name: find or create that client.
+        client, _created = Client.objects.get_or_create(name=customer_name.strip())
+
+    def _snap():
+        values = _snapshot(delivery, DELIVERY_HISTORY_FIELDS)
+        # One "Client" row, from the linked client when there is one.
+        if delivery.client_id:
+            values["Client"] = delivery.client.name
+        return values
+
+    before = _snap()
 
     item_rows = list(delivery.items.select_related("product_unit"))
     # The edit form always sends the date; only an actual change is a date correction.
@@ -2234,7 +2256,11 @@ def update_delivery_record_header(
                 + ", ".join(sorted(blocked_units))
             )
 
-    if customer_name is not None:
+    client_changed = client is not None and client.pk != delivery.client_id
+    if client is not None:
+        delivery.client = client
+        delivery.customer_name = client.name
+    elif customer_name is not None:
         delivery.customer_name = customer_name.strip()
     if receiver_name is not None:
         delivery.receiver_name = receiver_name.strip()
@@ -2246,6 +2272,7 @@ def update_delivery_record_header(
         delivery.notes = notes
     delivery.save(
         update_fields=(
+            "client",
             "customer_name",
             "receiver_name",
             "invoice_number",
@@ -2258,7 +2285,7 @@ def update_delivery_record_header(
         delivery,
         delivery.delivery_number,
         before,
-        _snapshot(delivery, DELIVERY_HISTORY_FIELDS),
+        _snap(),
         changed_by,
     )
 
@@ -2291,9 +2318,12 @@ def update_delivery_record_header(
             if unit and _delivery_unit_can_be_corrected(item):
                 unit.sold_date = delivery.delivery_date
                 unit.save(update_fields=("sold_date",))
-        if delivery.from_reservation_id:
-            for client_request in _client_requests_for_reservation(delivery.from_reservation):
-                sync_client_request(client_request, changed_by=changed_by)
+
+    # A delivery counts for a request only while it is to the request's client,
+    # so a moved date or a changed client re-derives the linked requests.
+    if (delivery_date is not None or client_changed) and delivery.from_reservation_id:
+        for client_request in _client_requests_for_reservation(delivery.from_reservation):
+            sync_client_request(client_request, changed_by=changed_by)
 
     return delivery
 

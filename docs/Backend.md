@@ -198,6 +198,7 @@ Delivery correction is intentionally limited:
 
 - Safe header updates may change client name, receiver name, delivery date, and notes.
 - Safe line updates may change delivery item notes only.
+- The delivery PATCH changes the Client by link: `client` (id of an active client) or `client_name_input` (find or create by name) set `client` and `customer_name = client.name`, log one "Client" history row, and re-sync linked client requests (a delivery only counts for its request's client). A bare changed `customer_name` is treated like `client_name_input`; the displayed name always comes from the linked client.
 - Product-unit links, products, delivered units, serial numbers, and delivered quantity are not editable through the delivery correction API.
 - Changing the delivery date is blocked unless every linked stock unit is still active, sold, and linked to this delivery item. Sending the current date back (the edit form always does) is not a change, so other fields stay editable after a unit is returned.
 - Cancellation requires the delivery record change permission and product-unit change permission.

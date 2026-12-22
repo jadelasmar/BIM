@@ -178,6 +178,73 @@ class DeliveryApiTests(InventoryApiTestCase):
         self.assertEqual(delivery.invoice_number, "75638/224")
         self.assertEqual(response.json()["invoice_number"], "75638/224")
 
+    def test_correcting_the_client_changes_the_linked_client_and_is_logged(self):
+        user = self._user_with_permissions("change_deliveryrecord", "view_deliveryrecord")
+        old = Client.objects.create(name="Yasmine Bakery")
+        new = Client.objects.create(name="Al Yasmine Bakery Beirut")
+        delivery = DeliveryRecord.objects.create(client=old, customer_name=old.name)
+        self.client.force_login(user)
+
+        response = self.client.patch(
+            f"/api/stock/deliveries/{delivery.pk}/",
+            {"client": new.pk},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.client, new)
+        self.assertEqual(delivery.customer_name, "Al Yasmine Bakery Beirut")
+        self.assertEqual(response.json()["client_name"], "Al Yasmine Bakery Beirut")
+        changes = list(RecordChange.objects.filter(record_type="delivery", record_id=delivery.pk))
+        self.assertEqual(
+            [(c.field_label, c.old_value, c.new_value) for c in changes],
+            [("Client", "Yasmine Bakery", "Al Yasmine Bakery Beirut")],
+        )
+        listed = self.client.get("/api/stock/deliveries/").json()
+        row = next(r for r in listed if r["id"] == delivery.pk)
+        self.assertEqual(row["client_name"], "Al Yasmine Bakery Beirut")
+
+    def test_correcting_the_client_by_a_new_name_creates_or_finds_that_client(self):
+        user = self._user_with_permissions("change_deliveryrecord", "view_deliveryrecord")
+        old = Client.objects.create(name="Yasmine Bakery")
+        existing = Client.objects.create(name="Known Client")
+        delivery = DeliveryRecord.objects.create(client=old, customer_name=old.name)
+        self.client.force_login(user)
+        url = f"/api/stock/deliveries/{delivery.pk}/"
+
+        created = self.client.patch(
+            url, {"client_name_input": " Brand New Co "}, content_type="application/json"
+        )
+        found = self.client.patch(
+            url, {"client_name_input": "Known Client"}, content_type="application/json"
+        )
+
+        self.assertEqual(created.status_code, 200, created.content)
+        self.assertEqual(found.status_code, 200, found.content)
+        self.assertTrue(Client.objects.filter(name="Brand New Co").exists())
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.client, existing)
+        self.assertEqual(delivery.customer_name, "Known Client")
+        self.assertEqual(Client.objects.filter(name="Known Client").count(), 1)
+
+    def test_correcting_an_unrelated_field_keeps_the_client(self):
+        user = self._user_with_permissions("change_deliveryrecord", "view_deliveryrecord")
+        old = Client.objects.create(name="Stay Client")
+        delivery = DeliveryRecord.objects.create(client=old, customer_name=old.name)
+        self.client.force_login(user)
+
+        response = self.client.patch(
+            f"/api/stock/deliveries/{delivery.pk}/",
+            {"customer_name": "Stay Client", "notes": "n"},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.client, old)
+        self.assertEqual(Client.objects.count(), 1)
+
     def test_delivery_api_creates_delivery_from_client_reservation(self):
         user = self._user_with_permissions(
             "add_deliveryrecord",

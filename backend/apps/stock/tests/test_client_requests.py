@@ -471,6 +471,17 @@ class ClientRequestStockTests(ClientRequestTestCase):
         request.refresh_from_db()
         self.assertEqual(request.delivered_date, self.today - timedelta(days=2))
 
+    def test_correcting_the_delivery_client_resyncs_the_request(self):
+        request = self._request()
+        delivery = self._deliver(self._reserve(request, [self._unit("CLI-1")]))
+        self.assertEqual(self._status(request), "delivered")
+
+        update_delivery_record_header(delivery, client=self.beta)
+        self.assertEqual(self._status(request), "requested")
+
+        update_delivery_record_header(delivery, client=self.acme)
+        self.assertEqual(self._status(request), "delivered")
+
     def test_a_delivery_to_another_client_does_not_count(self):
         request = self._request()
         reservation = self._reserve(request, [self._unit("OTH-1")])
