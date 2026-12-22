@@ -170,3 +170,171 @@ class TaskloggerClientTests(TestCase):
         for failure in (socket.timeout("slow"), URLError("down")):
             with self.assertRaises(TaskloggerError):
                 self._fetch(FakeOpener({}, fail=failure))
+
+
+# ---- the sync rules ----------------------------------------------------------
+
+from .. import tasklogger_sync
+from ..models import RecordChange
+from ..tasklogger_sync import apply_sync, clean_name, plan_sync, run_sync
+
+
+def row(pk, code, name, closed=False, black=False):
+    """A company as tasklogger_client.fetch_companies returns it."""
+    return {"id": pk, "client_id": code, "business_name": name, "is_closed": closed, "is_black_listed": black}
+
+
+class CleanNameTests(TestCase):
+    def test_strips_the_silverlight_stars_and_spaces(self):
+        self.assertEqual(clean_name("***Aal   Yamin "), "Aal Yamin")
+        self.assertEqual(clean_name("*** Bean Avenue"), "Bean Avenue")
+        self.assertEqual(clean_name("Plain Name"), "Plain Name")
+        self.assertEqual(clean_name("***"), "")
+
+
+class TaskloggerSyncTests(StaffStockTestMixin, TestCase):
+    def _sync(self, *rows):
+        with mock.patch.object(tasklogger_sync, "fetch_companies", return_value=list(rows)):
+            return run_sync(self.user)
+
+    def _reload(self, client):
+        client.refresh_from_db()
+        return client
+
+    def test_first_sync_stores_ids_and_flags_without_renaming(self):
+        client = Client.objects.create(name="Aal Yamin - Mini Market", client_code="AAL237")
+        summary = self._sync(row(9278, "AAL237", "***Aal Yamin"))
+        client = self._reload(client)
+        self.assertEqual(client.name, "Aal Yamin - Mini Market")
+        self.assertEqual((client.tasklogger_id, client.tasklogger_name), (9278, "***Aal Yamin"))
+        self.assertTrue(client.is_silverlight)
+        self.assertEqual(summary["linked"], 1)
+        self.assertEqual(summary["created"], 0)
+
+    def test_client_id_change_follows_tasklogger(self):
+        client = Client.objects.create(name="Aal", client_code="AAL237", tasklogger_id=9278, tasklogger_name="Aal")
+        summary = self._sync(row(9278, "AAL999", "Aal"))
+        self.assertEqual(self._reload(client).client_code, "AAL999")
+        self.assertEqual(summary["client_id_changed"], [{"name": "Aal", "from": "AAL237", "to": "AAL999"}])
+        self.assertEqual(summary["updated"], 1)
+
+    def test_name_changes_only_when_tasklogger_name_changed(self):
+        kept = Client.objects.create(name="Hand Edited", client_code="K1", tasklogger_id=1, tasklogger_name="Same")
+        moved = Client.objects.create(name="Old Name", client_code="M1", tasklogger_id=2, tasklogger_name="Old Name")
+        summary = self._sync(row(1, "K1", "Same"), row(2, "M1", "***New Name"))
+        self.assertEqual(self._reload(kept).name, "Hand Edited")
+        moved = self._reload(moved)
+        self.assertEqual((moved.name, moved.tasklogger_name), ("New Name", "***New Name"))
+        self.assertTrue(moved.is_silverlight)
+        self.assertEqual(summary["renamed"], [{"from": "Old Name", "to": "New Name"}])
+
+    def test_flags_follow_both_ways(self):
+        client = Client.objects.create(
+            name="Acme", client_code="A1", tasklogger_id=5, tasklogger_name="Acme", is_closed=True, is_blacklisted=False
+        )
+        self._sync(row(5, "A1", "Acme", closed=False, black=True))
+        client = self._reload(client)
+        self.assertFalse(client.is_closed)
+        self.assertTrue(client.is_blacklisted)
+
+    def test_new_company_created_with_empty_group(self):
+        summary = self._sync(row(7, "NEW001", "***Fresh Cafe", closed=True))
+        client = Client.objects.get(tasklogger_id=7)
+        self.assertEqual(
+            (client.name, client.client_code, client.group, client.tasklogger_name),
+            ("Fresh Cafe", "NEW001", "", "***Fresh Cafe"),
+        )
+        self.assertTrue(client.is_silverlight)
+        self.assertTrue(client.is_closed)
+        self.assertEqual(summary["created"], 1)
+        self.assertEqual(summary["created_names"], ["Fresh Cafe"])
+
+    def test_name_clash_appends_client_id(self):
+        Client.objects.create(name="Dupe Name")
+        self._sync(row(8, "DUP1", "Dupe Name"))
+        self.assertEqual(Client.objects.get(tasklogger_id=8).name, "Dupe Name (DUP1)")
+
+    def test_client_id_owned_by_another_client_is_listed_not_created(self):
+        Client.objects.create(name="Owner", client_code="TAKEN", tasklogger_id=1, tasklogger_name="Owner")
+        summary = self._sync(row(1, "TAKEN", "Owner"), row(2, "taken", "Someone Else"))
+        self.assertFalse(Client.objects.filter(tasklogger_id=2).exists())
+        self.assertEqual(len(summary["conflicts"]), 1)
+        self.assertIn("belongs to Owner", summary["conflicts"][0])
+
+    def test_client_id_change_onto_another_clients_id_is_not_applied(self):
+        Client.objects.create(name="One", client_code="ONE", tasklogger_id=1, tasklogger_name="One")
+        two = Client.objects.create(name="Two", client_code="TWO", tasklogger_id=2, tasklogger_name="Two")
+        summary = self._sync(row(1, "ONE", "One"), row(2, "ONE", "Two"))
+        self.assertEqual(self._reload(two).client_code, "TWO")
+        self.assertEqual(len(summary["conflicts"]), 1)
+
+    def test_too_long_name_or_client_id_is_listed(self):
+        summary = self._sync(row(1, "X" * 31, "Fine"), row(2, "OK2", "N" * 151))
+        self.assertEqual(Client.objects.filter(tasklogger_id__in=(1, 2)).count(), 0)
+        self.assertEqual(len(summary["conflicts"]), 2)
+
+    def test_only_stars_name_is_skipped(self):
+        summary = self._sync(row(1, "AAA", "***"), row(2, "BBB", ""))
+        self.assertEqual(Client.objects.count(), 0)
+        self.assertEqual(len(summary["skipped"]), 2)
+
+    def test_blank_client_id_creates_client_without_code(self):
+        self._sync(row(3, "", "No Code Cafe"))
+        client = Client.objects.get(tasklogger_id=3)
+        self.assertEqual(client.client_code, "")
+
+    def test_inactive_client_holding_the_code_is_not_matched(self):
+        inactive = Client.objects.create(name="Merged Away", client_code="OLD1", isactive=False)
+        summary = self._sync(row(4, "OLD1", "Merged Away"))
+        inactive = self._reload(inactive)
+        self.assertIsNone(inactive.tasklogger_id)
+        self.assertFalse(Client.objects.filter(tasklogger_id=4).exists())
+        self.assertEqual(len(summary["conflicts"]), 1)
+
+    def test_missing_clients_listed_not_changed(self):
+        gone = Client.objects.create(name="Gone Co", client_code="G1", tasklogger_id=99, tasklogger_name="Gone Co")
+        summary = self._sync(row(1, "A1", "Present"))
+        self.assertEqual(summary["missing"], ["Gone Co"])
+        self.assertTrue(self._reload(gone).isactive)
+
+    def test_second_run_changes_nothing(self):
+        Client.objects.create(name="Aal Yamin - Mini", client_code="AAL237")
+        rows = [row(9278, "AAL237", "***Aal Yamin"), row(7, "NEW001", "Fresh"), row(8, "NEW002", "Closed Co", closed=True)]
+        self._sync(*rows)
+        count, changes = Client.objects.count(), RecordChange.objects.count()
+        summary = self._sync(*rows)
+        self.assertEqual((summary["created"], summary["updated"], summary["linked"]), (0, 0, 0))
+        self.assertEqual(summary["unchanged"], 3)
+        self.assertEqual((Client.objects.count(), RecordChange.objects.count()), (count, changes))
+
+    def test_changes_are_logged_in_record_history_for_the_user(self):
+        client = Client.objects.create(name="Acme", client_code="A1", tasklogger_id=5, tasklogger_name="Acme")
+        self._sync(row(5, "A1", "Acme", closed=True))
+        logged = RecordChange.objects.get(record_type="client", record_id=client.pk, field_label="Closed")
+        self.assertEqual(logged.changed_by, self.user)
+        self.assertEqual(logged.new_value, "True")
+
+    def test_failure_while_applying_changes_nothing(self):
+        first = Client.objects.create(name="First", client_code="F1", tasklogger_id=1, tasklogger_name="First")
+        second = Client.objects.create(name="Second", client_code="S1", tasklogger_id=2, tasklogger_name="Second")
+        real = tasklogger_sync.update_client
+        calls = []
+
+        def flaky(client, changed_by=None, **changes):
+            calls.append(client.pk)
+            if len(calls) == 2:
+                raise RuntimeError("boom")
+            return real(client, changed_by=changed_by, **changes)
+
+        with mock.patch.object(tasklogger_sync, "update_client", side_effect=flaky):
+            with self.assertRaises(RuntimeError):
+                self._sync(row(1, "F1", "First", closed=True), row(2, "S1", "Second", closed=True))
+        self.assertFalse(self._reload(first).is_closed)
+        self.assertFalse(self._reload(second).is_closed)
+
+    def test_tasklogger_error_changes_nothing(self):
+        client = Client.objects.create(name="Acme", client_code="A1", tasklogger_id=5, tasklogger_name="Acme")
+        with mock.patch.object(tasklogger_sync, "fetch_companies", side_effect=TaskloggerError("down")):
+            with self.assertRaises(TaskloggerError):
+                run_sync(self.user)
+        self.assertFalse(self._reload(client).is_closed)
