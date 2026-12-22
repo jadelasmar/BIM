@@ -2,7 +2,11 @@
 // reader for the file it saves (pages/master-data/TaskloggerSyncPanel.jsx). It runs in the user's own
 // browser session, so BIM never needs a Tasklogger password. Only the five fields BIM uses are kept.
 
-export const TASKLOGGER_EXPORT_SOURCE = `(async () => {
+// The script for BIM at `bimOrigin` (for example "http://192.168.1.50:8000"). BIM's own address is written
+// into it, so a tab that merely carries a name chosen by some other page can never receive the companies.
+export function taskloggerExportSource(bimOrigin) {
+  return `(async () => {
+  const bimOrigin = ${JSON.stringify(bimOrigin)};
   try {
     if (!location.hostname.endsWith("tasklogger.io")) {
       alert("Open this on the Tasklogger website (signed in), then click the bookmark again.");
@@ -27,9 +31,8 @@ export const TASKLOGGER_EXPORT_SOURCE = `(async () => {
         if (!body.hasMore) break;
       }
     }
-    const reply = /^bim-sync\\|(.+)$/.exec(window.name || "");
-    if (reply && window.opener) {
-      window.opener.postMessage({ type: "bim-tasklogger-companies", companies }, reply[1]);
+    if (window.opener && window.name === "bim-sync|" + bimOrigin) {
+      window.opener.postMessage({ type: "bim-tasklogger-companies", companies }, bimOrigin);
       alert(companies.length + " companies sent to BIM Nexus. You can close this tab.");
     } else {
       const link = document.createElement("a");
@@ -42,12 +45,13 @@ export const TASKLOGGER_EXPORT_SOURCE = `(async () => {
     alert("Could not read the companies: " + error.message);
   }
 })()`;
+}
 
 export const TASKLOGGER_ORIGIN = "https://tasklogger.io";
 export const TASKLOGGER_COMPANIES_URL = TASKLOGGER_ORIGIN + "/admin/companies";
 
-// BIM opens Tasklogger in a tab with this name; the bookmark (and the browser extension) read it to
-// know which page to send the companies back to.
+// BIM opens Tasklogger in a tab with this name; the bookmark and the browser extension send the companies
+// back only when the name is BIM's own address (the extension also checks it against its list).
 export function bimSyncWindowName(bimOrigin) {
   return "bim-sync|" + bimOrigin;
 }
@@ -67,7 +71,9 @@ export function readTaskloggerMessage(event, tab) {
   return null;
 }
 
-export const TASKLOGGER_EXPORT_BOOKMARK = "javascript:" + encodeURIComponent(TASKLOGGER_EXPORT_SOURCE);
+export function taskloggerExportBookmark(bimOrigin) {
+  return "javascript:" + encodeURIComponent(taskloggerExportSource(bimOrigin));
+}
 
 const NOT_A_COMPANIES_FILE = "This is not a Tasklogger companies file. Make it with the bookmark inside Tasklogger.";
 

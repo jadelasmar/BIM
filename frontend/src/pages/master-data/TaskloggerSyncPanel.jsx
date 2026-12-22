@@ -4,10 +4,10 @@ import { Button } from "../../components/ui";
 import { sendClientRequest } from "../../utils/clientRequests";
 import {
   TASKLOGGER_COMPANIES_URL,
-  TASKLOGGER_EXPORT_BOOKMARK,
   bimSyncWindowName,
   parseCompaniesFile,
-  readTaskloggerMessage
+  readTaskloggerMessage,
+  taskloggerExportBookmark
 } from "../../utils/taskloggerExport";
 
 // The result of one sync: what changed, then the lists to review by hand.
@@ -71,7 +71,7 @@ export function TaskloggerSyncPanel({ data, onDone }) {
 
   // React refuses javascript: links in JSX, so the bookmark's address is set on the element itself.
   useEffect(() => {
-    bookmark.current?.setAttribute("href", TASKLOGGER_EXPORT_BOOKMARK);
+    bookmark.current?.setAttribute("href", taskloggerExportBookmark(window.location.origin));
   });
 
   async function applyCompanies(companies) {
@@ -137,7 +137,7 @@ export function TaskloggerSyncPanel({ data, onDone }) {
 
   async function copyBookmark() {
     try {
-      await navigator.clipboard.writeText(TASKLOGGER_EXPORT_BOOKMARK);
+      await navigator.clipboard.writeText(taskloggerExportBookmark(window.location.origin));
       setCopied(true);
     } catch {
       setError("Could not copy. Drag the blue link to your bookmarks bar instead.");

@@ -2,11 +2,11 @@
 // backend suite runs them too (test_share_messages.py).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  TASKLOGGER_EXPORT_BOOKMARK,
-  TASKLOGGER_EXPORT_SOURCE,
-  parseCompaniesFile
-} from "../src/utils/taskloggerExport.js";
+import { parseCompaniesFile, taskloggerExportBookmark, taskloggerExportSource } from "../src/utils/taskloggerExport.js";
+
+const BIM = "http://192.168.1.50:8000";
+const TASKLOGGER_EXPORT_SOURCE = taskloggerExportSource(BIM);
+const TASKLOGGER_EXPORT_BOOKMARK = taskloggerExportBookmark(BIM);
 
 test("the bookmark is a javascript: link whose code is valid and reads only the five fields", () => {
   assert.ok(TASKLOGGER_EXPORT_BOOKMARK.startsWith("javascript:"));
@@ -45,7 +45,11 @@ test("the tab BIM opens is named so the bookmark and the extension know where to
 
 test("the bookmark replies to the BIM tab that opened it, and downloads a file otherwise", () => {
   assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("window.opener.postMessage"));
-  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("bim-sync\\|")); // the | is escaped inside the regex
+  // BIM's own address is written into the script: a window name is never trusted as the reply address.
+  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes(JSON.stringify(BIM)));
+  assert.ok(TASKLOGGER_EXPORT_SOURCE.includes('window.name === "bim-sync|" + bimOrigin'));
+  assert.ok(!TASKLOGGER_EXPORT_SOURCE.includes("exec(window.name"));
+  assert.ok(taskloggerExportSource("http://other:1").includes('"http://other:1"'));
   assert.ok(TASKLOGGER_EXPORT_SOURCE.includes("tasklogger-companies.json"));
 });
 

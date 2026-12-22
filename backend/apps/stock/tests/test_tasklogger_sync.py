@@ -409,7 +409,7 @@ class TaskloggerSyncPanelSourceTests(TestCase):
         self.assertIn("sendClientRequest", panel)  # sends the CSRF token
         self.assertIn("Update from Tasklogger", panel)
         self.assertIn("parseCompaniesFile", panel)
-        self.assertIn("TASKLOGGER_EXPORT_BOOKMARK", panel)
+        self.assertIn("taskloggerExportBookmark(window.location.origin)", panel)
         self.assertIn("TaskloggerSyncPanel", react_declarations("MasterDataListPage"))
 
 
@@ -562,6 +562,15 @@ class TaskloggerExtensionTests(TestCase):
             self.assertIn(field, source)
         for forbidden in ("password", "phone", "contact", "localStorage", "document.cookie"):
             self.assertNotIn(forbidden, source.lower().replace("company_contacts", ""))
+
+    def test_extension_replies_only_to_listed_bim_addresses_and_checks_before_reading(self):
+        # A web page could open Tasklogger in a tab named "bim-sync|<its own address>"; the extension
+        # runs by itself, so it must refuse any address that is not listed, before it fetches anything.
+        source = (self._folder() / "content.js").read_text(encoding="utf-8")
+        self.assertIn("ALLOWED_BIM_ORIGINS", source)
+        self.assertNotIn("reply[1]);", source.split("ALLOWED_BIM_ORIGINS.has")[0])
+        self.assertLess(source.index("ALLOWED_BIM_ORIGINS.has"), source.index("fetch("))
+        self.assertNotIn('"*"', source)
 
     def test_panel_opens_tasklogger_and_listens_for_the_answer(self):
         from .helpers import react_declarations

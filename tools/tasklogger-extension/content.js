@@ -1,9 +1,21 @@
 // Runs in every Tasklogger tab but acts only in the one BIM Nexus opened: BIM names that tab
 // "bim-sync|<BIM address>", and the companies are sent back to exactly that address.
 // Same reading as the bookmark in frontend/src/utils/taskloggerExport.js; only five fields are kept.
+
+// The BIM Nexus addresses this extension answers. Any other page could open Tasklogger in a tab named
+// "bim-sync|<its own address>" to receive your company list, so an address that is not listed here is
+// ignored before anything is read. Add the address you open BIM Nexus at (exactly: scheme, host, port).
+const ALLOWED_BIM_ORIGINS = new Set([
+  "http://127.0.0.1:8001",
+  "http://localhost:8001",
+  "http://127.0.0.1:8000",
+  "http://localhost:8000"
+  // , "http://192.168.1.50:8000"
+]);
+
 (async () => {
   const reply = /^bim-sync\|(.+)$/.exec(window.name || "");
-  if (!reply || !window.opener) {
+  if (!reply || !window.opener || !ALLOWED_BIM_ORIGINS.has(reply[1])) {
     return;
   }
   const send = (message) => window.opener.postMessage(message, reply[1]);
