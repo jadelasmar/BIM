@@ -3848,6 +3848,14 @@ def merge_clients(source, target, *, merged_by=None):
                 source.save(update_fields=["client_code"])
             setattr(target, attr, value)
             filled.append(label)
+    # The Tasklogger link follows the Client ID: the kept client takes it when it has none,
+    # and the inactive source never keeps one (the sync would update the wrong client).
+    if source.tasklogger_id is not None:
+        link_id, link_name = source.tasklogger_id, source.tasklogger_name
+        source.tasklogger_id, source.tasklogger_name = None, ""
+        source.save(update_fields=["tasklogger_id", "tasklogger_name"])
+        if target.tasklogger_id is None:
+            target.tasklogger_id, target.tasklogger_name = link_id, link_name
     flags_not_copied = [
         label
         for attr, label in (("is_closed", "Closed"), ("is_blacklisted", "Blacklisted"))

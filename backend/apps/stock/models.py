@@ -245,10 +245,17 @@ class Client(models.Model):
     is_silverlight = models.BooleanField("Silverlight", default=False)
     is_closed = models.BooleanField("Closed", default=False)
     is_blacklisted = models.BooleanField("Blacklisted", default=False)
+    # Bookkeeping for the Tasklogger sync (not editable by users): the company's
+    # own id there, and the business name last seen, to tell when it changed.
+    tasklogger_id = models.PositiveIntegerField(blank=True, null=True, unique=True, editable=False)
+    tasklogger_name = models.CharField(max_length=200, blank=True, default="", editable=False)
 
     class Meta:
         ordering = ("name",)
-        permissions = [("merge_client", "Can merge duplicate clients")]
+        permissions = [
+            ("merge_client", "Can merge duplicate clients"),
+            ("sync_clients", "Can update clients from Tasklogger"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 Lower("client_code"),

@@ -20,7 +20,7 @@
 - Status flags (`is_silverlight`, `is_closed`, `is_blacklisted`) follow Tasklogger in both directions.
 - Every change to an existing client goes through `update_client(client, changed_by=user, ...)` (Convention 8). Never touch `ProductUnit.status`.
 - New permission `sync_clients` in `constants.py`, checked with `_require_perm()`. `roles.py` already grants every non-delete stock permission to Administrator and IT Support, so no `roles.py` edit is needed; a test proves it.
-- Credentials come from the environment (`TASKLOGGER_USERNAME`, `TASKLOGGER_PASSWORD`; defaults `TASKLOGGER_BRANCH_ID=bim`, `TASKLOGGER_BRANCH_IDS=60`, `TASKLOGGER_API_URL=https://api.tasklogger.io/api/v1`) read in `bim/settings.py` like the existing `os.environ.get` settings. The password is never logged, returned, or put in an error message.
+- Credentials come from the environment (`TASKLOGGER_USERNAME`, `TASKLOGGER_PASSWORD`; defaults `TASKLOGGER_BRANCH_ID=bimpos.lb`, `TASKLOGGER_BRANCH_IDS=60`, `TASKLOGGER_API_URL=https://api.tasklogger.io/api/v1`) read in `bim/settings.py` like the existing `os.environ.get` settings. The password is never logged, returned, or put in an error message.
 - Never edit `BIM-Release`, never use port 8000. Dev server is 8001.
 - No file over about 60 KB; frontend code goes in `pages/master-data/` and `utils/`.
 - After the migration, run `migrate` on the dev database.
