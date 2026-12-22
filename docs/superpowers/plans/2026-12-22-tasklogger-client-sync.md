@@ -20,7 +20,7 @@
 - Status flags (`is_silverlight`, `is_closed`, `is_blacklisted`) follow Tasklogger in both directions.
 - Every change to an existing client goes through `update_client(client, changed_by=user, ...)` (Convention 8). Never touch `ProductUnit.status`.
 - New permission `sync_clients` in `constants.py`, checked with `_require_perm()`. `roles.py` already grants every non-delete stock permission to Administrator and IT Support, so no `roles.py` edit is needed; a test proves it.
-- Credentials come from the environment (`TASKLOGGER_USERNAME`, `TASKLOGGER_PASSWORD`; defaults `TASKLOGGER_BRANCH_ID=bimpos.lb`, `TASKLOGGER_BRANCH_IDS=60`, `TASKLOGGER_API_URL=https://api.tasklogger.io/api/v1`) read in `bim/settings.py` like the existing `os.environ.get` settings. The password is never logged, returned, or put in an error message.
+- Credentials come from the environment (`TASKLOGGER_EMAIL`, `TASKLOGGER_PASSWORD`; defaults `TASKLOGGER_BRANCH_ID=bimpos.lb`, `TASKLOGGER_API_URL=https://api.tasklogger.io/api/v1`) read in `bim/settings.py` like the existing `os.environ.get` settings. The password is never logged, returned, or put in an error message.
 - Never edit `BIM-Release`, never use port 8000. Dev server is 8001.
 - No file over about 60 KB; frontend code goes in `pages/master-data/` and `utils/`.
 - After the migration, run `migrate` on the dev database.
@@ -130,7 +130,7 @@
 - [ ] **Step 1:** Write the source test; run: FAIL.
 - [ ] **Step 2:** Build the panel with existing parts (`Button`, `Card`, `Badge`, `EmptyState` from `components/ui/`; follow `docs/DesignSystem.md`; use the `frontend-design` plugin only for the layout of the result): a button "Update from Tasklogger" (outline variant, with a spinner and disabled while running), then a result card with counts (Updated, Created, Unchanged) and collapsible lists: Created ("needs a Group"), Renamed, Client ID changed, Conflicts, Skipped, Missing from Tasklogger. A 502 shows the server's message in an error banner. Show it only when `canSyncClients`. Render it from the Clients branch (`isClients`) of `MasterDataListPage.jsx`, beside "Find duplicates"; call the page's reload after a successful run.
 - [ ] **Step 3:** `npm run build` in `frontend/`: succeeds; source test PASS.
-- [ ] **Step 4:** Verify in the browser with Playwright on `http://127.0.0.1:8001/` (the user logs in): button visible for an Administrator, hidden for a Viewer; one real run against Tasklogger once the user has put `TASKLOGGER_USERNAME` / `TASKLOGGER_PASSWORD` in `backend/.env` (the user edits that file; do not read it); the result panel lists sensible numbers; running it twice shows 0 changes.
+- [ ] **Step 4:** Verify in the browser with Playwright on `http://127.0.0.1:8001/` (the user logs in): button visible for an Administrator, hidden for a Viewer; one real run against Tasklogger once the user has put `TASKLOGGER_EMAIL` / `TASKLOGGER_PASSWORD` in `backend/.env` (the user edits that file; do not read it); the result panel lists sensible numbers; running it twice shows 0 changes.
 - [ ] **Step 5: Commit** `Clients: Update from Tasklogger button and result panel`.
 
 ### Task 6: Docs and full suite
@@ -148,3 +148,8 @@
 
 - Spec coverage: matching (T1, T3), rules (T3), result summary (T3, T5), permission (T1, T4), credentials via environment (T2), atomic and failure behaviour (T2, T3), docs (T6). Non-goals (no phones, no Group, no deletion, no scheduling) are enforced by the field list in T2 and the tests in T3.
 - Types: `fetch_companies` row keys (T2) are the keys `plan_sync` reads (T3); `run_sync` summary keys (T3) are what the panel renders (T5); settings names are identical in the Global Constraints and T2.
+
+## Rulings during execution
+
+- Task 2: Tasklogger's sign-in uses an **email** (not a username) and a two-step flow: `GET branches/account/<Branch ID>` gives the numeric branch id, then `POST users/login {email, password, rememberMe, branchId}` sets a session cookie (read from the site's public JavaScript). Settings are `TASKLOGGER_EMAIL`, `TASKLOGGER_PASSWORD`, `TASKLOGGER_BRANCH_ID` (default `bimpos.lb`), `TASKLOGGER_API_URL`. `TASKLOGGER_BRANCH_IDS` is dropped: the companies are fetched for the looked-up branch id (60 for bimpos.lb). Closed companies are `status=closed` (confirmed from the site's own filter). Cost if wrong: the first live run shows a clear error and changes nothing.
+- Setup: work happens on `main` (the project's convention, nothing pushed), not in a worktree.
