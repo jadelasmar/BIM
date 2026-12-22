@@ -46,6 +46,7 @@ def plan_sync(companies):
     code_owner = {c.client_code.casefold(): c for c in clients if c.client_code}
     name_taken = {c.name.casefold() for c in clients}
     seen_ids = set()
+    handled = set()  # clients already matched by an earlier company of this run
 
     plan = {
         "update": [], "create": [], "unchanged": 0, "linked": 0, "updated": 0,
@@ -68,11 +69,16 @@ def plan_sync(companies):
         client = by_link.get(company["id"])
         if client is None and code:
             owner = code_owner.get(code.casefold())
-            if owner is not None and owner.isactive and owner.tasklogger_id is None:
+            if owner is not None and owner.pk is not None and owner.isactive and owner.tasklogger_id is None:
                 client = owner
             elif owner is not None:
                 plan["conflicts"].append(f"{_label(company)}: Client ID {code} already belongs to {owner.name}")
                 continue
+        if client is not None:
+            if client.pk in handled:
+                plan["conflicts"].append(f"{_label(company)}: appears more than once in Tasklogger, the first one was used")
+                continue
+            handled.add(client.pk)
 
         if client is None:
             problem = None
@@ -123,21 +129,25 @@ def plan_sync(companies):
         elif code and code != client.client_code:
             changes["client_code"] = code  # only the letter case differs
             visible = True
+        name_refused = False
         if client.tasklogger_name and company["business_name"] != client.tasklogger_name and new_name != client.name:
             name = new_name
             if name.casefold() in name_taken and name.casefold() != client.name.casefold():
                 name = f"{new_name} ({code})" if code else ""
             if not name or (name.casefold() in name_taken and name.casefold() != client.name.casefold()):
                 plan["conflicts"].append(f"{_label(company)}: name not changed, it is used by another client")
+                name_refused = True
             elif len(name) > max_name:
                 plan["conflicts"].append(f"{_label(company)}: name not changed, longer than {max_name} characters")
+                name_refused = True
             else:
                 name_taken.discard(client.name.casefold())
                 name_taken.add(name.casefold())
                 plan["renamed"].append({"from": client.name, "to": name})
                 changes["name"] = name
                 visible = True
-        if company["business_name"] != client.tasklogger_name:
+        # A refused rename keeps the old Tasklogger name, so the next run tries it again.
+        if company["business_name"] != client.tasklogger_name and not name_refused:
             changes["tasklogger_name"] = company["business_name"]
 
         if not changes:

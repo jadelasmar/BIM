@@ -11,6 +11,7 @@ is_black_listed. Phones, contacts and the rest are dropped here and never stored
 The password is never logged and never put in an error message.
 """
 
+import http.client
 import json
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError, URLError
@@ -45,7 +46,7 @@ def _call(opener, method, path, body=None):
         if error.code in (400, 401, 403) and path == "users/login":
             raise TaskloggerError("Tasklogger would not sign in: check the email and password saved on the server.") from None
         raise TaskloggerError(f"Tasklogger answered with an error (HTTP {error.code}).") from None
-    except (URLError, TimeoutError, OSError):
+    except (URLError, TimeoutError, OSError, http.client.HTTPException):
         raise TaskloggerError("Could not reach Tasklogger. Try again in a moment.") from None
     try:
         return json.loads(raw) if raw else {}

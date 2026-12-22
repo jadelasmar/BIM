@@ -409,3 +409,56 @@ class TaskloggerSyncPanelSourceTests(TestCase):
         self.assertIn("sendClientRequest", panel)  # sends the CSRF token
         self.assertIn("Update from Tasklogger", panel)
         self.assertIn("TaskloggerSyncPanel", react_declarations("MasterDataListPage"))
+
+
+# ---- fixes from the final review ----------------------------------------------
+
+import http.client
+
+
+class TaskloggerSyncReviewFixTests(StaffStockTestMixin, TestCase):
+    def _sync(self, *rows):
+        with mock.patch.object(tasklogger_sync, "fetch_companies", return_value=list(rows)):
+            return run_sync(self.user)
+
+    def test_two_new_companies_with_one_client_id_do_not_break_the_sync(self):
+        summary = self._sync(row(1, "C1", "First"), row(2, "C1", "Second"))
+        self.assertEqual(Client.objects.filter(tasklogger_id__in=(1, 2)).count(), 1)
+        self.assertEqual(Client.objects.get(client_code="C1").name, "First")
+        self.assertEqual(len(summary["conflicts"]), 1)
+
+    def test_one_new_company_twice_in_the_feed_is_created_once(self):
+        summary = self._sync(row(1, "C1", "First"), row(1, "C1", "First"))
+        self.assertEqual(Client.objects.filter(tasklogger_id=1).count(), 1)
+        self.assertEqual(summary["created"], 1)
+
+    def test_two_companies_sharing_an_unlinked_clients_id_link_it_once(self):
+        client = Client.objects.create(name="Old Hand Made", client_code="C1")
+        summary = self._sync(row(1, "C1", "Open One"), row(2, "C1", "Closed Dupe", closed=True))
+        client.refresh_from_db()
+        self.assertEqual(client.tasklogger_id, 1)
+        self.assertFalse(client.is_closed)
+        self.assertEqual(summary["linked"], 1)
+        self.assertEqual(len(summary["conflicts"]), 1)
+
+    def test_refused_rename_is_tried_again_next_time(self):
+        Client.objects.create(name="Taken Name", client_code="T1")
+        client = Client.objects.create(name="Old", client_code="M1", tasklogger_id=2, tasklogger_name="Old")
+        Client.objects.create(name="Taken Name (M1)", client_code="T2")
+        first = self._sync(row(2, "M1", "Taken Name"))
+        client.refresh_from_db()
+        self.assertEqual(client.name, "Old")
+        self.assertEqual(client.tasklogger_name, "Old")  # not advanced: the rename was refused
+        self.assertEqual(len(first["conflicts"]), 1)
+        Client.objects.filter(name="Taken Name (M1)").delete()
+        self._sync(row(2, "M1", "Taken Name"))
+        client.refresh_from_db()
+        self.assertEqual(client.name, "Taken Name (M1)")
+
+    @override_settings(**SETTINGS)
+    def test_a_broken_reply_is_a_friendly_error(self):
+        failure = http.client.IncompleteRead(b"par")
+        with mock.patch.object(tasklogger_client, "_build_opener", return_value=FakeOpener({}, fail=failure)):
+            with self.assertRaises(TaskloggerError) as caught:
+                fetch_companies()
+        self.assertNotIn("s3cret-pw", str(caught.exception))
