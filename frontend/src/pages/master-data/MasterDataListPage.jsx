@@ -15,6 +15,7 @@ import {
   writeClientFiltersToUrl
 } from "./clientFilters";
 import { MASTER_DATA_CONFIG } from "./masterDataConfig";
+import { TaskloggerSyncPanel } from "./TaskloggerSyncPanel";
 
 export function MasterDataListPage({ data, type }) {
   const config = MASTER_DATA_CONFIG[type];
@@ -23,6 +24,7 @@ export function MasterDataListPage({ data, type }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const isClients = type === "clients";
   const [filter, setFilter] = useState(clientFilterFromUrl);
   const matchesFilter = CLIENT_FILTERS.find(([key]) => key === filter)[2];
@@ -69,7 +71,7 @@ export function MasterDataListPage({ data, type }) {
 
     loadRecords();
     return () => controller.abort();
-  }, [config.apiKey, config.title, data.api, query]);
+  }, [config.apiKey, config.title, data.api, query, reloadKey]);
 
   return (
     <Shell data={data}>
@@ -92,6 +94,8 @@ export function MasterDataListPage({ data, type }) {
           ) : null}
         </div>
       </header>
+
+      {isClients ? <TaskloggerSyncPanel data={data} onDone={() => setReloadKey((count) => count + 1)} /> : null}
 
       <section className="rounded-panel border border-nexus-line bg-nexus-panel p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">

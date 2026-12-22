@@ -397,3 +397,15 @@ class TaskloggerSyncApiTests(StaffStockTestMixin, TestCase):
         page = self.client.get("/clients/").content.decode()
         self.assertIn("canSyncClients", page)
         self.assertIn("/api/stock/clients/tasklogger-sync/", page)
+
+
+class TaskloggerSyncPanelSourceTests(TestCase):
+    def test_clients_page_has_the_sync_button(self):
+        from .helpers import react_declarations
+
+        panel = react_declarations("TaskloggerSyncPanel")
+        self.assertIn("canSyncClients", panel)
+        self.assertIn("clientTaskloggerSync", panel)
+        self.assertIn("sendClientRequest", panel)  # sends the CSRF token
+        self.assertIn("Update from Tasklogger", panel)
+        self.assertIn("TaskloggerSyncPanel", react_declarations("MasterDataListPage"))
