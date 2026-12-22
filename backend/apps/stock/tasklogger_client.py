@@ -45,7 +45,7 @@ def _call(opener, method, path, body=None):
     except HTTPError as error:
         if error.code in (400, 401, 403) and path == "users/login":
             raise TaskloggerError("Tasklogger would not sign in: check the email and password saved on the server.") from None
-        raise TaskloggerError(f"Tasklogger answered with an error (HTTP {error.code}).") from None
+        raise TaskloggerError(f"Tasklogger answered with an error (HTTP {error.code}) at {path.split('?')[0]}.") from None
     except (URLError, TimeoutError, OSError, http.client.HTTPException):
         raise TaskloggerError("Could not reach Tasklogger. Try again in a moment.") from None
     try:

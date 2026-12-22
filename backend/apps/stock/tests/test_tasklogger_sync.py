@@ -462,3 +462,18 @@ class TaskloggerSyncReviewFixTests(StaffStockTestMixin, TestCase):
             with self.assertRaises(TaskloggerError) as caught:
                 fetch_companies()
         self.assertNotIn("s3cret-pw", str(caught.exception))
+
+
+@override_settings(**SETTINGS)
+class TaskloggerErrorStepTests(TestCase):
+    def test_an_http_error_names_the_step_that_failed(self):
+        class Refusing(FakeOpener):
+            def open(self, request, timeout=None):
+                raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(b"{}"))
+
+        with mock.patch.object(tasklogger_client, "_build_opener", return_value=Refusing({})):
+            with self.assertRaises(TaskloggerError) as caught:
+                fetch_companies()
+        self.assertIn("HTTP 403", str(caught.exception))
+        self.assertIn("branches/account/bimpos.lb", str(caught.exception))
+        self.assertNotIn("s3cret-pw", str(caught.exception))
