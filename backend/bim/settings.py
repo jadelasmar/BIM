@@ -212,12 +212,6 @@ EMAIL_USE_TLS = env_bool("BIM_EMAIL_USE_TLS", True)
 EMAIL_HOST_USER = os.environ.get("BIM_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("BIM_EMAIL_HOST_PASSWORD", "")
 
-# The Tasklogger client sync signs in with this account (read from backend/.env,
-# never committed). TASKLOGGER_BRANCH_ID is the Branch ID typed at its login page.
-TASKLOGGER_EMAIL = os.environ.get("TASKLOGGER_EMAIL", "")
-TASKLOGGER_PASSWORD = os.environ.get("TASKLOGGER_PASSWORD", "")
-TASKLOGGER_BRANCH_ID = os.environ.get("TASKLOGGER_BRANCH_ID", "bimpos.lb")
-TASKLOGGER_API_URL = os.environ.get("TASKLOGGER_API_URL", "https://api.tasklogger.io/api/v1")
 DEFAULT_FROM_EMAIL = os.environ.get(
     "BIM_DEFAULT_FROM_EMAIL",
     "BIM Nexus <noreply@bimpos.com>",

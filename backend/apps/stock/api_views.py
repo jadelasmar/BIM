@@ -107,7 +107,6 @@ from .serializers import (
 )
 from .client_duplicates import find_duplicate_client_pairs, old_client_matches
 from .services import client_request_active_reservations, create_stock_movement, merge_clients
-from .tasklogger_client import TaskloggerError
 from .employee_sync import EmployeeUsersError, parse_users, run_employee_sync
 from .tasklogger_sync import CompaniesFileError, parse_companies, run_sync
 from .signatures import SIGNABLE_RECORDS, add_record_signature
@@ -2106,22 +2105,18 @@ class ClientDuplicateDismissAPIView(APIView):
 
 
 class ClientTaskloggerSyncAPIView(APIView):
-    """Update clients from Tasklogger: Client ID, name and status of existing ones, new companies added."""
+    """Update clients from Tasklogger: Client ID, name and status of existing ones, new companies added.
+    The companies are read in the user's own browser (extension, bookmark or file) and sent in the body."""
 
     permission_classes = (permissions.IsAuthenticated,)
 
     def post(self, request):
         _require_perm(request.user, stock_constants.SYNC_CLIENTS)
-        companies = None
-        if isinstance(request.data, dict) and "companies" in request.data:
-            try:
-                companies = parse_companies(request.data["companies"])
-            except CompaniesFileError as error:
-                raise DRFValidationError({"detail": str(error)})
         try:
-            return Response(run_sync(request.user, companies))
-        except TaskloggerError as error:
-            return Response({"detail": str(error)}, status=502)
+            companies = parse_companies(request.data.get("companies") if isinstance(request.data, dict) else None)
+        except CompaniesFileError as error:
+            raise DRFValidationError({"detail": str(error)})
+        return Response(run_sync(companies, request.user))
 
 
 class ClientMergeAPIView(APIView):

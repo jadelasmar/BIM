@@ -109,7 +109,7 @@ Inventory business app:
 - `selectors.py`: reusable read queries for dashboards/app shell
 - `tools/tasklogger-extension/` (browser extension: reads Tasklogger's companies in the user's own session for Update from Tasklogger)
 - `employee_sync.py` (`parse_users` / `run_employee_sync`, behind Import from Tasklogger on the Employees page)
-- `tasklogger_client.py` (signs in to Tasklogger and fetches the companies, five fields only) and `tasklogger_sync.py` (`plan_sync` / `apply_sync` / `run_sync`, behind the Update from Tasklogger button)
+- `tasklogger_sync.py` (`parse_companies` / `plan_sync` / `apply_sync` / `run_sync`, behind the Update from Tasklogger button; the companies come from the browser extension)
 - `client_duplicates.py`: `find_duplicate_client_pairs()` for the Merge Clients page; the merge itself is `merge_clients()` in `services.py`
   - also `old_client_matches()` (clients without a Client ID and their imported candidates)
 - `services.py`: multi-model stock write workflows

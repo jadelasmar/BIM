@@ -16,7 +16,6 @@ from django.db import transaction
 
 from .models import Client
 from .services import update_client
-from .tasklogger_client import fetch_companies
 
 SILVERLIGHT_PREFIX = "***"
 MAX_COMPANIES = 20000
@@ -28,7 +27,7 @@ class CompaniesFileError(ValueError):
 
 def parse_companies(payload):
     """The five fields of every company in a file the browser bookmark made (the same shape
-    tasklogger_client.fetch_companies returns). Anything else in the file is dropped."""
+    the browser extension sends). Anything else in the file is dropped."""
     if not isinstance(payload, list) or not payload:
         raise CompaniesFileError("The file has no companies in it.")
     if len(payload) > MAX_COMPANIES:
@@ -205,10 +204,9 @@ def apply_sync(plan, changed_by=None):
         Client.objects.create(**values)
 
 
-def run_sync(changed_by=None, companies=None):
-    """Plan and apply. The companies come from the file the browser bookmark made, or (none given)
-    straight from Tasklogger, which raises TaskloggerError before any change."""
-    plan = plan_sync(companies if companies is not None else fetch_companies())
+def run_sync(companies, changed_by=None):
+    """Plan and apply the companies the browser extension, bookmark or saved file brought."""
+    plan = plan_sync(companies)
     apply_sync(plan, changed_by)
     return {
         "updated": plan["updated"],

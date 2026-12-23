@@ -44,25 +44,11 @@ class TaskloggerFieldsTests(StaffStockTestMixin, TestCase):
         self.assertFalse(Group.objects.get(name="Viewer").permissions.filter(codename=codename).exists())
 
 
-# ---- the HTTP client ---------------------------------------------------------
-
 import io
 import json
-import socket
-from urllib.error import HTTPError, URLError
 from unittest import mock
 
 from django.test import override_settings
-
-from .. import tasklogger_client
-from ..tasklogger_client import TaskloggerError, fetch_companies
-
-SETTINGS = dict(
-    TASKLOGGER_EMAIL="me@example.com",
-    TASKLOGGER_PASSWORD="s3cret-pw",
-    TASKLOGGER_BRANCH_ID="bimpos.lb",
-    TASKLOGGER_API_URL="https://api.example.test/api/v1",
-)
 
 
 def company(pk, client_id, name, closed=0, black=0):
@@ -74,104 +60,6 @@ def company(pk, client_id, name, closed=0, black=0):
     }
 
 
-class FakeResponse:
-    def __init__(self, payload, status=200):
-        self.status = status
-        self._body = json.dumps(payload).encode()
-
-    def read(self):
-        return self._body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-class FakeOpener:
-    """Stands in for urllib's opener: answers by URL, records every request."""
-
-    def __init__(self, routes, login_status=200, fail=None):
-        self.routes, self.login_status, self.fail, self.requests = routes, login_status, fail, []
-
-    def open(self, request, timeout=None):
-        url = request.full_url
-        self.requests.append((request.get_method(), url, request.data))
-        if self.fail:
-            raise self.fail
-        if url.endswith("/users/login"):
-            if self.login_status != 200:
-                raise HTTPError(url, self.login_status, "Unauthorized", {}, io.BytesIO(b'{"message": "bad"}'))
-            return FakeResponse({"ok": True})
-        for needle, payload in self.routes.items():
-            if needle in url:
-                return FakeResponse(payload)
-        raise AssertionError(f"unexpected request {url}")
-
-
-def two_page_routes(open_rows, closed_rows):
-    return {
-        "branches/account/bimpos.lb": {"id": 60, "account_id": "bimpos.lb"},
-        "status=open&page=1": {"rows": open_rows[:1], "hasMore": len(open_rows) > 1},
-        "status=open&page=2": {"rows": open_rows[1:], "hasMore": False},
-        "status=closed&page=1": {"rows": closed_rows, "hasMore": False},
-    }
-
-
-@override_settings(**SETTINGS)
-class TaskloggerClientTests(TestCase):
-    def _fetch(self, opener):
-        with mock.patch.object(tasklogger_client, "_build_opener", return_value=opener):
-            return fetch_companies()
-
-    def test_fetch_walks_all_pages_open_and_closed_and_keeps_five_fields(self):
-        rows = self._fetch(
-            FakeOpener(two_page_routes([company(1, "AAA111", "One"), company(2, "BBB222", "Two")], [company(3, "CCC333", "Three", closed=1)]))
-        )
-        self.assertEqual([row["id"] for row in rows], [1, 2, 3])
-        self.assertEqual(
-            set(rows[0]), {"id", "client_id", "business_name", "is_closed", "is_black_listed"}
-        )
-        self.assertIs(rows[2]["is_closed"], True)
-        self.assertIs(rows[0]["is_closed"], False)
-
-    def test_logs_in_with_branch_lookup_id_and_asks_for_that_branch_only(self):
-        opener = FakeOpener(two_page_routes([company(1, "AAA111", "One")], []))
-        self._fetch(opener)
-        login = next(r for r in opener.requests if r[1].endswith("/users/login"))
-        body = json.loads(login[2])
-        self.assertEqual(body["email"], "me@example.com")
-        self.assertEqual(body["branchId"], 60)
-        self.assertTrue(all("selectedBranchIds=60&" in r[1] or "selectedBranchIds=60" in r[1]
-                            for r in opener.requests if "/companies?" in r[1]))
-
-    @override_settings(TASKLOGGER_EMAIL="", TASKLOGGER_PASSWORD="")
-    def test_missing_credentials_raise_before_any_request(self):
-        opener = FakeOpener({})
-        with self.assertRaises(TaskloggerError):
-            self._fetch(opener)
-        self.assertEqual(opener.requests, [])
-
-    def test_bad_login_raises_without_the_password(self):
-        opener = FakeOpener(two_page_routes([], []), login_status=401)
-        with self.assertRaises(TaskloggerError) as caught:
-            self._fetch(opener)
-        self.assertNotIn("s3cret-pw", str(caught.exception))
-        self.assertIn("sign in", str(caught.exception).lower())
-
-    def test_unexpected_response_shape_raises(self):
-        routes = two_page_routes([], [])
-        routes["status=open&page=1"] = {"unexpected": True}
-        with self.assertRaises(TaskloggerError):
-            self._fetch(FakeOpener(routes))
-
-    def test_timeout_and_network_errors_raise(self):
-        for failure in (socket.timeout("slow"), URLError("down")):
-            with self.assertRaises(TaskloggerError):
-                self._fetch(FakeOpener({}, fail=failure))
-
-
 # ---- the sync rules ----------------------------------------------------------
 
 from .. import tasklogger_sync
@@ -180,7 +68,7 @@ from ..tasklogger_sync import apply_sync, clean_name, plan_sync, run_sync
 
 
 def row(pk, code, name, closed=False, black=False):
-    """A company as tasklogger_client.fetch_companies returns it."""
+    """A company as the browser extension sends it."""
     return {"id": pk, "client_id": code, "business_name": name, "is_closed": closed, "is_black_listed": black}
 
 
@@ -194,8 +82,7 @@ class CleanNameTests(TestCase):
 
 class TaskloggerSyncTests(StaffStockTestMixin, TestCase):
     def _sync(self, *rows):
-        with mock.patch.object(tasklogger_sync, "fetch_companies", return_value=list(rows)):
-            return run_sync(self.user)
+        return run_sync(list(rows), self.user)
 
     def _reload(self, client):
         client.refresh_from_db()
@@ -332,13 +219,6 @@ class TaskloggerSyncTests(StaffStockTestMixin, TestCase):
         self.assertFalse(self._reload(first).is_closed)
         self.assertFalse(self._reload(second).is_closed)
 
-    def test_tasklogger_error_changes_nothing(self):
-        client = Client.objects.create(name="Acme", client_code="A1", tasklogger_id=5, tasklogger_name="Acme")
-        with mock.patch.object(tasklogger_sync, "fetch_companies", side_effect=TaskloggerError("down")):
-            with self.assertRaises(TaskloggerError):
-                run_sync(self.user)
-        self.assertFalse(self._reload(client).is_closed)
-
 
 # ---- the endpoint ------------------------------------------------------------
 
@@ -355,12 +235,8 @@ class TaskloggerSyncApiTests(StaffStockTestMixin, TestCase):
         self.viewer = User.objects.create_user(username="sync-viewer", password="x")
         self.viewer.groups.set([Group.objects.get(name="Viewer")])
 
-    def _post(self, rows=None, error=None):
-        target = mock.patch.object(
-            tasklogger_sync, "fetch_companies", return_value=rows or [], side_effect=error
-        )
-        with target:
-            return self.client.post(SYNC_URL, {}, content_type="application/json")
+    def _post(self, rows=None):
+        return self.client.post(SYNC_URL, {"companies": rows or []}, content_type="application/json")
 
     def test_sync_requires_permission(self):
         self.client.force_login(self.viewer)
@@ -381,11 +257,10 @@ class TaskloggerSyncApiTests(StaffStockTestMixin, TestCase):
         self.assertEqual(body["created_names"], ["Acme"])
         self.assertTrue(Client.objects.get(tasklogger_id=1).is_closed)
 
-    def test_tasklogger_error_returns_502_and_changes_nothing(self):
+    def test_a_body_without_companies_is_refused_and_changes_nothing(self):
         self.client.force_login(self.support)
-        response = self._post(error=TaskloggerError("Could not reach Tasklogger."))
-        self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json()["detail"], "Could not reach Tasklogger.")
+        response = self.client.post(SYNC_URL, {}, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(Client.objects.count(), 0)
 
     def test_get_is_not_allowed(self):
@@ -415,13 +290,9 @@ class TaskloggerSyncPanelSourceTests(TestCase):
 
 # ---- fixes from the final review ----------------------------------------------
 
-import http.client
-
-
 class TaskloggerSyncReviewFixTests(StaffStockTestMixin, TestCase):
     def _sync(self, *rows):
-        with mock.patch.object(tasklogger_sync, "fetch_companies", return_value=list(rows)):
-            return run_sync(self.user)
+        return run_sync(list(rows), self.user)
 
     def test_two_new_companies_with_one_client_id_do_not_break_the_sync(self):
         summary = self._sync(row(1, "C1", "First"), row(2, "C1", "Second"))
@@ -457,29 +328,6 @@ class TaskloggerSyncReviewFixTests(StaffStockTestMixin, TestCase):
         client.refresh_from_db()
         self.assertEqual(client.name, "Taken Name (M1)")
 
-    @override_settings(**SETTINGS)
-    def test_a_broken_reply_is_a_friendly_error(self):
-        failure = http.client.IncompleteRead(b"par")
-        with mock.patch.object(tasklogger_client, "_build_opener", return_value=FakeOpener({}, fail=failure)):
-            with self.assertRaises(TaskloggerError) as caught:
-                fetch_companies()
-        self.assertNotIn("s3cret-pw", str(caught.exception))
-
-
-@override_settings(**SETTINGS)
-class TaskloggerErrorStepTests(TestCase):
-    def test_an_http_error_names_the_step_that_failed(self):
-        class Refusing(FakeOpener):
-            def open(self, request, timeout=None):
-                raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(b"{}"))
-
-        with mock.patch.object(tasklogger_client, "_build_opener", return_value=Refusing({})):
-            with self.assertRaises(TaskloggerError) as caught:
-                fetch_companies()
-        self.assertIn("HTTP 403", str(caught.exception))
-        self.assertIn("branches/account/bimpos.lb", str(caught.exception))
-        self.assertNotIn("s3cret-pw", str(caught.exception))
-
 
 # ---- importing the companies file (made in the user's own browser) -------------
 
@@ -494,9 +342,7 @@ class CompaniesFileTests(StaffStockTestMixin, TestCase):
         self.client.force_login(self.support)
 
     def _upload(self, payload):
-        boom = AssertionError("the file import must not contact Tasklogger")
-        with mock.patch.object(tasklogger_sync, "fetch_companies", side_effect=boom):
-            return self.client.post(SYNC_URL, payload, content_type="application/json")
+        return self.client.post(SYNC_URL, payload, content_type="application/json")
 
     def test_parse_keeps_only_the_five_fields_and_cleans_types(self):
         rows = parse_companies([{**company(5, " AB1 ", " Name "), "is_closed": 1}])
@@ -517,7 +363,7 @@ class CompaniesFileTests(StaffStockTestMixin, TestCase):
             with self.assertRaises(CompaniesFileError):
                 parse_companies(bad)
 
-    def test_upload_applies_without_contacting_tasklogger(self):
+    def test_upload_applies(self):
         response = self._upload({"companies": [company(1, "A1", "***Acme", closed=1)]})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["created"], 1)
