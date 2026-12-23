@@ -55,11 +55,11 @@ Not accounting, invoicing or payments. No prices, approvals or money on operatio
 - Users: `/users?selectedBranchIds=60` — 39 Lebanon users (name, department); ~7 are shared/test accounts.
 - No API key or service account yet. Exports are done from a logged-in browser (bookmarklet planned). Import only names, IDs, groups and markers — no phones, emails or contacts.
 
-## 7. In progress (as of 9 Dec)
+## 7. In progress (updated 23 Dec)
 
 1. **Tasklogger client import** — reviewed files done (`imports\` on the work PC, gitignored), applied on dev (2,648 clients), screen checks passed. **Pending:** picker fix (search by Client ID/Group, no "Create" when a closed client matches or for ID-like text), security review of the import commits (plugin sign-in had expired), then production: `deploy.bat` → copy 5 files to `BIM-Release\imports` → dry run → compare with dev (~2,602 created, 26 linked) → `-Apply`.
 2. **Employees** (built, 23 Dec): the Employees page `/employees/` with an Import from Tasklogger checklist (the extension reads `/users`; shared/test logins start unticked). See [Backend](Backend.md#employees).
-3. **App shell redesign = navigation + glass** (prompt written, not run): sections Command Center / Work / Stock / Directory (Clients, Employees, Suppliers) / Coming later / Administration, "+ New" menu, breadcrumbs, phone drawer, glass on shell and KPI cards, one pause for 2–3 visual directions.
+3. **App shell redesign** (started 23 Dec): the sidebar now has Workspace / Directory (Clients, Suppliers, Employees) / System groups. Still to do from the original prompt: a "+ New" menu, breadcrumbs, phone drawer polish, glass on the shell and KPI cards (one pause for 2–3 visual directions).
 4. **Tasklogger refresh** (built, 22 Dec): the Clients page **Update from Tasklogger**: the browser extension (or a bookmark, or a saved file) reads the companies in the user's own signed-in Tasklogger tab and sends them to the page (Tasklogger refuses server-side logins with 403, so no password is stored); it updates Client ID, name and status, and adds new companies (matched by Tasklogger's company id; Group is never touched). See [Backend](Backend.md#updating-clients-from-tasklogger).
 
 ## 8. Open backlog (short)
