@@ -164,3 +164,19 @@ class ExtensionAnswersUsersTests(TestCase):
         self.assertIn("bim-sync(-users)?", source)
         self.assertIn('"bim-tasklogger-users"', source)
         self.assertNotIn("email", source.split("bim-tasklogger-users")[1].split("window.close")[0])
+
+
+class DirectoryNavigationTests(StaffStockTestMixin, TestCase):
+    def _directory(self, *codenames):
+        self._login(*codenames)
+        items = self.client.get(reverse("employees")).context["initial_data"]["navigation"]["directory"]
+        return {item["name"]: item for item in items}
+
+    def test_directory_links_follow_view_permissions(self):
+        items = self._directory("view_client", "view_internalparty")
+        self.assertEqual(list(items), ["Clients", "Suppliers", "Employees"])
+        self.assertTrue(items["Clients"]["enabled"])
+        self.assertFalse(items["Suppliers"]["enabled"])
+        self.assertTrue(items["Employees"]["enabled"])
+        self.assertTrue(items["Employees"]["active"])
+        self.assertFalse(items["Clients"]["active"])

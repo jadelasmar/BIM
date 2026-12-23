@@ -42,6 +42,7 @@ export function Shell({ data, children }) {
 }
 
 function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
+  const directoryNavigation = data.navigation.directory || [];
   return (
     <aside
       className={`fixed inset-y-0 left-0 z-50 w-[min(82vw,248px)] overflow-y-auto border-r border-nexus-line bg-nexus-page px-4 py-5 transition-transform duration-200 lg:static lg:z-auto lg:block lg:min-h-screen lg:w-auto lg:translate-x-0 ${
@@ -78,13 +79,27 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
         </button>
       </div>
 
-      <p className="mt-8 px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-500">Workspace</p>
-      <nav className="space-y-1" aria-label="Primary navigation">
-        {data.navigation.primary.map((item) =>
+      <NavSection title="Workspace" label="Primary navigation" items={data.navigation.primary} onClose={onClose} first />
+      <NavSection title="Directory" label="Directory navigation" items={directoryNavigation} onClose={onClose} hideDisabled />
+      <NavSection title="System" label="Secondary navigation" items={secondaryNavigation} onClose={onClose} />
+    </aside>
+  );
+}
+
+// One group of sidebar links. A link the user may not use is greyed out, or left out with hideDisabled.
+function NavSection({ title, label, items, onClose, first = false, hideDisabled = false }) {
+  const shown = hideDisabled ? items.filter((item) => item.enabled !== false && item.href) : items;
+  if (!shown.length) return null;
+  return (
+    <>
+      <p className={`${first ? "mt-8" : "mt-6"} px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-500`}>{title}</p>
+      <nav className="space-y-1" aria-label={label}>
+        {shown.map((item) =>
           item.enabled === false || !item.href ? (
             <span
               key={item.name}
               className="flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium text-zinc-600"
+              title={item.detail || undefined}
             >
               <Icon name={item.icon} className="h-4 w-4" />
               {item.name}
@@ -94,7 +109,8 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
               key={item.name}
               href={item.href}
               onClick={onClose}
-              className={`group flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium ${
+              aria-current={item.active ? "page" : undefined}
+              className={`group flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium transition-colors duration-150 ${
                 item.active
                   ? "bg-[var(--bim-orange-soft)] text-[var(--bim-orange-text)] shadow-[inset_0_0_0_1px_rgb(var(--bim-orange-focus-rgb)/40%)]"
                   : "text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-100"
@@ -109,44 +125,7 @@ function Sidebar({ data, secondaryNavigation, isOpen, onClose }) {
           )
         )}
       </nav>
-
-      {secondaryNavigation.length ? (
-        <>
-          <p className="mt-6 px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-500">System</p>
-          <nav className="space-y-1" aria-label="Secondary navigation">
-            {secondaryNavigation.map((item) =>
-              item.enabled && item.href ? (
-                <a
-                  key={item.name}
-                  href={item.href}
-                  onClick={onClose}
-                  className={`group flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium ${
-                    item.active
-                      ? "bg-[var(--bim-orange-soft)] text-[var(--bim-orange-text)] shadow-[inset_0_0_0_1px_rgb(var(--bim-orange-focus-rgb)/40%)]"
-                      : "text-zinc-400 hover:bg-nexus-panel2 hover:text-zinc-100"
-                  }`}
-                >
-                  <Icon
-                    name={item.icon}
-                    className={`h-4 w-4 ${item.active ? "text-[var(--bim-orange-text)]" : "text-zinc-500 group-hover:text-zinc-300"}`}
-                  />
-                  {item.name}
-                </a>
-              ) : (
-                <span
-                  key={item.name}
-                  className="flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-sm font-medium text-zinc-600"
-                  title={item.detail || undefined}
-                >
-                  <Icon name={item.icon} className="h-4 w-4" />
-                  {item.name}
-                </span>
-              )
-            )}
-          </nav>
-        </>
-      ) : null}
-    </aside>
+    </>
   );
 }
 

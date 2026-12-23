@@ -131,7 +131,7 @@ Reusable components:
 
 Shared building blocks:
 
-- `components/layout/Shell.jsx` (sidebar with "Workspace" and "System" groups and an orange active item, sticky blurred topbar, theme toggle, account menu); `components/search/GlobalSearch.jsx` (the topbar field; Ctrl K / Cmd K opens `SearchPalette.jsx`).
+- `components/layout/Shell.jsx` (sidebar with "Workspace", "Directory" (Clients, Suppliers, Employees; only the ones the user may view, from `navigation.directory`) and "System" groups, one `NavSection` component, an orange active item, sticky blurred topbar, theme toggle, account menu); `components/search/GlobalSearch.jsx` (the topbar field; Ctrl K / Cmd K opens `SearchPalette.jsx`).
 - `components/common/`: `display.jsx` (`Status`, `PanelHeader`, `SectionTitle`, `DetailRow`, `TableMessage`), `forms.jsx` (`FormSection`, `Field`, inputs, `SavingOverlay`), `links.jsx` (clickable rows and references), `SearchableCreatableSelect.jsx`, `RecordHistory.jsx`, `AvailableCount.jsx`.
 - `components/dashboard/` (`KpiGrid`, `NeedsAttention`), `components/stock/` (generic units, unit pickers), `components/party/` (party pickers and payloads), `components/product/` (quick add product, product group field).
 - `components/upgrades/UpgradeTable.jsx` and `components/client-requests/ClientRequestTable.jsx`, also used on the client page.

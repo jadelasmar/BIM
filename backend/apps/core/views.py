@@ -435,6 +435,30 @@ def _command_center_initial_data(
                     **ui_item("serial_lookup"),
                 },
             ],
+            # Clients, Suppliers and Employees: the people and companies stock moves between.
+            "directory": [
+                {
+                    "name": "Clients",
+                    "icon": "clients",
+                    "href": reverse("clients"),
+                    "active": current_path.startswith(reverse("clients")),
+                    "enabled": user.has_perm(stock_constants.VIEW_CLIENT),
+                },
+                {
+                    "name": "Suppliers",
+                    "icon": "suppliers",
+                    "href": reverse("suppliers"),
+                    "active": current_path.startswith(reverse("suppliers")),
+                    "enabled": user.has_perm(stock_constants.VIEW_SUPPLIER),
+                },
+                {
+                    "name": "Employees",
+                    "icon": "user-check",
+                    "href": reverse("employees"),
+                    "active": current_path.startswith(reverse("employees")),
+                    "enabled": user.has_perm(stock_constants.VIEW_INTERNAL_PARTY),
+                },
+            ],
             "secondary": [
                 ui_item(
                     "administration",
