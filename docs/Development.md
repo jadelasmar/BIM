@@ -410,3 +410,7 @@ robocopy "\\hostserver\Technical Dep\Jad\BIM Nexus\media" C:\Projects\BIM-Releas
 ```
 
 The media folder on the share is a running copy, not a dated snapshot: files deleted in the app stay on the share, and a file replaced in the app is replaced on the share at the next backup.
+
+## Erasing a mistaken issue (rare)
+
+The stock ledger is kept for good, so the app has no delete for issues. For one made by mistake (a test issue to a wrong name, with a unit added only for it), `python manage.py remove_test_issue ISS-2026-0002 --employee "Name"` lists what it would erase; `--apply` erases the issue, the units it issued, their movements and history, and the named employee. It refuses, deleting nothing, if a unit has any other history or record, or the employee is used elsewhere. On production use `deploy\remove-test-issue.ps1 -Issue ... -Employee ...` from the production checkout after `deploy.bat`: it lists first, and `-Apply` makes a verified backup (`backend\backups\db_prod_preremove_*.sqlite3`) before deleting.
