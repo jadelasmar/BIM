@@ -6,6 +6,8 @@ import { DEFAULT_THEME_STORAGE_KEY, applyTheme, currentTheme } from "../../hooks
 import logoPrimary from "../../assets/brand/logo-primary.svg";
 import logoWhite from "../../assets/brand/logo-white.svg";
 import { GlobalSearch } from "../search/GlobalSearch";
+import { Breadcrumbs } from "./Breadcrumbs";
+import { NewMenu } from "./NewMenu";
 
 export function Shell({ data, children }) {
   const secondaryNavigation = data.navigation.secondary || [];
@@ -35,6 +37,7 @@ export function Shell({ data, children }) {
 
       <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-7">
         <Topbar data={data} onOpenSidebar={() => setSidebarOpen(true)} />
+        <Breadcrumbs path={data.currentPath} />
         {children}
       </main>
     </div>
@@ -144,6 +147,7 @@ function Topbar({ data, onOpenSidebar }) {
       </Button>
       <GlobalSearch data={data} />
       <div className="ml-auto flex items-center gap-2">
+        <NewMenu data={data} />
         <ThemeToggle storageKey={data.theme?.storageKey} />
         <AccountMenu data={data} />
       </div>

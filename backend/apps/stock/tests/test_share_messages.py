@@ -19,6 +19,7 @@ NODE_TESTS = [
     PROJECT_ROOT / "frontend" / "tests" / "clientMerge.test.js",
     PROJECT_ROOT / "frontend" / "tests" / "taskloggerExport.test.js",
     PROJECT_ROOT / "frontend" / "tests" / "employeeImport.test.js",
+    PROJECT_ROOT / "frontend" / "tests" / "breadcrumbs.test.js",
 ]
 NODE = shutil.which("node")
 
