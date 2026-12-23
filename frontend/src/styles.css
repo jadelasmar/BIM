@@ -234,6 +234,42 @@ textarea {
 }
 
 @layer components {
+  /* A record list on a phone: each row becomes a card, each cell a "label  value" line. The
+     cells carry data-label (the column heading); the first cell, the record number, is the title. */
+  @media (max-width: 767px) {
+    .bim-stack thead {
+      @apply sr-only;
+    }
+    .bim-stack,
+    .bim-stack tbody {
+      @apply block;
+    }
+    .bim-stack tbody tr {
+      @apply mx-3 my-3 block overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel;
+    }
+    .bim-stack tbody tr:first-child:has(td[colspan]) {
+      @apply m-0 rounded-none border-0;
+    }
+    .bim-stack td[data-label] {
+      @apply grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-3 border-t border-nexus-line px-4 py-2.5 text-right;
+    }
+    .bim-stack td[data-label] > * {
+      grid-column: 2;
+    }
+    .bim-stack td[data-label]:first-child {
+      @apply block border-t-0 text-left;
+    }
+    .bim-stack td[data-label]:first-child > * {
+      grid-column: auto;
+    }
+    .bim-stack td[data-label]:not(:first-child)::before {
+      content: attr(data-label);
+      grid-column: 1;
+      grid-row: 1 / span 6;
+      @apply pt-0.5 text-left text-xs text-zinc-500;
+    }
+  }
+
   .bim-page-title {
     @apply text-[1.625rem] font-semibold leading-8 tracking-tight text-white;
   }

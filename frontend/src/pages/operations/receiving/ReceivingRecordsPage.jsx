@@ -121,7 +121,7 @@ function ReceivingRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Receiving</th>
@@ -140,11 +140,11 @@ function ReceivingRecordsTable({ records, loading, error }) {
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/receiving/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Receiving" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/receiving/${record.id}/`}>{record.receiving_number}</RecordNumberLink>
                     <p className="mt-1 text-xs text-zinc-500">Created by {record.created_by_name || "-"}</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Source" className="px-4 py-4">
                     <p className="font-semibold text-white">
                       {record.supplier_name ? <EntityLink href={record.supplier ? `/suppliers/${record.supplier}/` : null}>{record.supplier_name}</EntityLink> : "Manual source"}
                     </p>
@@ -152,17 +152,17 @@ function ReceivingRecordsTable({ records, loading, error }) {
                       {record.supplier_name ? "Supplier receiving" : "Direct stock entry"}
                     </p>
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.received_date)}</td>
-                  <td className="px-4 py-4 font-mono text-xs text-zinc-400">
+                  <td data-label="Received Date" className="px-4 py-4 text-zinc-300">{formatDate(record.received_date)}</td>
+                  <td data-label="Purchase Order # / Supplier Invoice #" className="px-4 py-4 font-mono text-xs text-zinc-400">
                     {record.po_number ? <p>Purchase Order #: {record.po_number}</p> : null}
                     {record.supplier_invoice_number ? <p className="mt-1 text-zinc-500">Supplier Invoice #: {record.supplier_invoice_number}</p> : null}
                     {!record.po_number && !record.supplier_invoice_number ? <p>-</p> : null}
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Items" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_quantity || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Status" className="px-4 py-4">
                     <Status {...receivingStatus(record)} />
                   </td>
                 </ClickableRow>

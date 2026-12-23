@@ -125,7 +125,7 @@ export function IssueRecordsTable({
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Assignment</th>
@@ -144,22 +144,22 @@ export function IssueRecordsTable({
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/issues/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Assignment" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/issues/${record.id}/`}>
                       {record.issue_number}
                     </RecordNumberLink>
                     <p className="mt-1 text-xs text-zinc-500">Assigned by {record.issued_by_name || "-"}</p>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-white">
+                  <td data-label="Assigned To" className="px-4 py-4 font-semibold text-white">
                     <PartyLink party={record.assigned_to_party} />
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.issue_date)}</td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.expected_return_date)}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Assignment Date" className="px-4 py-4 text-zinc-300">{formatDate(record.issue_date)}</td>
+                  <td data-label="Expected Return" className="px-4 py-4 text-zinc-300">{formatDate(record.expected_return_date)}</td>
+                  <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Status" className="px-4 py-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <Status status={issueStatusLabel(record)} statusClass={record.status} />
                       {record.is_overdue ? <Status status="Overdue" statusClass="overdue" /> : null}

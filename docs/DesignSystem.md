@@ -296,3 +296,7 @@ Never hardcode theme colours on a surface or on text that sits on it: no `bg-bla
 - Use real backend data where available.
 - Do not add fake/demo data as production UI data.
 - Add reusable components only when they remove real duplication.
+
+## Record lists on phones
+
+On screens under 768 px a list table with the class `bim-stack` (in `styles.css`) turns into cards: the header row is hidden, each row is a card, and each cell shows its column heading from its `data-label` attribute, with the first cell (the record number) as the card title. To use it on a new list: add `bim-stack` to the `<table>` and `data-label="<heading>"` to every body `<td>`. Used by the Delivery, Receiving, Reservation, Issue, Repair, Client Return and Removal lists. Other tables keep scrolling sideways inside their panel.

@@ -119,7 +119,7 @@ export function ReservationRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Reservation</th>
@@ -138,22 +138,22 @@ export function ReservationRecordsTable({ records, loading, error }) {
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/reservations/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Reservation" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/reservations/${record.id}/`}>
                       {record.reservation_number}
                     </RecordNumberLink>
                     <p className="mt-1 text-xs text-zinc-500">Reserved by {record.reserved_by_name || "-"}</p>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-white">
+                  <td data-label="Reserved For" className="px-4 py-4 font-semibold text-white">
                     <PartyLink party={record.reserved_for_party} />
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.reserved_at)}</td>
-                  <td className="px-4 py-4 text-zinc-300">{record.reason || "-"}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Reserved Date" className="px-4 py-4 text-zinc-300">{formatDate(record.reserved_at)}</td>
+                  <td data-label="Reason" className="px-4 py-4 text-zinc-300">{record.reason || "-"}</td>
+                  <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Status" className="px-4 py-4">
                     <Status status={reservationStatusLabel(record)} statusClass={reservationStatusClass(record)} />
                   </td>
                 </ClickableRow>

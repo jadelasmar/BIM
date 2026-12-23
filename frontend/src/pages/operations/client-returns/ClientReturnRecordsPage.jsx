@@ -123,7 +123,7 @@ function ClientReturnRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Return</th>
@@ -143,7 +143,7 @@ function ClientReturnRecordsTable({ records, loading, error }) {
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/client-returns/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Return" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/client-returns/${record.id}/`}>
                       {record.return_number}
                     </RecordNumberLink>
@@ -151,19 +151,19 @@ function ClientReturnRecordsTable({ records, loading, error }) {
                       {record.delivery_number ? <EntityLink href={record.delivery ? `/operations/deliveries/${record.delivery}/` : null} className="font-normal">{record.delivery_number}</EntityLink> : "delivery linked by item"}
                     </p>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-white">
+                  <td data-label="Client" className="px-4 py-4 font-semibold text-white">
                     <EntityLink href={record.client_id ? `/clients/${record.client_id}/` : null}>{record.client_name || record.customer_name || "-"}</EntityLink>
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{record.received_from || "-"}</td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.return_date)}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Received From" className="px-4 py-4 text-zinc-300">{record.received_from || "-"}</td>
+                  <td data-label="Return Date" className="px-4 py-4 text-zinc-300">{formatDate(record.return_date)}</td>
+                  <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Resolution" className="px-4 py-4">
                     <Status status={clientReturnResolutionLabel(record.resolution)} statusClass={record.resolution} />
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Status" className="px-4 py-4">
                     <Status status={clientReturnStatusLabel(record)} statusClass={clientReturnStatusClass(record)} />
                   </td>
                 </ClickableRow>

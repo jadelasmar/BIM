@@ -119,7 +119,7 @@ export function RepairRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Repair</th>
@@ -139,13 +139,13 @@ export function RepairRecordsTable({ records, loading, error }) {
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/repairs/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Repair" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/repairs/${record.id}/`}>
                       {record.repair_number}
                     </RecordNumberLink>
                     <p className="mt-1 text-xs text-zinc-500">Sent by {record.sent_by_name || "-"}</p>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-white">
+                  <td data-label="Supplier" className="px-4 py-4 font-semibold text-white">
                     {record.vendor ? (
                       <a href={`/suppliers/${record.vendor}/`} className="text-[var(--bim-orange-text)] hover:text-[var(--bim-orange-hover)]">
                         {record.vendor_name}
@@ -156,17 +156,17 @@ export function RepairRecordsTable({ records, loading, error }) {
                       "-"
                     )}
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.repair_date)}</td>
-                  <td className="px-4 py-4 text-zinc-300">
+                  <td data-label="Repair Date" className="px-4 py-4 text-zinc-300">{formatDate(record.repair_date)}</td>
+                  <td data-label="Source" className="px-4 py-4 text-zinc-300">
                     <p>{record.source_label || "-"}</p>
                     {record.source_party ? <p className="mt-1 text-xs text-zinc-500"><EntityLink href={partyHref(record.source_party)} className="font-normal">{record.source_party.name}</EntityLink></p> : null}
                   </td>
-                  <td className="px-4 py-4 text-zinc-300">{record.repair_reason || "-"}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Reason" className="px-4 py-4 text-zinc-300">{record.repair_reason || "-"}</td>
+                  <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Status" className="px-4 py-4">
                     <Status status={repairStatusLabel(record)} statusClass={record.status === "resolved" ? record.resolution || "available" : "repair"} />
                   </td>
                 </ClickableRow>

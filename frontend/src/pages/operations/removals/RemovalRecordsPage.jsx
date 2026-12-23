@@ -121,7 +121,7 @@ function RemovalRecordsTable({ records, loading, error }) {
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Removal</th>
@@ -138,15 +138,15 @@ function RemovalRecordsTable({ records, loading, error }) {
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`/operations/removals/${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label="Removal" className="px-4 py-4">
                     <RecordNumberLink href={`/operations/removals/${record.id}/`}>
                       {record.removal_number}
                     </RecordNumberLink>
                     <p className="mt-1 text-xs text-zinc-500">Removed by {record.removed_by_name || "-"}</p>
                   </td>
-                  <td className="px-4 py-4 font-semibold text-white">{record.reason_label || "-"}</td>
-                  <td className="px-4 py-4 text-zinc-300">{formatDate(record.removal_date)}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Reason" className="px-4 py-4 font-semibold text-white">{record.reason_label || "-"}</td>
+                  <td data-label="Removal Date" className="px-4 py-4 text-zinc-300">{formatDate(record.removal_date)}</td>
+                  <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>
                   </td>
