@@ -1,15 +1,16 @@
-# Erases a mistaken issue (and the units it issued, and optionally its employee) from production.
-# Lives in the repo at deploy\remove-test-issue.ps1; run it from the production checkout AFTER deploy.bat.
+# Erases mistaken issue / delivery / repair records (with the units only they touched, and optionally
+# their employee) from production.
+# Lives in the repo at deploy\remove-test-records.ps1; run it from the production checkout AFTER deploy.bat.
 #
-#   .\deploy\remove-test-issue.ps1 -Issue ISS-2026-0002 -Employee "Moulin Mansourieh"           lists only
-#   .\deploy\remove-test-issue.ps1 -Issue ISS-2026-0002 -Employee "Moulin Mansourieh" -Apply     backs up, then deletes
+#   .\deploy\remove-test-records.ps1 -Records ISS-2026-0002,DLV-2026-0029,RPR-2026-0002 -Employee "Moulin Mansourieh"           lists only
+#   .\deploy\remove-test-records.ps1 -Records ISS-2026-0002,DLV-2026-0029,RPR-2026-0002 -Employee "Moulin Mansourieh" -Apply     backs up, then deletes
 #
-# The command refuses, deleting nothing, if a unit has any history besides its manual add and this
-# issue, if a unit is on another record, or if the employee is used anywhere else. -Apply makes a
+# The command refuses, deleting nothing, if a unit has any history besides its manual add and the
+# named records, if a unit is on another record, or if the employee is used anywhere else. -Apply makes a
 # verified online backup first (backend\backups\db_prod_preremove_*.sqlite3). The service is not stopped.
 
 param(
-    [Parameter(Mandatory = $true)][string]$Issue,
+    [Parameter(Mandatory = $true)][string[]]$Records,
     [string]$Employee = "",
     [switch]$Apply
 )
@@ -32,7 +33,7 @@ if (-not (Test-Path -LiteralPath $DbFile)) { Fail "db_prod.sqlite3 not found at 
 Set-Location (Join-Path $RepoRoot "backend")
 $env:DJANGO_DB_NAME = "db_prod.sqlite3"
 
-$arguments = @("manage.py", "remove_test_issue", $Issue)
+$arguments = @("manage.py", "remove_test_records") + $Records
 if ($Employee) { $arguments += @("--employee", $Employee) }
 
 # Always list first: a refusal here stops before anything is written.
