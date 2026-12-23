@@ -411,7 +411,3 @@ robocopy "\\hostserver\Technical Dep\Jad\BIM Nexus\media" C:\Projects\BIM-Releas
 ```
 
 The media folder on the share is a running copy, not a dated snapshot: files deleted in the app stay on the share, and a file replaced in the app is replaced on the share at the next backup.
-
-## Clearing test data (dev only)
-
-`python manage.py clear_test_data` lists what it would delete; add `--apply` to delete it after copying the database to `db.backup-<time>.sqlite3` (git-ignored) next to it. It removes every stock unit, workflow record (receiving, delivery, reservation, issue, repair, client return, removal), client request, stock movement, signature and the edit history of those records. It keeps products, brands, categories, groups, suppliers, clients, employees, updaters, users, the quotation import and the history of clients, groups and updaters; `--include-upgrades` also removes client upgrade records. It refuses a database whose name contains "prod". Restore a backup by stopping the dev server and copying the file back over `db.sqlite3`.
