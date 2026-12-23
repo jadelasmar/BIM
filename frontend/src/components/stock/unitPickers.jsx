@@ -143,7 +143,7 @@ export function UnitPickerResults({ rows, renderUnit, onAddGeneric, className })
 export function SelectedUnitsTable({ units, onRemove, emptyText }) {
   const entries = groupSelectedUnits(units);
   return (
-    <div className="mt-4 overflow-hidden rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
+    <div className="mt-4 overflow-x-auto rounded-lg border border-dashed border-nexus-line bg-nexus-panel2">
       {entries.length ? (
         <table className="min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">

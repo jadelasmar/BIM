@@ -436,3 +436,7 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 - IT Support can use normal stock workflow actions exposed by its Inventory add/change/view permissions.
 - Viewer can open dashboard, inventory, master-data, records, and movement-history screens, but frontend create/edit/cancel/return/resolve controls are hidden where permission flags are available.
 - Backend APIs still enforce permissions directly; frontend hiding is usability, not security.
+
+## Installable app (PWA)
+
+`backend/static/pwa/` holds `manifest.webmanifest` and the icons (192, 512, maskable, Apple touch; placeholder "B" tiles, replace with the brand icon when there is one). `templates/bim/react_app.html` links them. There is no service worker on purpose: the app is online-only, since stock must always be live. Browsers offer "Install" only on HTTPS or localhost, so on the plain `http://10.10.20.20` address a phone can only "Add to Home Screen" as a bookmark; real install needs a certificate on the server. Test: `apps/stock/tests/test_pwa.py`.
