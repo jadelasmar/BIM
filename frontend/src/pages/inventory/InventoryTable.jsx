@@ -14,7 +14,7 @@ export function InventoryHeader({ actions, onExport }) {
         <h1 className="bim-page-title">Inventory</h1>
         <p className="bim-page-description">Manage products and stock availability.</p>
       </div>
-      <div className="flex items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
         <button
           type="button"
           onClick={onExport}
@@ -35,7 +35,7 @@ export function InventoryHeader({ actions, onExport }) {
           </a>
         ) : null}
         {addProduct?.enabled && addProduct.href ? (
-          <a className="inline-flex h-9 items-center gap-2 rounded-md bg-nexus-orange px-4 font-semibold text-black" href={addProduct.href}>
+          <a className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-nexus-orange px-4 font-semibold text-black" href={addProduct.href}>
             <Plus className="h-4 w-4" />
             Add Product
           </a>

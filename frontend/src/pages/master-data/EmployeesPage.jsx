@@ -7,8 +7,10 @@ import { sendClientRequest } from "../../utils/clientRequests";
 import { formatCount } from "../../utils/formatters";
 import { EmployeeImportPanel } from "./EmployeeImportPanel";
 
-function EmployeeRow({ employee, canEdit, onSave }) {
+function EmployeeRow({ employee, canEdit, onSave, mergeTargets, onMerge }) {
   const [editing, setEditing] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [mergeInto, setMergeInto] = useState("");
   const [name, setName] = useState(employee.name);
   const [department, setDepartment] = useState(employee.department);
   const [error, setError] = useState("");
@@ -27,25 +29,73 @@ function EmployeeRow({ employee, canEdit, onSave }) {
     }
   }
 
+  async function merge() {
+    setSaving(true);
+    setError("");
+    try {
+      await onMerge(employee, mergeInto);
+      setMerging(false);
+    } catch (mergeError) {
+      setError(mergeError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const target = mergeTargets.find((candidate) => String(candidate.id) === String(mergeInto));
+
   return (
-    <tr className={`border-t border-nexus-line ${employee.isactive ? "" : "opacity-60"}`}>
-      <td className="px-4 py-3 align-top">
+    <li className={`grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_minmax(0,auto)] md:items-start ${employee.isactive ? "" : "opacity-60"}`}>
+      <div>
         {editing ? <TextInput value={name} onChange={setName} placeholder="Name" /> : <span className="font-medium text-zinc-100">{employee.name}</span>}
         {error ? <p role="alert" className="mt-1 text-xs text-[var(--tone-red-text)]">{error}</p> : null}
-      </td>
-      <td className="px-4 py-3 align-top text-zinc-300">
+      </div>
+      <div className="text-zinc-300">
+        <span className="mr-2 text-xs uppercase text-zinc-500 md:hidden">Team</span>
         {editing ? <TextInput value={department} onChange={setDepartment} placeholder="Team" /> : employee.department || "—"}
-      </td>
-      <td className="px-4 py-3 align-top">
+      </div>
+      <div>
         <div className="flex flex-wrap gap-1">
           <Badge tone={employee.isactive ? "success" : "neutral"}>{employee.isactive ? "Active" : "Inactive"}</Badge>
           {employee.from_tasklogger ? <Badge tone="info">Tasklogger</Badge> : null}
         </div>
-      </td>
-      <td className="px-4 py-3 text-right align-top">
-        {canEdit ? (
+      </div>
+      <div className="md:text-right">
+        {canEdit && merging ? (
+          <div className="grid gap-2 text-left">
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Same person as
+              <select
+                className="h-9 rounded-control border border-nexus-line bg-nexus-page px-2 text-sm text-zinc-200"
+                value={mergeInto}
+                onChange={(event) => setMergeInto(event.target.value)}
+              >
+                <option value="">Choose the employee to keep</option>
+                {mergeTargets.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                    {candidate.department ? ` (${candidate.department})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {target ? (
+              <p className="text-xs text-zinc-400">
+                Everything of {employee.name} (reservations, issues, repairs) moves to {target.name}, and {employee.name} is hidden. Nothing is deleted.
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2 md:justify-end">
+              <Button variant="primary" loading={saving} disabled={!target} onClick={merge}>
+                Merge
+              </Button>
+              <Button variant="outline" disabled={saving} onClick={() => setMerging(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : canEdit ? (
           editing ? (
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap gap-2 md:justify-end">
               <Button variant="primary" loading={saving} onClick={() => save({ name, department })}>
                 Save
               </Button>
@@ -63,18 +113,23 @@ function EmployeeRow({ employee, canEdit, onSave }) {
               </Button>
             </div>
           ) : (
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap gap-2 md:justify-end">
               <Button variant="outline" onClick={() => setEditing(true)}>
                 Edit
               </Button>
+              {employee.isactive && mergeTargets.length ? (
+                <Button variant="outline" onClick={() => setMerging(true)}>
+                  Merge
+                </Button>
+              ) : null}
               <Button variant="outline" loading={saving} onClick={() => save({ isactive: !employee.isactive })}>
                 {employee.isactive ? "Deactivate" : "Activate"}
               </Button>
             </div>
           )
         ) : null}
-      </td>
-    </tr>
+      </div>
+    </li>
   );
 }
 
@@ -162,6 +217,16 @@ export function EmployeesPage({ data }) {
     reload();
   }
 
+  async function mergeEmployee(employee, intoId) {
+    await sendClientRequest(
+      data,
+      data.api.employeeMerge.replace("{id}", employee.id),
+      { into: Number(intoId) },
+      "Could not merge."
+    );
+    reload();
+  }
+
   async function addEmployee(values) {
     await sendClientRequest(data, data.api.employees, values, "Could not add the employee.");
     reload();
@@ -210,22 +275,25 @@ export function EmployeesPage({ data }) {
       {!loading && !records.length && !error ? (
         <EmptyState title="No employees yet" description={canManage ? "Add one, or import your team from Tasklogger." : "Nobody matches."} />
       ) : (
-        <div className="overflow-x-auto rounded-panel border border-nexus-line bg-nexus-panel">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="text-xs uppercase text-zinc-500">
-              <tr>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Team</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {records.map((employee) => (
-                <EmployeeRow key={employee.id} employee={employee} canEdit={canManage} onSave={saveEmployee} />
-              ))}
-            </tbody>
-          </table>
+        <div className="rounded-panel border border-nexus-line bg-nexus-panel">
+          <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_minmax(0,auto)] gap-3 px-4 py-3 text-xs uppercase text-zinc-500 md:grid">
+            <span>Name</span>
+            <span>Team</span>
+            <span>Status</span>
+            <span className="text-right">Actions</span>
+          </div>
+          <ul className="divide-y divide-nexus-line md:border-t md:border-nexus-line">
+            {records.map((employee) => (
+              <EmployeeRow
+                key={employee.id}
+                employee={employee}
+                canEdit={canManage}
+                onSave={saveEmployee}
+                mergeTargets={records.filter((candidate) => candidate.isactive && candidate.id !== employee.id)}
+                onMerge={mergeEmployee}
+              />
+            ))}
+          </ul>
         </div>
       )}
     </Shell>

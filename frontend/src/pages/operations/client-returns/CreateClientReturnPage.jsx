@@ -216,7 +216,7 @@ export function CreateClientReturnPage({ data }) {
                 <X className="h-4 w-4" />
                 Cancel
               </a>
-              <button disabled={saving} onClick={saveClientReturn} type="button" className="inline-flex h-9 items-center gap-2 rounded-md bg-nexus-orange px-4 font-semibold text-black">
+              <button disabled={saving} onClick={saveClientReturn} type="button" className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-nexus-orange px-4 font-semibold text-black">
                 <Icon name="reset" className="h-4 w-4" />
                 Save Client Return
               </button>

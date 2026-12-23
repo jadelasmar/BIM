@@ -129,7 +129,7 @@ export function EditUnitModal({ data, unit, onClose, onSaved }) {
             <button type="button" onClick={onClose} disabled={saving} className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-semibold text-zinc-200 hover:bg-nexus-panel2">
               Cancel
             </button>
-            <button type="button" onClick={saveUnit} disabled={saving} className="inline-flex h-9 items-center gap-2 rounded-md bg-nexus-orange px-4 text-sm font-semibold text-black">
+            <button type="button" onClick={saveUnit} disabled={saving} className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-nexus-orange px-4 text-sm font-semibold text-black">
               <Save className="h-4 w-4" />
               {saving ? "Saving..." : "Save Unit"}
             </button>

@@ -550,7 +550,7 @@ export function StockEntryPage({ data, mode = "add-unit" }) {
                 <X className="h-4 w-4" />
                 Cancel
               </a>
-              <button disabled={saving} onClick={saveStockUnits} type="button" className="inline-flex h-9 items-center gap-2 rounded-md bg-nexus-orange px-4 font-semibold text-black">
+              <button disabled={saving} onClick={saveStockUnits} type="button" className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-nexus-orange px-4 font-semibold text-black">
                 <Save className="h-4 w-4" />
                 {isReceiving ? "Receive Stock" : "Add Units"}
               </button>

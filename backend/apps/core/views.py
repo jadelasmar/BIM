@@ -358,6 +358,7 @@ def _command_center_initial_data(
             "internalParties": "/api/stock/internal-parties/",
             "employees": "/api/stock/employees/",
             "employeeDetail": "/api/stock/employees/{id}/",
+            "employeeMerge": "/api/stock/employees/{id}/merge/",
             "employeesTaskloggerSync": "/api/stock/employees/tasklogger-sync/",
             "brands": "/api/stock/brands/",
             "categories": "/api/stock/categories/",

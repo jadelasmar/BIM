@@ -180,3 +180,70 @@ class DirectoryNavigationTests(StaffStockTestMixin, TestCase):
         self.assertTrue(items["Employees"]["enabled"])
         self.assertTrue(items["Employees"]["active"])
         self.assertFalse(items["Clients"]["active"])
+
+
+class MergeEmployeesTests(StaffStockTestMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.keep = InternalParty.objects.create(
+            kind="employee", name="John Smith", department="Support", tasklogger_id=44
+        )
+        self.merge_url = reverse("bim_stock_api:employee-merge", args=[self.employee.pk])
+
+    def test_records_move_to_the_kept_employee_and_the_old_one_is_hidden(self):
+        from ..models import IssueRecord, ReservationRecord
+        from ..services import merge_employees
+
+        issue = IssueRecord.objects.create(assigned_to=self.employee, issued_to="Rami")
+        reservation = ReservationRecord.objects.create(
+            reserved_for_type="internal", reserved_for_internal=self.employee
+        )
+        result = merge_employees(self.employee, self.keep)
+        issue.refresh_from_db()
+        reservation.refresh_from_db()
+        self.assertEqual((issue.assigned_to_id, reservation.reserved_for_internal_id), (self.keep.pk, self.keep.pk))
+        self.assertEqual(issue.issued_to, "Rami")  # the wording of the day stays
+        self.employee.refresh_from_db()
+        self.assertFalse(self.employee.isactive)
+        self.assertEqual(sum(result["moved"].values()), 2)
+
+    def test_the_tasklogger_link_follows_to_the_kept_employee_that_has_none(self):
+        from ..services import merge_employees
+
+        linked = InternalParty.objects.create(kind="employee", name="Linked", tasklogger_id=9, department="HR")
+        merge_employees(linked, self.employee)
+        self.employee.refresh_from_db()
+        linked.refresh_from_db()
+        self.assertEqual((self.employee.tasklogger_id, self.employee.department), (9, "HR"))
+        self.assertIsNone(linked.tasklogger_id)
+
+    def test_refuses_same_employee_or_inactive_target_or_department(self):
+        from django.core.exceptions import ValidationError
+
+        from ..services import merge_employees
+
+        with self.assertRaises(ValidationError):
+            merge_employees(self.employee, self.employee)
+        self.keep.isactive = False
+        self.keep.save()
+        with self.assertRaises(ValidationError):
+            merge_employees(self.employee, self.keep)
+        department = InternalParty.objects.create(kind="department", name="Warehouse")
+        with self.assertRaises(ValidationError):
+            merge_employees(self.employee, department)
+
+    def test_endpoint_needs_permission_and_merges(self):
+        self._login("view_internalparty")
+        body = {"into": self.keep.pk}
+        self.assertEqual(self.client.post(self.merge_url, body, content_type="application/json").status_code, 403)
+        self._login("view_internalparty", "change_internalparty")
+        response = self.client.post(self.merge_url, body, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.employee.refresh_from_db()
+        self.assertFalse(self.employee.isactive)
+
+    def test_endpoint_refuses_a_bad_target(self):
+        self._login("view_internalparty", "change_internalparty")
+        response = self.client.post(self.merge_url, {"into": self.employee.pk}, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.json())

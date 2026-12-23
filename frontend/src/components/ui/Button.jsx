@@ -30,7 +30,7 @@ export default function Button({
 
   return (
     <Component
-      className={`inline-flex items-center justify-center gap-2 rounded-control transition-colors ${sizeClasses[size]} ${variantClasses[variant]} ${stateClass} ${className}`.trim()}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control transition-colors ${sizeClasses[size]} ${variantClasses[variant]} ${stateClass} ${className}`.trim()}
       {...disabledProps}
       {...props}
     >

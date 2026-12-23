@@ -106,7 +106,7 @@ from .serializers import (
     ProductUnitCorrectionSerializer,
 )
 from .client_duplicates import find_duplicate_client_pairs, old_client_matches
-from .services import client_request_active_reservations, create_stock_movement, merge_clients
+from .services import client_request_active_reservations, create_stock_movement, merge_clients, merge_employees
 from .employee_sync import EmployeeUsersError, parse_users, run_employee_sync
 from .tasklogger_sync import CompaniesFileError, parse_companies, run_sync
 from .signatures import SIGNABLE_RECORDS, add_record_signature
@@ -1486,6 +1486,24 @@ class EmployeeDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUpdat
     def get_queryset(self):
         _require_perm(self.request.user, stock_constants.VIEW_INTERNAL_PARTY)
         return InternalParty.objects.filter(kind=InternalParty.KIND_EMPLOYEE)
+
+
+class EmployeeMergeAPIView(APIView):
+    """Merge the employee in the URL into the one in `into` (the same person typed twice)."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, pk):
+        _require_perm(request.user, stock_constants.CHANGE_INTERNAL_PARTY)
+        source = get_object_or_404(InternalParty, pk=pk)
+        try:
+            target = get_object_or_404(InternalParty, pk=int(request.data.get("into")))
+        except (TypeError, ValueError):
+            raise DRFValidationError({"detail": "Send the employee to keep as into."})
+        try:
+            return Response(merge_employees(source, target))
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": " ".join(error.messages)})
 
 
 class EmployeeTaskloggerSyncAPIView(APIView):

@@ -3715,6 +3715,49 @@ CLIENT_MERGE_SPECIAL = {
 }
 
 
+@transaction.atomic
+def merge_employees(source, target):
+    """Move every record of the employee `source` (reservations, issues, repairs) to `target`, then
+    hide `source` from the pickers. Nothing is deleted. Name snapshots on the moved records stay as
+    written. A Tasklogger link and a department follow to `target` when it has none; the hidden
+    source never keeps a link (the import would update the wrong person). Returns {"moved": {label: n}}."""
+    if source.pk == target.pk:
+        raise ValidationError("Choose two different employees.")
+    first, second = sorted((source.pk, target.pk))
+    locked = {p.pk: p for p in InternalParty.objects.select_for_update().filter(pk__in=(first, second)).order_by("pk")}
+    if len(locked) != 2:
+        raise ValidationError("Employee not found.")
+    source, target = locked[source.pk], locked[target.pk]
+    for party in (source, target):
+        if party.kind != InternalParty.KIND_EMPLOYEE:
+            raise ValidationError(f"{party.name} is not an employee.")
+    if not target.isactive:
+        raise ValidationError(f"{target.name} is inactive: choose an active employee to keep.")
+    if not source.isactive:
+        raise ValidationError(f"{source.name} is already inactive.")
+
+    moved = {}
+    for rel in InternalParty._meta.get_fields(include_hidden=True):
+        if not (rel.auto_created and not rel.concrete and rel.one_to_many):
+            continue
+        count = rel.related_model._default_manager.filter(**{rel.field.name: source}).update(**{rel.field.name: target})
+        if count:
+            moved[rel.related_model._meta.label] = count
+
+    if source.tasklogger_id is not None:
+        link = source.tasklogger_id
+        source.tasklogger_id = None
+        source.save(update_fields=["tasklogger_id"])
+        if target.tasklogger_id is None:
+            target.tasklogger_id = link
+    if source.department and not target.department:
+        target.department = source.department
+    target.save(update_fields=["tasklogger_id", "department"])
+    source.isactive = False
+    source.save(update_fields=["isactive"])
+    return {"moved": moved}
+
+
 def client_relations():
     """Every foreign key that points at Client, hidden ones (related_name="+") included."""
     return [
