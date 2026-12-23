@@ -77,6 +77,7 @@ from .serializers import (
     DeliveryRecordCancelSerializer,
     DeliveryRecordCorrectionSerializer,
     DeliveryRecordSerializer,
+    EmployeeSerializer,
     InternalPartySerializer,
     IssueRecordCorrectionSerializer,
     IssueRecordSerializer,
@@ -107,6 +108,7 @@ from .serializers import (
 from .client_duplicates import find_duplicate_client_pairs, old_client_matches
 from .services import client_request_active_reservations, create_stock_movement, merge_clients
 from .tasklogger_client import TaskloggerError
+from .employee_sync import EmployeeUsersError, parse_users, run_employee_sync
 from .tasklogger_sync import CompaniesFileError, parse_companies, run_sync
 from .signatures import SIGNABLE_RECORDS, add_record_signature
 
@@ -1454,6 +1456,52 @@ class InternalPartyListAPIView(generics.ListAPIView):
         if query:
             queryset = queryset.filter(name__icontains=query)
         return queryset
+
+
+class EmployeeListCreateAPIView(WritePermissionRequiredMixin, generics.ListCreateAPIView):
+    """The Employees page: every employee (departments are not listed); inactive ones on request."""
+
+    serializer_class = EmployeeSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {"POST": (stock_constants.ADD_INTERNAL_PARTY,)}
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_INTERNAL_PARTY)
+        queryset = InternalParty.objects.filter(kind=InternalParty.KIND_EMPLOYEE).order_by("name")
+        if self.request.query_params.get("include_inactive") != "1":
+            queryset = queryset.filter(isactive=True)
+        query = self.request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(Q(name__icontains=query) | Q(department__icontains=query))
+        return queryset
+
+
+class EmployeeDetailAPIView(WritePermissionRequiredMixin, generics.RetrieveUpdateAPIView):
+    serializer_class = EmployeeSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    write_permissions = {
+        "PUT": (stock_constants.CHANGE_INTERNAL_PARTY,),
+        "PATCH": (stock_constants.CHANGE_INTERNAL_PARTY,),
+    }
+
+    def get_queryset(self):
+        _require_perm(self.request.user, stock_constants.VIEW_INTERNAL_PARTY)
+        return InternalParty.objects.filter(kind=InternalParty.KIND_EMPLOYEE)
+
+
+class EmployeeTaskloggerSyncAPIView(APIView):
+    """Import the ticked Tasklogger users as employees (read in the person's own browser)."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        _require_perm(request.user, stock_constants.ADD_INTERNAL_PARTY)
+        _require_perm(request.user, stock_constants.CHANGE_INTERNAL_PARTY)
+        try:
+            users = parse_users(request.data.get("users") if isinstance(request.data, dict) else None)
+        except EmployeeUsersError as error:
+            raise DRFValidationError({"detail": str(error)})
+        return Response(run_employee_sync(users))
 
 
 class GlobalSearchAPIView(APIView):

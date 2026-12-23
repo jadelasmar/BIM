@@ -214,6 +214,34 @@ class InternalPartySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class EmployeeSerializer(serializers.ModelSerializer):
+    """One employee on the Employees page: name, team and whether they still show in pickers."""
+
+    from_tasklogger = serializers.SerializerMethodField()
+
+    class Meta:
+        model = InternalParty
+        fields = ("id", "name", "department", "isactive", "from_tasklogger")
+        read_only_fields = ("id", "from_tasklogger")
+
+    def get_from_tasklogger(self, obj):
+        return obj.tasklogger_id is not None
+
+    def validate_name(self, value):
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Enter a name.")
+        clash = InternalParty.objects.filter(kind=InternalParty.KIND_EMPLOYEE, name__iexact=value)
+        if self.instance is not None:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError("There is already an employee with this name.")
+        return value
+
+    def create(self, validated_data):
+        return InternalParty.objects.create(kind=InternalParty.KIND_EMPLOYEE, **validated_data)
+
+
 def _party_payload(party_type, party):
     """Compact {type, id, name, kind?} used by detail/list views to render a
     party as a link (client/supplier) or a plain tagged name (internal)."""

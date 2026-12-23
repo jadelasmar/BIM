@@ -17,6 +17,7 @@ from .models import (
     ClientRequestLine,
     ReceivingItem,
     Client,
+    InternalParty,
     ClientReturnItem,
     ClientReturnRecord,
     ClientUpgradeRecord,
@@ -1505,6 +1506,25 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
                 "title": supplier.name,
                 "subtitle": supplier.contact_person or supplier.phone or "",
                 "href": reverse("supplier_detail", kwargs={"pk": supplier.pk}),
+            },
+            limit,
+        )
+        if group:
+            groups.append(group)
+
+    if user.has_perm(stock_constants.VIEW_INTERNAL_PARTY):
+        matches = InternalParty.objects.filter(
+            kind=InternalParty.KIND_EMPLOYEE, isactive=True
+        ).filter(Q(name__icontains=query) | Q(department__icontains=query)).order_by("name")
+        group = _search_group(
+            "employees",
+            "Employees",
+            matches,
+            lambda party: {
+                "id": party.pk,
+                "title": party.name,
+                "subtitle": party.department,
+                "href": f"{reverse('employees')}?{urlencode({'q': party.name})}",
             },
             limit,
         )

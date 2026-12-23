@@ -267,6 +267,9 @@ urlpatterns = [
         api_views.ProductUnitJourneyAPIView.as_view(),
         name="product-unit-journey",
     ),
+    path("employees/", api_views.EmployeeListCreateAPIView.as_view(), name="employees"),
+    path("employees/tasklogger-sync/", api_views.EmployeeTaskloggerSyncAPIView.as_view(), name="employees-tasklogger-sync"),
+    path("employees/<int:pk>/", api_views.EmployeeDetailAPIView.as_view(), name="employee-detail"),
     path(
         "internal-parties/",
         api_views.InternalPartyListAPIView.as_view(),

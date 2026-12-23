@@ -295,8 +295,8 @@ class ClientDuplicateDismissal(models.Model):
 
 # InternalParty is an employee or department inside the company. It is the
 # "internal" counterpart to Client/Supplier for reservations, temporary
-# assignments, and repair sources. There is no page for it by design; entries
-# are created inline from the party pickers.
+# assignments, and repair sources. Employees are listed on the Employees page
+# (/employees/) and can still be created inline from the party pickers.
 class InternalParty(models.Model):
     KIND_EMPLOYEE = "employee"
     KIND_DEPARTMENT = "department"
@@ -308,6 +308,10 @@ class InternalParty(models.Model):
 
     kind = models.CharField(max_length=20, choices=KIND_CHOICES)
     name = models.CharField(max_length=150)
+    # Employees only: the team (from Tasklogger or typed in) and Tasklogger's own
+    # user id, which the import uses to recognise the same person next time.
+    department = models.CharField(max_length=100, blank=True, default="")
+    tasklogger_id = models.PositiveIntegerField(blank=True, null=True, unique=True, editable=False)
     crdate = models.DateTimeField(default=timezone.now)
     isactive = models.BooleanField(default=True)
 

@@ -108,6 +108,7 @@ Inventory business app:
 - `api_urls.py`: stock API routing
 - `selectors.py`: reusable read queries for dashboards/app shell
 - `tools/tasklogger-extension/` (browser extension: reads Tasklogger's companies in the user's own session for Update from Tasklogger)
+- `employee_sync.py` (`parse_users` / `run_employee_sync`, behind Import from Tasklogger on the Employees page)
 - `tasklogger_client.py` (signs in to Tasklogger and fetches the companies, five fields only) and `tasklogger_sync.py` (`plan_sync` / `apply_sync` / `run_sync`, behind the Update from Tasklogger button)
 - `client_duplicates.py`: `find_duplicate_client_pairs()` for the Merge Clients page; the merge itself is `merge_clients()` in `services.py`
   - also `old_client_matches()` (clients without a Client ID and their imported candidates)
@@ -213,7 +214,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
 | `operations/incoming-quotations/` | `IncomingQuotationsPage.jsx` (list, dismiss), `incomingQuotationReview.jsx` (Create request form) |
 | `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
-| `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx`, `MergeClientsPage.jsx` (`/clients/merge/`, helpers in `utils/clientMerge.js`), `TaskloggerSyncPanel.jsx` (Update from Tasklogger) |
+| `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx`, `MergeClientsPage.jsx` (`/clients/merge/`, helpers in `utils/clientMerge.js`), `TaskloggerSyncPanel.jsx` (Update from Tasklogger), `EmployeesPage.jsx` + `EmployeeImportPanel.jsx` (`/employees/`) |
 | `admin/`, `system/` | Settings; placeholder and not-found pages |
 
 ### Shared frontend code

@@ -56,7 +56,12 @@ export function bimSyncWindowName(bimOrigin) {
   return "bim-sync|" + bimOrigin;
 }
 
-// What a message from the Tasklogger tab says: { companies }, { error } or null when it is not for us.
+// The same, asking the extension for the users (the Employees page). The bookmark only does companies.
+export function bimUsersWindowName(bimOrigin) {
+  return "bim-sync-users|" + bimOrigin;
+}
+
+// What a message from the Tasklogger tab says: { companies }, { users }, { error } or null when it is not for us.
 // Only the tab BIM opened, and only from Tasklogger's own address, is believed.
 export function readTaskloggerMessage(event, tab) {
   if (!tab || event.source !== tab || event.origin !== TASKLOGGER_ORIGIN || !event.data) {
@@ -64,6 +69,9 @@ export function readTaskloggerMessage(event, tab) {
   }
   if (event.data.type === "bim-tasklogger-companies") {
     return { companies: event.data.companies };
+  }
+  if (event.data.type === "bim-tasklogger-users") {
+    return { users: event.data.users };
   }
   if (event.data.type === "bim-tasklogger-error") {
     return { error: event.data.message || "Tasklogger could not be read." };

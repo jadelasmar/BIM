@@ -62,7 +62,7 @@ StockMovement now records receiving, receiving cancellation, delivery, delivery 
 
 ## Near-Term Modules
 
-- In order: the Orders board (done), then the employees import, then the shell redesign (glass on the shell and KPI cards only)
+- In order: the Orders board (done), the Employees page and import (done), then the shell redesign (glass on the shell and KPI cards only)
 - Decide how permanently assigned items count in Pending Actions and open assignments (today they count like loans)
 - Better stock history views
 - Broader office stock polish around operational usability

@@ -63,6 +63,8 @@ ADD_SUPPLIER = f"{APP_LABEL}.add_supplier"
 CHANGE_SUPPLIER = f"{APP_LABEL}.change_supplier"
 
 VIEW_INTERNAL_PARTY = f"{APP_LABEL}.view_internalparty"
+ADD_INTERNAL_PARTY = f"{APP_LABEL}.add_internalparty"
+CHANGE_INTERNAL_PARTY = f"{APP_LABEL}.change_internalparty"
 
 VIEW_CLIENT = f"{APP_LABEL}.view_client"
 ADD_CLIENT = f"{APP_LABEL}.add_client"
