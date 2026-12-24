@@ -343,8 +343,10 @@ class Command(BaseCommand):
         )
         delivery_sizes = [5, 5, 4, 4, 4, 4]
         delivery_days_ago = [24, 19, 15, 11, 6, 2]
+        delivered_to = {}  # unit pk -> client name; a return must name the delivery's client
         for idx, chunk in enumerate(_chunk(all_sold_units, delivery_sizes)):
             client_name = SEED_CLIENT_NAMES[idx % len(SEED_CLIENT_NAMES)]
+            delivered_to.update({unit.pk: client_name for unit in chunk})
             services.create_delivery_record(
                 unit_ids=[unit.pk for unit in chunk],
                 client=clients[client_name],
@@ -360,7 +362,7 @@ class Command(BaseCommand):
             services.create_client_return_record(
                 unit_ids=[unit.pk],
                 resolution=ProductUnit.STATUS_AVAILABLE,
-                client=clients[SEED_CLIENT_NAMES[idx % len(SEED_CLIENT_NAMES)]],
+                client=clients[delivered_to[unit.pk]],
                 received_from="Client Warehouse Contact",
                 return_date=today - timedelta(days=3 + idx),
                 reason="Wrong specification ordered",
@@ -371,7 +373,8 @@ class Command(BaseCommand):
             services.create_client_return_record(
                 unit_ids=[unit.pk],
                 resolution=ProductUnit.STATUS_REPAIR,
-                client=clients[SEED_CLIENT_NAMES[(idx + 2) % len(SEED_CLIENT_NAMES)]],
+                repair_vendor=suppliers[SEED_SUPPLIER_NAMES[0]],
+                client=clients[delivered_to[unit.pk]],
                 received_from="Client Site Contact",
                 return_date=today - timedelta(days=4 + idx),
                 reason="Defective on arrival",
