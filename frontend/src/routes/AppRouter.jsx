@@ -9,6 +9,7 @@ const AddProductPage = lazy(() => import("../pages/inventory/AddProductPage").th
 const InventoryGroupsPage = lazy(() => import("../pages/inventory/InventoryGroupsPage").then((module) => ({ default: module.InventoryGroupsPage })));
 const InventoryPage = lazy(() => import("../pages/inventory/InventoryPage").then((module) => ({ default: module.InventoryPage })));
 const ProductDetailsPage = lazy(() => import("../pages/inventory/ProductDetailsPage").then((module) => ({ default: module.ProductDetailsPage })));
+const ReportsPage = lazy(() => import("../pages/reports/ReportsPage").then((module) => ({ default: module.ReportsPage })));
 const SerialLookupPage = lazy(() => import("../pages/inventory/SerialLookupPage").then((module) => ({ default: module.SerialLookupPage })));
 const EmployeesPage = lazy(() => import("../pages/master-data/EmployeesPage").then((module) => ({ default: module.EmployeesPage })));
 const MasterDataDetailPage = lazy(() => import("../pages/master-data/MasterDataDetailPage").then((module) => ({ default: module.MasterDataDetailPage })));
@@ -108,6 +109,10 @@ const appRoutes = [
   {
     match: (path) => path === "/serial-lookup/",
     render: (data) => <SerialLookupPage data={data} />
+  },
+  {
+    match: (path) => path === "/reports/",
+    render: (data) => <ReportsPage data={data} />
   },
   {
     match: (path) => path === "/orders/",

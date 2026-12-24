@@ -423,3 +423,13 @@ Keep views thin. Broader stock adjustment workflows should write movements throu
 ## Admin
 
 Django admin remains a supported operational surface for non-technical staff. Admin configuration should stay readable, searchable, and permission-aware.
+
+## Reports
+
+`apps/stock/reports.py` holds three read-only reports; `GET /api/stock/reports/<kind>/` (`ReportAPIView`) serves them, each behind its own view permission. Counts only, never a price.
+
+- `stock` (`VIEW_PRODUCT_UNIT`): `{rows}`, one row per active product that has units on hand: `product`, `sku`, `brand`, `category`, `available`, `reserved`, `issued`, `repair`, `total`. `sold`, `removed` and inactive units are not on hand (as `Product.total_units`).
+- `movements` (`VIEW_STOCK_MOVEMENT`): `{from, to, rows}`, `StockMovement` rows in the range counted per type: `type`, `label`, `movements`, `units` (distinct).
+- `deliveries` (`VIEW_DELIVERY_RECORD`): `{from, to, rows}`, completed deliveries in the range grouped by the name on the record: `client`, `client_name`, `deliveries`, `units`.
+
+The dated ones take `from` / `to` (`YYYY-MM-DD`, inclusive, default the current month); a bad date or `from` after `to` answers 400. An unknown kind answers 404. Tests: `tests/test_reports.py`.

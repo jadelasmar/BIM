@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.pagination import LimitOffsetPagination
@@ -41,6 +41,7 @@ from .models import (
     Supplier,
     Updater,
 )
+from .reports import deliveries_by_client, movements_by_type, stock_on_hand
 from .selectors import (
     RECENT_ACTIVITY_LIMIT,
     low_stock_counts,
@@ -1765,6 +1766,43 @@ class ClientUpgradeReportAPIView(APIView):
             for row in upgraded_report(date_from, date_to)
         ]
         return Response({"from": date_from.isoformat(), "to": date_to.isoformat(), "rows": rows})
+
+
+class ReportAPIView(APIView):
+    """Office reports, `kind` = stock | movements | deliveries. The two dated
+    ones take `from` and `to` (inclusive, default the current month). Counts
+    only, never a price."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+    kinds = {
+        "stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
+        "movements": (stock_constants.VIEW_STOCK_MOVEMENT, True),
+        "deliveries": (stock_constants.VIEW_DELIVERY_RECORD, True),
+    }
+
+    def get(self, request, kind):
+        if kind not in self.kinds:
+            raise Http404
+        permission, dated = self.kinds[kind]
+        _require_perm(request.user, permission)
+        if kind == "stock":
+            return Response({"kind": kind, "rows": stock_on_hand()})
+        today = timezone.localdate()
+        month_start = today.replace(day=1)
+        next_month = (month_start + timedelta(days=32)).replace(day=1)
+        date_from = _query_date(request.query_params, "from") or month_start
+        date_to = _query_date(request.query_params, "to") or next_month - timedelta(days=1)
+        if date_from > date_to:
+            raise DRFValidationError({"to": "The end date cannot be before the start date."})
+        build = movements_by_type if kind == "movements" else deliveries_by_client
+        return Response(
+            {
+                "kind": kind,
+                "from": date_from.isoformat(),
+                "to": date_to.isoformat(),
+                "rows": build(date_from, date_to),
+            }
+        )
 
 
 class ClientUpgradeCalendarAPIView(APIView):

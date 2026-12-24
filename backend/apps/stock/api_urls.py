@@ -178,6 +178,7 @@ urlpatterns = [
         api_views.ClientUpgradeWeekAPIView.as_view(),
         name="client-upgrade-week",
     ),
+    path("reports/<str:kind>/", api_views.ReportAPIView.as_view(), name="report"),
     path(
         "client-upgrades/report/",
         api_views.ClientUpgradeReportAPIView.as_view(),

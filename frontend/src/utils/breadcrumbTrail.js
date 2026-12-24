@@ -23,6 +23,7 @@ const LABELS = {
   employees: "Employees",
   orders: "Orders",
   "serial-lookup": "Serial lookup",
+  reports: "Reports",
   new: "New",
   edit: "Edit",
   merge: "Merge duplicates",

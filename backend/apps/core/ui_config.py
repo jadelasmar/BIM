@@ -24,6 +24,11 @@ UI_TOKENS = {
         "icon": "scan-barcode",
         "tone": "orange",
     },
+    "reports": {
+        "name": "Reports",
+        "icon": "bar-chart-3",
+        "tone": "sky",
+    },
     "settings": {
         "name": "Settings",
         "icon": "settings",

@@ -444,3 +444,7 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 ## Page loading
 
 `routes/AppRouter.jsx` loads every page on demand (`const Page = lazy(() => import("..."))` inside one `Suspense` with a "Loading…" fallback), except the login pages, the Command Center and the not-found/placeholder pages. The entry script went from 825 KB to 221 KB, so a phone downloads only the pages it opens. A new page is added the same way: a `lazy` line plus a route entry. The source tests (`test_routes.py`, `helpers.react_declarations`) understand the `lazy` form.
+
+## Reports
+
+`/reports/` (`pages/reports/ReportsPage.jsx`, sidebar Workspace, shown when the user may view stock units, movements or deliveries). Tabs for the reports the user may open (`report` in the URL): Stock on hand, Movements, Deliveries by client. The dated ones have From / To (`from`, `to`; empty means the server's current month). Each report can be **Copied as text**, **Printed** (white A4 sheet in the print portal) or **Downloaded as CSV**. A report is one entry in `REPORTS` (title, permission flag, columns, optional row link), so a new report is one entry plus a function in `reports.py`. The table is a `bim-stack` card list on phones.

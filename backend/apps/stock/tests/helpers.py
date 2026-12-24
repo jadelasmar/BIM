@@ -169,8 +169,8 @@ class InventoryApiTestCase(TestCase):
             isactive=False,
         )
 
-    def _user_with_permissions(self, *codenames):
-        user = User.objects.create_user(username="api-user", password="test-pass")
+    def _user_with_permissions(self, *codenames, username="api-user"):
+        user = User.objects.create_user(username=username, password="test-pass")
         for codename in codenames:
             user.user_permissions.add(Permission.objects.get(codename=codename))
         return user

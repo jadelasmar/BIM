@@ -42,6 +42,7 @@ urlpatterns = [
     path("operations/client-returns/new/", views.module_launcher, name="operations_create_client_return"),
     path("operations/client-returns/<int:pk>/", views.module_launcher, name="operations_client_return_detail"),
     path("serial-lookup/", views.module_launcher, name="serial_lookup"),
+    path("reports/", views.module_launcher, name="reports"),
     path("inventory/", views.module_launcher, name="inventory"),
     path("inventory/groups/", views.module_launcher, name="inventory_groups"),
     path("inventory/products/new/", views.module_launcher, name="inventory_add_product"),
