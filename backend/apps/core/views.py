@@ -166,7 +166,12 @@ def _command_center_initial_data(
     can_view_units = user.has_perm(stock_constants.VIEW_PRODUCT_UNIT)
     can_view_deliveries = user.has_perm(stock_constants.VIEW_DELIVERY_RECORD)
     can_view_movements = user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT)
-    can_view_reports = can_view_units or can_view_movements or can_view_deliveries
+    can_view_reports = (
+        can_view_units
+        or can_view_movements
+        or can_view_deliveries
+        or user.has_perm(stock_constants.VIEW_REPAIR_RECORD)
+    )
     can_access_admin = user.is_staff or user.is_superuser
     current_path = current_path or request.path
     total_products = metrics[0]["value"]
@@ -296,6 +301,8 @@ def _command_center_initial_data(
             "canViewMovementHistory": user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT),
             "canViewStockUnits": can_view_units,
             "canViewDeliveries": can_view_deliveries,
+            "canViewRepairs": user.has_perm(stock_constants.VIEW_REPAIR_RECORD),
+            "canViewClientHistory": can_view_deliveries and user.has_perm(stock_constants.VIEW_CLIENT),
             "canViewIncomingQuotations": user.has_perm(stock_constants.VIEW_INCOMING_QUOTATION),
             "canReviewIncomingQuotations": user.has_perm(stock_constants.CHANGE_INCOMING_QUOTATION)
             and user.has_perm(stock_constants.ADD_CLIENT_REQUEST),

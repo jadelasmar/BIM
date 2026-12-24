@@ -5,6 +5,8 @@ import Icon from "../../components/common/Icon";
 import { Field } from "../../components/common/forms";
 import { TableMessage } from "../../components/common/display";
 import { EntityLink } from "../../components/common/links";
+import { ClientPicker } from "../../components/party/ClientPicker";
+import { usePartyLookups } from "../../components/party/partyPickers";
 import { Shell } from "../../components/layout/Shell";
 import { Button, Card, DateInput, EmptyState, useToast } from "../../components/ui";
 import { useUpgradeResource } from "../../hooks/useUpgradeResource";
@@ -16,6 +18,67 @@ import { formatCount, formatDate, todayLocal } from "../../utils/formatters";
 // One entry per report: the server answers `rows`, the columns say how to show
 // them. `link` turns a cell into a link to the record it counts.
 const REPORTS = {
+  "low-stock": {
+    title: "Low stock",
+    description: "Products and groups that are out of stock or at or below their alert level, the ones to reorder.",
+    permission: "canViewStockUnits",
+    dated: false,
+    empty: "Nothing is low or out of stock.",
+    columns: [
+      { key: "name", label: "Product", link: (row) => `/inventory/products/${row.id}/` },
+      { key: "category", label: "Category" },
+      { key: "state", label: "State" },
+      { key: "available", label: "Available", number: true },
+      { key: "alert_level", label: "Alert level", number: true }
+    ]
+  },
+  "held-out": {
+    title: "Issued and reserved",
+    description: "Units out of the building right now, longest first. A reservation or issue that is weeks old is often forgotten.",
+    permission: "canViewStockUnits",
+    dated: false,
+    empty: "Nothing is issued or reserved.",
+    columns: [
+      { key: "kind", label: "Type" },
+      { key: "number", label: "Record", link: (row) => row.href },
+      { key: "holder", label: "Held by" },
+      { key: "since", label: "Since", date: true },
+      { key: "days", label: "Days", number: true },
+      { key: "due", label: "Due back", date: true },
+      { key: "units", label: "Units", number: true }
+    ]
+  },
+  repairs: {
+    title: "Open repairs",
+    description: "Repairs not resolved yet, longest away first.",
+    permission: "canViewRepairs",
+    dated: false,
+    empty: "No repairs are open.",
+    columns: [
+      { key: "number", label: "Record", link: (row) => row.href },
+      { key: "vendor", label: "Supplier" },
+      { key: "reason", label: "Reason" },
+      { key: "since", label: "Sent", date: true },
+      { key: "days", label: "Days away", number: true },
+      { key: "units", label: "Units", number: true }
+    ]
+  },
+  "client-history": {
+    title: "Client history",
+    description: "Every unit delivered to one client, newest first, and where each unit is now.",
+    permission: "canViewClientHistory",
+    dated: false,
+    needsClient: true,
+    empty: "Nothing was delivered to this client.",
+    columns: [
+      { key: "date", label: "Date", date: true },
+      { key: "delivery", label: "Delivery", link: (row) => row.href },
+      { key: "invoice", label: "Invoice" },
+      { key: "product", label: "Product" },
+      { key: "serial", label: "Serial", mono: true },
+      { key: "now", label: "Now" }
+    ]
+  },
   stock: {
     title: "Stock on hand",
     description: "Units we hold now, by status. Sold, removed and inactive units are not counted.",
@@ -61,25 +124,35 @@ const REPORTS = {
 
 function readParams() {
   const params = new URLSearchParams(window.location.search);
-  return { kind: params.get("report") || "", from: params.get("from") || "", to: params.get("to") || "" };
+  return { kind: params.get("report") || "", from: params.get("from") || "", to: params.get("to") || "", client: params.get("client") || "" };
 }
 
-function writeParams(kind, from, to) {
+function writeParams(kind, from, to, client) {
   const params = new URLSearchParams();
   params.set("report", kind);
-  if (from) params.set("from", from);
-  if (to) params.set("to", to);
+  if (REPORTS[kind]?.dated) {
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+  }
+  if (REPORTS[kind]?.needsClient && client) params.set("client", client);
   window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
 }
 
 function rangeText(report, definition) {
+  if (definition.needsClient) return report.client_name;
   return definition.dated ? `${formatDate(report.from)} to ${formatDate(report.to)}` : `As of ${formatDate(todayLocal())}`;
 }
 
 function reportText(report, definition) {
   const lines = [`${definition.title}, ${rangeText(report, definition)}`];
-  report.rows.forEach((row) => lines.push(definition.columns.map((column) => `${column.label}: ${row[column.key]}`).join(" | ")));
+  report.rows.forEach((row) => lines.push(definition.columns.map((column) => `${column.label}: ${cellText(row, column)}`).join(" | ")));
   return lines.join("\n");
+}
+
+function cellText(row, column) {
+  const value = row[column.key];
+  if (value === "" || value === null || value === undefined) return "-";
+  return column.date ? formatDate(value) : value;
 }
 
 function ReportSheet({ report, definition, onClose }) {
@@ -123,7 +196,7 @@ function ReportSheet({ report, definition, onClose }) {
               {report.rows.map((row, index) => (
                 <tr key={index}>
                   {definition.columns.map((column) => (
-                    <td key={column.key}>{row[column.key] === "" ? "-" : row[column.key]}</td>
+                    <td key={column.key}>{cellText(row, column)}</td>
                   ))}
                 </tr>
               ))}
@@ -137,7 +210,7 @@ function ReportSheet({ report, definition, onClose }) {
   );
 }
 
-function ReportView({ data, kind, from, to, onRange }) {
+function ReportView({ data, kind, from, to, client, onRange, clientPicker }) {
   const definition = REPORTS[kind];
   const { showSuccess, showError } = useToast();
   const [printing, setPrinting] = useState(false);
@@ -145,7 +218,9 @@ function ReportView({ data, kind, from, to, onRange }) {
   const params = new URLSearchParams();
   if (definition.dated && from) params.set("from", from);
   if (definition.dated && to) params.set("to", to);
-  const url = reversed ? "" : `${data.api.reports.replace("{kind}", kind)}${params.toString() ? `?${params}` : ""}`;
+  if (definition.needsClient && client) params.set("client", client);
+  const waitingForClient = definition.needsClient && !client;
+  const url = reversed || waitingForClient ? "" : `${data.api.reports.replace("{kind}", kind)}${params.toString() ? `?${params}` : ""}`;
   const { value: report, loading, error } = useUpgradeResource(url, `Could not load the ${definition.title} report.`);
   const shown = reversed ? null : report;
   const columnCount = definition.columns.length;
@@ -162,6 +237,7 @@ function ReportView({ data, kind, from, to, onRange }) {
   return (
     <section className="mt-4" aria-label={definition.title}>
       <p className="mb-3 text-sm text-zinc-400">{definition.description}</p>
+      {clientPicker ? <div className="mb-3 max-w-md">{clientPicker}</div> : null}
       <div className="mb-3 flex flex-col gap-3 rounded-panel border border-nexus-line bg-nexus-panel p-3 lg:flex-row lg:items-end lg:justify-between">
         {definition.dated ? (
           <div className="grid gap-3 sm:grid-cols-[repeat(2,minmax(0,11rem))_auto] sm:items-end">
@@ -193,7 +269,7 @@ function ReportView({ data, kind, from, to, onRange }) {
             disabled={!shown}
             onClick={() =>
               downloadCsv(
-                `${kind}-${definition.dated ? `${shown.from}-to-${shown.to}` : todayLocal()}.csv`,
+                `${kind}-${definition.dated ? `${shown.from}-to-${shown.to}` : definition.needsClient ? client : todayLocal()}.csv`,
                 definition.columns.map((column) => column.label),
                 shown.rows.map((row) => definition.columns.map((column) => row[column.key]))
               )
@@ -223,7 +299,7 @@ function ReportView({ data, kind, from, to, onRange }) {
               ) : error ? (
                 <TableMessage message={error} />
               ) : !shown ? (
-                <TableMessage message={loading ? `Loading ${definition.title}...` : ""} />
+                <TableMessage message={waitingForClient ? "Choose a client above." : loading ? `Loading ${definition.title}...` : ""} />
               ) : !shown.rows.length ? (
                 <tr>
                   <td colSpan={columnCount}>
@@ -241,7 +317,7 @@ function ReportView({ data, kind, from, to, onRange }) {
                           data-label={column.label}
                           className={`px-4 py-3 ${column.number ? "text-right tabular-nums text-zinc-200" : "text-zinc-300"} ${column.mono ? "font-mono" : ""} ${column.link ? "font-semibold text-white" : ""}`}
                         >
-                          {column.link ? <EntityLink href={href}>{row[column.key]}</EntityLink> : row[column.key] === "" ? "-" : row[column.key]}
+                          {column.link ? <EntityLink href={href}>{cellText(row, column)}</EntityLink> : cellText(row, column)}
                         </td>
                       );
                     })}
@@ -267,16 +343,23 @@ export function ReportsPage({ data }) {
   const [kind, setKind] = useState(available.includes(initial.kind) ? initial.kind : available[0] || "");
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
+  const [client, setClient] = useState(initial.client);
+  const lookups = usePartyLookups(data, { clients: true, enabled: Boolean(REPORTS[kind]?.needsClient) });
 
   function changeRange(nextFrom, nextTo) {
     setFrom(nextFrom);
     setTo(nextTo);
-    writeParams(kind, nextFrom, nextTo);
+    writeParams(kind, nextFrom, nextTo, client);
+  }
+
+  function changeClient(nextClient) {
+    setClient(nextClient);
+    writeParams(kind, from, to, nextClient);
   }
 
   function changeKind(nextKind) {
     setKind(nextKind);
-    writeParams(nextKind, from, to);
+    writeParams(nextKind, from, to, client);
   }
 
   return (
@@ -298,7 +381,20 @@ export function ReportsPage({ data }) {
               </Button>
             ))}
           </div>
-          <ReportView key={kind} data={data} kind={kind} from={from} to={to} onRange={changeRange} />
+          <ReportView
+            key={kind}
+            data={data}
+            kind={kind}
+            from={from}
+            to={to}
+            client={client}
+            onRange={changeRange}
+            clientPicker={
+              REPORTS[kind].needsClient ? (
+                <ClientPicker required={false} value={client} onChange={changeClient} options={lookups.clients} />
+              ) : null
+            }
+          />
         </>
       )}
     </Shell>

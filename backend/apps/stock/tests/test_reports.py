@@ -68,3 +68,62 @@ class ReportApiTests(InventoryApiTestCase):
         self.assertEqual(self._get("movements", **{"from": "12/01/2026"}).status_code, 400)
         self.assertEqual(self._get("movements", **{"from": "2026-12-09", "to": "2026-12-01"}).status_code, 400)
         self.assertEqual(self._get("nope").status_code, 404)
+
+
+class OperationalReportTests(InventoryApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.user = self._user_with_permissions(
+            "view_productunit", "view_repairrecord", "view_deliveryrecord", "view_client"
+        )
+        self.client.force_login(self.user)
+
+    def _get(self, kind, **params):
+        return self.client.get(f"/api/stock/reports/{kind}/", params)
+
+    def test_low_stock_lists_out_and_low_but_not_healthy_or_unset_products(self):
+        # Fixture: 1 available unit. Alert level 2 makes it low; 0 makes it quiet.
+        row = self._get("low-stock").json()["rows"][0]
+        self.assertEqual((row["name"], row["available"], row["alert_level"], row["state"]), ("Canon laser printer", 1, 2, "Low"))
+        self.product.reorder_stock_level = 0
+        self.product.save()
+        self.assertEqual(self._get("low-stock").json()["rows"], [])
+
+    def test_held_out_lists_active_issues_and_reservations_with_days(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from ..models import IssueItem, IssueRecord, ReservationItem, ReservationRecord
+
+        unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")
+        issue = IssueRecord.objects.create(issued_to="John", issue_date=timezone.localdate() - timedelta(days=12))
+        IssueItem.objects.create(issue=issue, product=self.product, product_unit=unit)
+        IssueRecord.objects.create(issued_to="Old", issue_date=timezone.localdate(), status=IssueRecord.STATUS_RETURNED)
+        reservation = ReservationRecord.objects.create(reserved_for="Acme")
+        ReservationItem.objects.create(reservation=reservation, product=self.product, product_unit=unit)
+
+        rows = self._get("held-out").json()["rows"]
+        self.assertEqual([(r["kind"], r["holder"], r["days"], r["units"]) for r in rows], [("Issue", "John", 12, 1), ("Reservation", "Acme", 0, 1)])
+        self.assertTrue(rows[0]["href"].startswith("/operations/issues/"))
+
+    def test_open_repairs_skip_resolved_ones(self):
+        from ..models import RepairItem, RepairRecord
+
+        unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")
+        record = RepairRecord.objects.create(repair_reason="Screen", vendor=self.supplier)
+        RepairItem.objects.create(repair=record, product=self.product, product_unit=unit)
+        RepairRecord.objects.create(repair_reason="Done", status=RepairRecord.STATUS_RESOLVED)
+        rows = self._get("repairs").json()["rows"]
+        self.assertEqual([(r["vendor"], r["reason"], r["units"]) for r in rows], [("Gulf Networks LLC", "Screen", 1)])
+
+    def test_client_history_lists_the_clients_delivered_units_only(self):
+        from ..models import Client
+
+        self._sold_unit_with_delivery("API-AVAILABLE", customer_name="Acme")
+        acme = Client.objects.get(name="Acme")
+        body = self._get("client-history", client=acme.pk).json()
+        self.assertEqual(body["client_name"], "Acme")
+        self.assertEqual([(r["serial"], r["now"]) for r in body["rows"]], [("API-AVAILABLE", "Sold")])
+        self.assertEqual(self._get("client-history").status_code, 400)
+        self.assertEqual(self._get("client-history", client=999999).status_code, 404)

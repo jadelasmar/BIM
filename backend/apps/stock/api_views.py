@@ -41,7 +41,15 @@ from .models import (
     Supplier,
     Updater,
 )
-from .reports import deliveries_by_client, movements_by_type, stock_on_hand
+from .reports import (
+    client_history,
+    deliveries_by_client,
+    held_out,
+    low_stock,
+    movements_by_type,
+    open_repairs,
+    stock_on_hand,
+)
 from .selectors import (
     RECENT_ACTIVITY_LIMIT,
     low_stock_counts,
@@ -1769,13 +1777,18 @@ class ClientUpgradeReportAPIView(APIView):
 
 
 class ReportAPIView(APIView):
-    """Office reports, `kind` = stock | movements | deliveries. The two dated
+    """Office reports, `kind` = stock | low-stock | held-out | repairs |
+    client-history (`client` id) | movements | deliveries. The two dated
     ones take `from` and `to` (inclusive, default the current month). Counts
     only, never a price."""
 
     permission_classes = (permissions.IsAuthenticated,)
     kinds = {
         "stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
+        "low-stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
+        "held-out": (stock_constants.VIEW_PRODUCT_UNIT, False),
+        "repairs": (stock_constants.VIEW_REPAIR_RECORD, False),
+        "client-history": (stock_constants.VIEW_DELIVERY_RECORD, False),
         "movements": (stock_constants.VIEW_STOCK_MOVEMENT, True),
         "deliveries": (stock_constants.VIEW_DELIVERY_RECORD, True),
     }
@@ -1785,8 +1798,16 @@ class ReportAPIView(APIView):
             raise Http404
         permission, dated = self.kinds[kind]
         _require_perm(request.user, permission)
-        if kind == "stock":
-            return Response({"kind": kind, "rows": stock_on_hand()})
+        if kind == "client-history":
+            _require_perm(request.user, stock_constants.VIEW_CLIENT)
+            client_id = request.query_params.get("client", "").strip()
+            if not client_id.isdigit():
+                raise DRFValidationError({"client": "Choose a client."})
+            client = get_object_or_404(Client, pk=int(client_id))
+            return Response({"kind": kind, "client_name": client.name, "rows": client_history(client)})
+        plain = {"stock": stock_on_hand, "low-stock": low_stock, "held-out": held_out, "repairs": open_repairs}
+        if kind in plain:
+            return Response({"kind": kind, "rows": plain[kind]()})
         today = timezone.localdate()
         month_start = today.replace(day=1)
         next_month = (month_start + timedelta(days=32)).replace(day=1)
