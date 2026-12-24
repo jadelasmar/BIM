@@ -171,6 +171,8 @@ def _command_center_initial_data(
         or can_view_movements
         or can_view_deliveries
         or user.has_perm(stock_constants.VIEW_REPAIR_RECORD)
+        or user.has_perm(stock_constants.VIEW_ISSUE_RECORD)
+        or user.has_perm(stock_constants.VIEW_RESERVATION_RECORD)
     )
     can_access_admin = user.is_staff or user.is_superuser
     current_path = current_path or request.path
@@ -301,6 +303,8 @@ def _command_center_initial_data(
             "canViewMovementHistory": user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT),
             "canViewStockUnits": can_view_units,
             "canViewDeliveries": can_view_deliveries,
+            "canViewHeldOut": user.has_perm(stock_constants.VIEW_ISSUE_RECORD)
+            or user.has_perm(stock_constants.VIEW_RESERVATION_RECORD),
             "canViewRepairs": user.has_perm(stock_constants.VIEW_REPAIR_RECORD),
             "canViewClientHistory": can_view_deliveries and user.has_perm(stock_constants.VIEW_CLIENT),
             "canViewIncomingQuotations": user.has_perm(stock_constants.VIEW_INCOMING_QUOTATION),

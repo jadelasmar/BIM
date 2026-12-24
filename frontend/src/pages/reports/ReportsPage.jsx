@@ -35,7 +35,7 @@ const REPORTS = {
   "held-out": {
     title: "Issued and reserved",
     description: "Units out of the building right now, longest first. A reservation or issue that is weeks old is often forgotten.",
-    permission: "canViewStockUnits",
+    permission: "canViewHeldOut",
     dated: false,
     empty: "Nothing is issued or reserved.",
     columns: [

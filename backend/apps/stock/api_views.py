@@ -1786,7 +1786,7 @@ class ReportAPIView(APIView):
     kinds = {
         "stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
         "low-stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
-        "held-out": (stock_constants.VIEW_PRODUCT_UNIT, False),
+        "held-out": (None, False),
         "repairs": (stock_constants.VIEW_REPAIR_RECORD, False),
         "client-history": (stock_constants.VIEW_DELIVERY_RECORD, False),
         "movements": (stock_constants.VIEW_STOCK_MOVEMENT, True),
@@ -1797,7 +1797,8 @@ class ReportAPIView(APIView):
         if kind not in self.kinds:
             raise Http404
         permission, dated = self.kinds[kind]
-        _require_perm(request.user, permission)
+        if permission:
+            _require_perm(request.user, permission)
         if kind == "client-history":
             _require_perm(request.user, stock_constants.VIEW_CLIENT)
             client_id = request.query_params.get("client", "").strip()
@@ -1805,7 +1806,16 @@ class ReportAPIView(APIView):
                 raise DRFValidationError({"client": "Choose a client."})
             client = get_object_or_404(Client, pk=int(client_id))
             return Response({"kind": kind, "client_name": client.name, "rows": client_history(client)})
-        plain = {"stock": stock_on_hand, "low-stock": low_stock, "held-out": held_out, "repairs": open_repairs}
+        if kind == "held-out":
+            # Rows are issue and reservation records: each needs its own view permission.
+            can_issues = request.user.has_perm(stock_constants.VIEW_ISSUE_RECORD)
+            can_reservations = request.user.has_perm(stock_constants.VIEW_RESERVATION_RECORD)
+            if not (can_issues or can_reservations):
+                raise PermissionDenied("You do not have permission to use this API.")
+            return Response(
+                {"kind": kind, "rows": held_out(issues=can_issues, reservations=can_reservations)}
+            )
+        plain = {"stock": stock_on_hand, "low-stock": low_stock, "repairs": open_repairs}
         if kind in plain:
             return Response({"kind": kind, "rows": plain[kind]()})
         today = timezone.localdate()

@@ -127,3 +127,25 @@ class OperationalReportTests(InventoryApiTestCase):
         self.assertEqual([(r["serial"], r["now"]) for r in body["rows"]], [("API-AVAILABLE", "Sold")])
         self.assertEqual(self._get("client-history").status_code, 400)
         self.assertEqual(self._get("client-history", client=999999).status_code, 404)
+
+    def test_held_out_shows_only_the_record_types_the_user_may_view(self):
+        from django.contrib.auth.models import User
+
+        from ..models import IssueItem, IssueRecord, ReservationItem, ReservationRecord
+
+        unit = ProductUnit.objects.get(serial_number="API-AVAILABLE")
+        issue = IssueRecord.objects.create(issued_to="John")
+        IssueItem.objects.create(issue=issue, product=self.product, product_unit=unit)
+        reservation = ReservationRecord.objects.create(reserved_for="Acme")
+        ReservationItem.objects.create(reservation=reservation, product=self.product, product_unit=unit)
+
+        def kinds_for(*codenames):
+            user = self._user_with_permissions(*codenames, username="u-" + "-".join(codenames) or "none")
+            user.groups.clear()
+            self.client.force_login(User.objects.get(pk=user.pk))
+            response = self._get("held-out")
+            return response.status_code, [r["kind"] for r in response.json().get("rows", [])]
+
+        self.assertEqual(kinds_for("view_productunit"), (403, []))
+        self.assertEqual(kinds_for("view_issuerecord"), (200, ["Issue"]))
+        self.assertEqual(kinds_for("view_reservationrecord"), (200, ["Reservation"]))

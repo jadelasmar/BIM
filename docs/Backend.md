@@ -433,7 +433,7 @@ Django admin remains a supported operational surface for non-technical staff. Ad
 - `deliveries` (`VIEW_DELIVERY_RECORD`): `{from, to, rows}`, completed deliveries in the range grouped by the name on the record: `client`, `client_name`, `deliveries`, `units`.
 
 - `low-stock` (`VIEW_PRODUCT_UNIT`): products and groups out of stock (with an alert level set) or at/below it, judged by `selectors.stock_alert_entries` like the Inventory filters: `id`, `name`, `category`, `available`, `alert_level`, `state`.
-- `held-out` (`VIEW_PRODUCT_UNIT`): active issues and reservations, longest first: `kind`, `number`, `holder`, `since`, `days`, `due` (issues only), `units`, `href`.
+- `held-out` (`VIEW_ISSUE_RECORD` and/or `VIEW_RESERVATION_RECORD`; each record type only for users who may view it, 403 with neither): active issues and reservations, longest first: `kind`, `number`, `holder`, `since`, `days`, `due` (issues only), `units`, `href`.
 - `repairs` (`VIEW_REPAIR_RECORD`): active repairs, longest first: `number`, `vendor`, `reason`, `since`, `days`, `units`, `href`.
 - `client-history` (`VIEW_DELIVERY_RECORD` and `VIEW_CLIENT`): `?client=<id>` (400 without, 404 unknown) returns `{client_name, rows}`, each unit of the client's completed deliveries, newest first: `date`, `delivery`, `invoice`, `product`, `serial`, `now` (the unit's status label), `href`.
 

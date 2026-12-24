@@ -136,11 +136,22 @@ def _days_since(value):
     return max((timezone.localdate() - value).days, 0)
 
 
-def held_out():
+def held_out(*, issues=True, reservations=True):
     """Units out of the building right now: active issues (with the date they
-    are due back) and active reservations, oldest first."""
+    are due back) and active reservations, longest first. The caller says which
+    of the two the user may see; each is a record type with its own permission."""
     rows = []
-    for record in IssueRecord.objects.filter(status=IssueRecord.STATUS_ACTIVE).prefetch_related("items"):
+    issue_records = (
+        IssueRecord.objects.filter(status=IssueRecord.STATUS_ACTIVE).prefetch_related("items")
+        if issues
+        else []
+    )
+    reservation_records = (
+        ReservationRecord.objects.filter(status=ReservationRecord.STATUS_ACTIVE).prefetch_related("items")
+        if reservations
+        else []
+    )
+    for record in issue_records:
         rows.append(
             {
                 "kind": "Issue",
@@ -153,7 +164,7 @@ def held_out():
                 "href": f"/operations/issues/{record.pk}/",
             }
         )
-    for record in ReservationRecord.objects.filter(status=ReservationRecord.STATUS_ACTIVE).prefetch_related("items"):
+    for record in reservation_records:
         rows.append(
             {
                 "kind": "Reservation",
