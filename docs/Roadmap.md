@@ -75,7 +75,6 @@ StockMovement now records receiving, receiving cancellation, delivery, delivery 
 - More reports (shipped: low stock, issued and reserved, open repairs, client history, stock on hand, movements, deliveries by client; also orders pipeline and receiving by supplier; see Frontend.md > Reports)
 - Forms/Documents
 - Notifications (client upgrade reminders deliberately use the Command Center and calendar files, not email)
-- A dedicated audit-log browser (record history and stock movements are recorded and shown per record/unit today; there is no system-wide log page)
 - Users/Roles operational UI
 
 ## Explicit Non-Goals

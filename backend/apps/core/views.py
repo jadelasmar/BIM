@@ -9,6 +9,7 @@ from django.urls import reverse
 from .dashboard import build_dashboard
 from .ui_config import ui_item
 from apps.stock import constants as stock_constants
+from apps.stock.activity import can_view_activity
 from apps.stock.models import ProductUnit
 from apps.stock.selectors import (
     active_product_count,
@@ -327,6 +328,7 @@ def _command_center_initial_data(
             "search": "/api/stock/search/",
             "serialLookup": "/api/stock/serial-lookup/",
             "reports": "/api/stock/reports/{kind}/",
+            "activity": "/api/stock/activity/",
             "summary": "/api/stock/summary/",
             "products": "/api/stock/products/",
             "productDetail": "/api/stock/products/{id}/",
@@ -485,15 +487,31 @@ def _command_center_initial_data(
                     "enabled": user.has_perm(stock_constants.VIEW_INTERNAL_PARTY),
                 },
             ],
-            "secondary": [
-                ui_item(
-                    "administration",
-                    href=reverse("admin:index"),
-                    enabled=True,
-                    active=False,
-                    detail="Django admin",
-                )
-            ] if can_access_admin else [],
+            "secondary": (
+                [
+                    ui_item(
+                        "activity",
+                        href=reverse("activity"),
+                        enabled=True,
+                        active=current_path.startswith(reverse("activity")),
+                    )
+                ]
+                if can_view_activity(user)
+                else []
+            )
+            + (
+                [
+                    ui_item(
+                        "administration",
+                        href=reverse("admin:index"),
+                        enabled=True,
+                        active=False,
+                        detail="Django admin",
+                    )
+                ]
+                if can_access_admin
+                else []
+            ),
         },
         "kpis": [
             {

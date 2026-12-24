@@ -24,6 +24,7 @@ const LABELS = {
   orders: "Orders",
   "serial-lookup": "Serial lookup",
   reports: "Reports",
+  activity: "Activity log",
   new: "New",
   edit: "Edit",
   merge: "Merge duplicates",

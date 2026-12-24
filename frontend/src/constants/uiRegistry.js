@@ -34,6 +34,7 @@ export const workflowMeta = {
   orders: { icon: "kanban", tone: "orange" },
   serial_lookup: { icon: "scan-barcode", tone: "orange" },
   reports: { icon: "bar-chart-3", tone: "sky" },
+  activity: { icon: "history", tone: "neutral" },
   create_client_upgrade: { icon: "refresh-cw", tone: "sky" },
   create_updater: { icon: "layers", tone: "indigo" },
   add_supplier: { icon: "suppliers", tone: "orange" },

@@ -448,3 +448,7 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 ## Reports
 
 `/reports/` (`pages/reports/ReportsPage.jsx`, sidebar Workspace, shown when the user may view stock units, movements or deliveries). Tabs for the reports the user may open (`report` in the URL): Low stock, Issued and reserved, Open repairs, Orders pipeline, Client history (a `ClientPicker`; `client` in the URL), Stock on hand, Movements, Receiving by supplier, Deliveries by client. The dated ones have From / To (`from`, `to`; empty means the server's current month). Each report can be **Copied as text**, **Printed** (white A4 sheet in the print portal) or **Downloaded as CSV**. A report is one entry in `REPORTS` (title, permission flag, columns, optional row link), so a new report is one entry plus a function in `reports.py`. The table is a `bim-stack` card list on phones.
+
+## Activity log
+
+`/activity/` (`pages/system/ActivityLogPage.jsx`, sidebar System, for users who may view movements or any record's history). Filters Type, Who, From, To and a debounced Search, all kept in the URL; a "Load 50 more" button pages the feed. Rows are `bim-stack` cards on phones; the Record cell links to the record (units open Serial Lookup).

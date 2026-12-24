@@ -441,3 +441,7 @@ Django admin remains a supported operational surface for non-technical staff. Ad
 - `receiving` (`VIEW_RECEIVING_RECORD`, dated): recorded receivings grouped by supplier: `supplier`, `supplier_name`, `receivings`, `units` (sum of item quantities). Never the cost.
 
 The dated ones take `from` / `to` (`YYYY-MM-DD`, inclusive, default the current month); a bad date or `from` after `to` answers 400. An unknown kind answers 404. Tests: `tests/test_reports.py`.
+
+## Activity log
+
+`apps/stock/activity.py` and `GET /api/stock/activity/` (`ActivityLogAPIView`): one newest-first feed of stock movements (`StockMovement`, needs `VIEW_STOCK_MOVEMENT`) and record edits (`RecordChange`, each record type behind its own view permission, the list in `activity.EDIT_TYPES`, same rule as `RecordHistoryAPIView`). A user with none of those gets 403; with some, only those sources. Query: `kind` (`movement` / `edit`), `from`, `to`, `user` (id), `q` (serial, product, reason, record number, field), `offset`, `limit` (default 50, at most 100). Answers `{rows, has_more, people}` (`people` only at offset 0, for the Who filter); each row has `kind`, `at`, `by`, `what`, `reference`, `detail`, `href`. Costs are never returned: an edit to a field whose label contains cost or price reads "<label> changed". Tests: `tests/test_activity.py`.

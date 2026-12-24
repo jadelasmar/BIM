@@ -113,6 +113,7 @@ Inventory business app:
 - `client_duplicates.py`: `find_duplicate_client_pairs()` for the Merge Clients page; the merge itself is `merge_clients()` in `services.py`
   - also `old_client_matches()` (clients without a Client ID and their imported candidates)
 - `services.py`: multi-model stock write workflows
+- `activity.py`: the activity log feed (`activity_feed`, `EDIT_TYPES`), served by `ActivityLogAPIView`
 - `reports.py`: read-only office reports (`stock_on_hand`, `movements_by_type`, `deliveries_by_client`), served by `ReportAPIView`
 - `serial_lookup.py`: read-only serial lookup (`serial_lookup`, `serial_history`: client request steps plus `selectors.unit_journey`)
 - `serials.py`: generates serials for units with no typed serial (flagged `serial_is_generated` by the serializers)
@@ -206,6 +207,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 |---|---|
 | `command-center/` | `CommandCenter.jsx`, `ModuleSummaryCards.jsx`, `RecentActivity.jsx` |
 | `inventory/` | `InventoryPage.jsx` (products view, CSV export), `InventoryTable.jsx`, `InventoryUnitsView.jsx`, `stockUnitFilters.jsx`, `ProductDetail.jsx` (side panel), `ProductDetailsPage.jsx`, `productActivity.jsx` (record tabs, unit journey, movements), `ProductUnitRegister.jsx`, `EditUnitModal.jsx`, `productDisplay.jsx`, `AddProductPage.jsx`, `InventoryGroupsPage.jsx`, `SerialLookupPage.jsx` (serial search and unit timeline) |
+| `system/` | `ActivityLogPage.jsx` (activity log), `NotFoundPage.jsx`, `PlaceholderPage.jsx` |
 | `reports/` | `ReportsPage.jsx` (stock on hand, movements, deliveries by client; copy, print, CSV) |
 | `stock-entry/` | `StockEntryPage.jsx`: Receive Stock (with From Request) and Add Unit |
 | `operations/` | `OperationsPage.jsx`, `PendingActionsPage.jsx` |

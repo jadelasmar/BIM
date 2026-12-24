@@ -41,6 +41,7 @@ from .models import (
     Supplier,
     Updater,
 )
+from .activity import activity_feed, activity_people, can_view_activity
 from .reports import (
     client_history,
     deliveries_by_client,
@@ -1842,6 +1843,47 @@ class ReportAPIView(APIView):
                 "rows": build(date_from, date_to),
             }
         )
+
+
+class ActivityLogAPIView(APIView):
+    """The activity log: stock movements and record edits, newest first.
+    `kind` (movement | edit), `from`, `to`, `user` (id), `q`, `offset`, `limit`
+    (at most 100). Each source is limited to what the user may view."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+    MAX_LIMIT = 100
+
+    def get(self, request):
+        if not can_view_activity(request.user):
+            raise PermissionDenied("You do not have permission to use this API.")
+        params = request.query_params
+        kind = params.get("kind", "").strip()
+        if kind not in ("", "movement", "edit"):
+            raise DRFValidationError({"kind": "Use movement or edit."})
+        date_from = _query_date(params, "from")
+        date_to = _query_date(params, "to")
+        if date_from and date_to and date_from > date_to:
+            raise DRFValidationError({"to": "The end date cannot be before the start date."})
+        numbers = {}
+        for name, default in (("user", None), ("offset", 0), ("limit", 50)):
+            raw = params.get(name, "").strip()
+            if raw and not raw.isdigit():
+                raise DRFValidationError({name: "Use a whole number."})
+            numbers[name] = int(raw) if raw else default
+        rows, has_more = activity_feed(
+            request.user,
+            kind=kind,
+            date_from=date_from,
+            date_to=date_to,
+            user_id=numbers["user"],
+            query=params.get("q", "").strip(),
+            offset=numbers["offset"],
+            limit=min(max(numbers["limit"], 1), self.MAX_LIMIT),
+        )
+        response = {"rows": rows, "has_more": has_more}
+        if numbers["offset"] == 0:
+            response["people"] = activity_people()
+        return Response(response)
 
 
 class ClientUpgradeCalendarAPIView(APIView):

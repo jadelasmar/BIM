@@ -29,6 +29,11 @@ UI_TOKENS = {
         "icon": "bar-chart-3",
         "tone": "sky",
     },
+    "activity": {
+        "name": "Activity log",
+        "icon": "history",
+        "tone": "neutral",
+    },
     "settings": {
         "name": "Settings",
         "icon": "settings",
