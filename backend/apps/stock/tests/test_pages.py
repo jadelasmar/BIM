@@ -240,6 +240,7 @@ class ReactPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "bim/react_app.html")
         self.assertEqual(response.context["initial_data"]["currentPath"], "/settings/")
-        self.assertEqual(response.context["initial_data"]["navigation"]["secondary"], [])
+        secondary = response.context["initial_data"]["navigation"]["secondary"]
+        self.assertEqual([item["name"] for item in secondary], ["Activity log"])
         self.assertEqual(response.context["initial_data"]["theme"]["storageKey"], "bim-nexus-theme")
         self.assertEqual(response.context["initial_data"]["theme"]["default"], "dark")

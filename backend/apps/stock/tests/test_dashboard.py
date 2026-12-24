@@ -762,7 +762,8 @@ class CommandCenterTests(TestCase):
         response = self.client.get("/")
         secondary_nav = response.context["initial_data"]["navigation"]["secondary"]
 
-        self.assertEqual(secondary_nav, [])
+        # A viewer sees the Activity log under System, never Administration.
+        self.assertEqual([item["name"] for item in secondary_nav], ["Activity log"])
         self.assertFalse(response.context["initial_data"]["user"]["canAccessAdmin"])
         self.assertEqual(
             response.context["initial_data"]["theme"]["storageKey"],
@@ -782,11 +783,11 @@ class CommandCenterTests(TestCase):
         secondary_nav = response.context["initial_data"]["navigation"]["secondary"]
 
         self.assertTrue(response.context["initial_data"]["user"]["canAccessAdmin"])
-        self.assertEqual(len(secondary_nav), 1)
-        self.assertEqual(secondary_nav[0]["name"], "Administration")
-        self.assertTrue(secondary_nav[0]["enabled"])
-        self.assertEqual(secondary_nav[0]["href"], "/admin/")
-        self.assertEqual(secondary_nav[0]["detail"], "Django admin")
+        self.assertEqual([item["name"] for item in secondary_nav], ["Activity log", "Administration"])
+        admin_item = secondary_nav[1]
+        self.assertTrue(admin_item["enabled"])
+        self.assertEqual(admin_item["href"], "/admin/")
+        self.assertEqual(admin_item["detail"], "Django admin")
 
     def test_command_center_low_stock_kpi_detail_is_constant_regardless_of_count(self):
         user = User.objects.create_user(username="viewer", password="test-pass")
