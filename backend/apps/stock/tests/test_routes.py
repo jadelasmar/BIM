@@ -111,6 +111,9 @@ class FrontendRouteSourceTests(SimpleTestCase):
         for names, module in re.findall(r'import\s*\{([^}]+)\}\s*from\s*"([^"]+)"', source):
             for name in names.split(","):
                 imports[name.strip()] = module
+        # Pages the router loads on demand: const Page = lazy(() => import("path").then(...)).
+        for name, module in re.findall(r'const\s+(\w+)\s*=\s*lazy\(\(\)\s*=>\s*import\("([^"]+)"\)', source):
+            imports[name] = module
 
         for component in set(re.findall(r"<(\w+Page|CommandCenter)\b", source)):
             with self.subTest(component=component):

@@ -247,6 +247,9 @@ textarea {
     .bim-stack tbody tr {
       @apply mx-3 my-3 block overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel;
     }
+    .bim-stack tbody tr:has(th[colspan]) {
+      @apply m-0 rounded-none border-0 bg-transparent;
+    }
     .bim-stack tbody tr:first-child:has(td[colspan]) {
       @apply m-0 rounded-none border-0;
     }

@@ -160,7 +160,7 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
   return (
     <section className="mt-4 overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
       <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+        <table className="bim-stack min-w-full text-left text-sm">
           <thead className="bg-zinc-800/80 text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">{config.singular}</th>
@@ -180,19 +180,19 @@ function MasterDataTable({ config, records, loading, error, isClients, filtered 
             ) : records.length ? (
               records.map((record) => (
                 <ClickableRow key={record.id} href={`${config.path}${record.id}/`} className="border-t border-nexus-line hover:bg-nexus-panel2">
-                  <td className="px-4 py-4">
+                  <td data-label={config.singular} className="px-4 py-4">
                     <a href={`${config.path}${record.id}/`} className="font-semibold text-white hover:text-[var(--bim-orange-hover)]">
                       {record.name}
                     </a>
                     {isClients ? <ClientMarkers client={record} className="ml-2" /> : null}
                     <p className="mt-1 text-xs text-zinc-500">{record.notes || "Operational master data"}</p>
                   </td>
-                  {isClients ? <td className="px-4 py-4 font-mono text-xs text-zinc-300">{record.client_code || "-"}</td> : null}
-                  {isClients ? <td className="px-4 py-4 text-zinc-300">{record.group || "-"}</td> : null}
-                  <td className="px-4 py-4 text-zinc-300">{record.contact_person || "-"}</td>
-                  <td className="px-4 py-4 text-zinc-300">{record.phone || "-"}</td>
-                  <td className="px-4 py-4 text-zinc-300">{record.email || "-"}</td>
-                  <td className="px-4 py-4">
+                  {isClients ? <td data-label="Client ID" className="px-4 py-4 font-mono text-xs text-zinc-300">{record.client_code || "-"}</td> : null}
+                  {isClients ? <td data-label="Group" className="px-4 py-4 text-zinc-300">{record.group || "-"}</td> : null}
+                  <td data-label="Contact" className="px-4 py-4 text-zinc-300">{record.contact_person || "-"}</td>
+                  <td data-label="Phone" className="px-4 py-4 text-zinc-300">{record.phone || "-"}</td>
+                  <td data-label="Email" className="px-4 py-4 text-zinc-300">{record.email || "-"}</td>
+                  <td data-label="Status" className="px-4 py-4">
                     <Status status={record.isactive ? "Active" : "Inactive"} statusClass={record.isactive ? "available" : "inactive"} />
                   </td>
                 </ClickableRow>

@@ -1,54 +1,64 @@
-﻿import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
-import { SettingsPage } from "../pages/admin/SettingsPage";
+import { Suspense, lazy } from "react";
+import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
 import { CommandCenter } from "../pages/command-center/CommandCenter";
-import { AddProductPage } from "../pages/inventory/AddProductPage";
-import { InventoryGroupsPage } from "../pages/inventory/InventoryGroupsPage";
-import { InventoryPage } from "../pages/inventory/InventoryPage";
-import { ProductDetailsPage } from "../pages/inventory/ProductDetailsPage";
-import { SerialLookupPage } from "../pages/inventory/SerialLookupPage";
-import { EmployeesPage } from "../pages/master-data/EmployeesPage";
-import { MasterDataDetailPage } from "../pages/master-data/MasterDataDetailPage";
-import { MasterDataListPage } from "../pages/master-data/MasterDataListPage";
-import { MergeClientsPage } from "../pages/master-data/MergeClientsPage";
-import { OperationsPage } from "../pages/operations/OperationsPage";
-import { OrdersBoardPage } from "../pages/orders/OrdersBoardPage";
-import { PendingActionsPage } from "../pages/operations/PendingActionsPage";
-import { ClientRequestDetailPage } from "../pages/operations/client-requests/ClientRequestDetailPage";
-import { ClientRequestsPage } from "../pages/operations/client-requests/ClientRequestsPage";
-import { CreateClientRequestPage } from "../pages/operations/client-requests/CreateClientRequestPage";
-import { IncomingQuotationsPage } from "../pages/operations/incoming-quotations/IncomingQuotationsPage";
-import {
-  ClientReturnRecordDetailPage
-} from "../pages/operations/client-returns/ClientReturnRecordDetailPage";
-import { ClientReturnRecordsPage } from "../pages/operations/client-returns/ClientReturnRecordsPage";
-import { CreateClientReturnPage } from "../pages/operations/client-returns/CreateClientReturnPage";
-import { CreateDeliveryPage } from "../pages/operations/deliveries/CreateDeliveryPage";
-import { DeliveryRecordDetailPage } from "../pages/operations/deliveries/DeliveryRecordDetailPage";
-import { DeliveryRecordsPage } from "../pages/operations/deliveries/DeliveryRecordsPage";
-import { CreateIssuePage } from "../pages/operations/issues/CreateIssuePage";
-import { IssueRecordDetailPage } from "../pages/operations/issues/IssueRecordDetailPage";
-import { IssueRecordsPage } from "../pages/operations/issues/IssueRecordsPage";
-import { ReceivingRecordDetailPage } from "../pages/operations/receiving/ReceivingRecordDetailPage";
-import { ReceivingRecordsPage } from "../pages/operations/receiving/ReceivingRecordsPage";
-import { CreateRemovalPage } from "../pages/operations/removals/CreateRemovalPage";
-import { RemovalRecordDetailPage } from "../pages/operations/removals/RemovalRecordDetailPage";
-import { RemovalRecordsPage } from "../pages/operations/removals/RemovalRecordsPage";
-import { CreateRepairPage } from "../pages/operations/repairs/CreateRepairPage";
-import { RepairRecordDetailPage } from "../pages/operations/repairs/RepairRecordDetailPage";
-import { RepairRecordsPage } from "../pages/operations/repairs/RepairRecordsPage";
-import { CreateReservationPage } from "../pages/operations/reservations/CreateReservationPage";
-import { ReservationRecordDetailPage } from "../pages/operations/reservations/ReservationRecordDetailPage";
-import { ReservationRecordsPage } from "../pages/operations/reservations/ReservationRecordsPage";
-import { CreateUpdaterPage } from "../pages/operations/updaters/CreateUpdaterPage";
-import { UpdaterDetailPage } from "../pages/operations/updaters/UpdaterDetailPage";
-import { UpdaterRecordsPage } from "../pages/operations/updaters/UpdaterRecordsPage";
-import { UpdaterRolloutPage } from "../pages/operations/updaters/UpdaterRolloutPage";
-import { ClientUpgradeRecordDetailPage } from "../pages/operations/upgrades/ClientUpgradeRecordDetailPage";
-import { ClientUpgradeRecordsPage } from "../pages/operations/upgrades/ClientUpgradeRecordsPage";
-import { CreateClientUpgradePage } from "../pages/operations/upgrades/CreateClientUpgradePage";
-import { StockEntryPage } from "../pages/stock-entry/StockEntryPage";
 import { NotFoundPage } from "../pages/system/NotFoundPage";
 import { PlaceholderPage } from "../pages/system/PlaceholderPage";
+
+const SettingsPage = lazy(() => import("../pages/admin/SettingsPage").then((module) => ({ default: module.SettingsPage })));
+const AddProductPage = lazy(() => import("../pages/inventory/AddProductPage").then((module) => ({ default: module.AddProductPage })));
+const InventoryGroupsPage = lazy(() => import("../pages/inventory/InventoryGroupsPage").then((module) => ({ default: module.InventoryGroupsPage })));
+const InventoryPage = lazy(() => import("../pages/inventory/InventoryPage").then((module) => ({ default: module.InventoryPage })));
+const ProductDetailsPage = lazy(() => import("../pages/inventory/ProductDetailsPage").then((module) => ({ default: module.ProductDetailsPage })));
+const SerialLookupPage = lazy(() => import("../pages/inventory/SerialLookupPage").then((module) => ({ default: module.SerialLookupPage })));
+const EmployeesPage = lazy(() => import("../pages/master-data/EmployeesPage").then((module) => ({ default: module.EmployeesPage })));
+const MasterDataDetailPage = lazy(() => import("../pages/master-data/MasterDataDetailPage").then((module) => ({ default: module.MasterDataDetailPage })));
+const MasterDataListPage = lazy(() => import("../pages/master-data/MasterDataListPage").then((module) => ({ default: module.MasterDataListPage })));
+const MergeClientsPage = lazy(() => import("../pages/master-data/MergeClientsPage").then((module) => ({ default: module.MergeClientsPage })));
+const OperationsPage = lazy(() => import("../pages/operations/OperationsPage").then((module) => ({ default: module.OperationsPage })));
+const OrdersBoardPage = lazy(() => import("../pages/orders/OrdersBoardPage").then((module) => ({ default: module.OrdersBoardPage })));
+const PendingActionsPage = lazy(() => import("../pages/operations/PendingActionsPage").then((module) => ({ default: module.PendingActionsPage })));
+const ClientRequestDetailPage = lazy(() => import("../pages/operations/client-requests/ClientRequestDetailPage").then((module) => ({ default: module.ClientRequestDetailPage })));
+const ClientRequestsPage = lazy(() => import("../pages/operations/client-requests/ClientRequestsPage").then((module) => ({ default: module.ClientRequestsPage })));
+const CreateClientRequestPage = lazy(() => import("../pages/operations/client-requests/CreateClientRequestPage").then((module) => ({ default: module.CreateClientRequestPage })));
+const IncomingQuotationsPage = lazy(() => import("../pages/operations/incoming-quotations/IncomingQuotationsPage").then((module) => ({ default: module.IncomingQuotationsPage })));
+const ClientReturnRecordDetailPage = lazy(() => import("../pages/operations/client-returns/ClientReturnRecordDetailPage").then((module) => ({ default: module.ClientReturnRecordDetailPage })));
+const ClientReturnRecordsPage = lazy(() => import("../pages/operations/client-returns/ClientReturnRecordsPage").then((module) => ({ default: module.ClientReturnRecordsPage })));
+const CreateClientReturnPage = lazy(() => import("../pages/operations/client-returns/CreateClientReturnPage").then((module) => ({ default: module.CreateClientReturnPage })));
+const CreateDeliveryPage = lazy(() => import("../pages/operations/deliveries/CreateDeliveryPage").then((module) => ({ default: module.CreateDeliveryPage })));
+const DeliveryRecordDetailPage = lazy(() => import("../pages/operations/deliveries/DeliveryRecordDetailPage").then((module) => ({ default: module.DeliveryRecordDetailPage })));
+const DeliveryRecordsPage = lazy(() => import("../pages/operations/deliveries/DeliveryRecordsPage").then((module) => ({ default: module.DeliveryRecordsPage })));
+const CreateIssuePage = lazy(() => import("../pages/operations/issues/CreateIssuePage").then((module) => ({ default: module.CreateIssuePage })));
+const IssueRecordDetailPage = lazy(() => import("../pages/operations/issues/IssueRecordDetailPage").then((module) => ({ default: module.IssueRecordDetailPage })));
+const IssueRecordsPage = lazy(() => import("../pages/operations/issues/IssueRecordsPage").then((module) => ({ default: module.IssueRecordsPage })));
+const ReceivingRecordDetailPage = lazy(() => import("../pages/operations/receiving/ReceivingRecordDetailPage").then((module) => ({ default: module.ReceivingRecordDetailPage })));
+const ReceivingRecordsPage = lazy(() => import("../pages/operations/receiving/ReceivingRecordsPage").then((module) => ({ default: module.ReceivingRecordsPage })));
+const CreateRemovalPage = lazy(() => import("../pages/operations/removals/CreateRemovalPage").then((module) => ({ default: module.CreateRemovalPage })));
+const RemovalRecordDetailPage = lazy(() => import("../pages/operations/removals/RemovalRecordDetailPage").then((module) => ({ default: module.RemovalRecordDetailPage })));
+const RemovalRecordsPage = lazy(() => import("../pages/operations/removals/RemovalRecordsPage").then((module) => ({ default: module.RemovalRecordsPage })));
+const CreateRepairPage = lazy(() => import("../pages/operations/repairs/CreateRepairPage").then((module) => ({ default: module.CreateRepairPage })));
+const RepairRecordDetailPage = lazy(() => import("../pages/operations/repairs/RepairRecordDetailPage").then((module) => ({ default: module.RepairRecordDetailPage })));
+const RepairRecordsPage = lazy(() => import("../pages/operations/repairs/RepairRecordsPage").then((module) => ({ default: module.RepairRecordsPage })));
+const CreateReservationPage = lazy(() => import("../pages/operations/reservations/CreateReservationPage").then((module) => ({ default: module.CreateReservationPage })));
+const ReservationRecordDetailPage = lazy(() => import("../pages/operations/reservations/ReservationRecordDetailPage").then((module) => ({ default: module.ReservationRecordDetailPage })));
+const ReservationRecordsPage = lazy(() => import("../pages/operations/reservations/ReservationRecordsPage").then((module) => ({ default: module.ReservationRecordsPage })));
+const CreateUpdaterPage = lazy(() => import("../pages/operations/updaters/CreateUpdaterPage").then((module) => ({ default: module.CreateUpdaterPage })));
+const UpdaterDetailPage = lazy(() => import("../pages/operations/updaters/UpdaterDetailPage").then((module) => ({ default: module.UpdaterDetailPage })));
+const UpdaterRecordsPage = lazy(() => import("../pages/operations/updaters/UpdaterRecordsPage").then((module) => ({ default: module.UpdaterRecordsPage })));
+const UpdaterRolloutPage = lazy(() => import("../pages/operations/updaters/UpdaterRolloutPage").then((module) => ({ default: module.UpdaterRolloutPage })));
+const ClientUpgradeRecordDetailPage = lazy(() => import("../pages/operations/upgrades/ClientUpgradeRecordDetailPage").then((module) => ({ default: module.ClientUpgradeRecordDetailPage })));
+const ClientUpgradeRecordsPage = lazy(() => import("../pages/operations/upgrades/ClientUpgradeRecordsPage").then((module) => ({ default: module.ClientUpgradeRecordsPage })));
+const CreateClientUpgradePage = lazy(() => import("../pages/operations/upgrades/CreateClientUpgradePage").then((module) => ({ default: module.CreateClientUpgradePage })));
+const StockEntryPage = lazy(() => import("../pages/stock-entry/StockEntryPage").then((module) => ({ default: module.StockEntryPage })));
+
+// Shown for a moment while a page's code loads (each page is its own file, so a phone downloads only
+// the pages it opens).
+function PageLoading() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-nexus-page text-sm text-zinc-500" role="status">
+      Loading…
+    </div>
+  );
+}
 
 const appRoutes = [
   {
@@ -286,7 +296,7 @@ export default function AppRouter({ initialData }) {
   const route = appRoutes.find((candidate) => candidate.match(currentPath));
 
   if (route) {
-    return route.render(initialData);
+    return <Suspense fallback={<PageLoading />}>{route.render(initialData)}</Suspense>;
   }
 
   if (currentPath && currentPath !== "/") {

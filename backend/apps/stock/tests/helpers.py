@@ -66,6 +66,9 @@ def _react_declaration_index():
     for path in _react_files():
         source = path.read_text(encoding="utf-8-sig")
         for match in _TOP_LEVEL_DECLARATION.finditer(source):
+            # AppRouter's `const Page = lazy(() => import(...))` loads a page; it is not the page's own declaration.
+            if re.match(r"const \w+ = lazy\(", source[match.start(1):]):
+                continue
             boundary = _TOP_LEVEL_BOUNDARY.search(source, source.index("\n", match.start()))
             end = boundary.start() if boundary else len(source)
             index.setdefault(match.group(2), []).append(source[match.start(1):end])

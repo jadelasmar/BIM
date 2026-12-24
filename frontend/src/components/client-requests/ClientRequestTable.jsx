@@ -17,7 +17,7 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
 
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full text-left text-sm">
+      <table className="bim-stack min-w-full text-left text-sm">
         <thead className="bg-zinc-800/80 text-zinc-400">
           <tr>
             <th className="px-4 py-3 font-medium">Request</th>
@@ -55,22 +55,22 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
                 const href = clientRequestHref(record.id);
                 return (
                   <ClickableRow key={record.id} href={href} className="border-t border-nexus-line align-top hover:bg-nexus-panel2">
-                    <td className="whitespace-nowrap px-4 py-4">
+                    <td data-label="Request" className="whitespace-nowrap px-4 py-4">
                       <RecordNumberLink href={href}>{record.request_number}</RecordNumberLink>
                       <p className="mt-1 text-xs text-zinc-400">{formatDate(record.request_date)}</p>
                     </td>
                     {showClient ? (
-                      <td className="px-4 py-4 font-semibold text-white">
+                      <td data-label="Client" className="px-4 py-4 font-semibold text-white">
                         <EntityLink href={`/clients/${record.client}/`}>{record.client_name}</EntityLink>
                       </td>
                     ) : null}
-                    <td className="px-4 py-4 text-zinc-300">
+                    <td data-label="Reference" className="px-4 py-4 text-zinc-300">
                       {record.reference || "-"}
                       {record.quotation_number ? (
                         <span className="mt-1 block text-xs text-zinc-400">Quotation <span className="font-mono">{record.quotation_number}</span></span>
                       ) : null}
                     </td>
-                    <td className="px-4 py-4 text-zinc-300">
+                    <td data-label="Products" className="px-4 py-4 text-zinc-300">
                       {record.lines.map((line) => (
                         <p key={line.id} className="mb-1 last:mb-0">
                           <EntityLink href={productHref(line.product)}>{line.product_name}</EntityLink>
@@ -78,7 +78,7 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
                         </p>
                       ))}
                     </td>
-                    <td className="px-4 py-4 text-zinc-300">
+                    <td data-label="Where it stands" className="px-4 py-4 text-zinc-300">
                       <div className="flex flex-wrap items-center gap-2">
                         {group.label ? null : <Status status={record.status_label} statusClass={record.status} />}
                         {record.attention.map((name) => (

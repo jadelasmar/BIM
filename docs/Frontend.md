@@ -440,3 +440,7 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 ## Installable app (PWA)
 
 `backend/static/pwa/` holds `manifest.webmanifest` and the icons (192, 512, maskable, Apple touch; placeholder "B" tiles, replace with the brand icon when there is one). `templates/bim/react_app.html` links them. There is no service worker on purpose: the app is online-only, since stock must always be live. Browsers offer "Install" only on HTTPS or localhost, so on the plain `http://10.10.20.20` address a phone can only "Add to Home Screen" as a bookmark; real install needs a certificate on the server. Test: `apps/stock/tests/test_pwa.py`.
+
+## Page loading
+
+`routes/AppRouter.jsx` loads every page on demand (`const Page = lazy(() => import("..."))` inside one `Suspense` with a "Loading…" fallback), except the login pages, the Command Center and the not-found/placeholder pages. The entry script went from 825 KB to 221 KB, so a phone downloads only the pages it opens. A new page is added the same way: a `lazy` line plus a route entry. The source tests (`test_routes.py`, `helpers.react_declarations`) understand the `lazy` form.
