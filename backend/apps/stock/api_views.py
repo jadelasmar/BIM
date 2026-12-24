@@ -48,6 +48,8 @@ from .reports import (
     low_stock,
     movements_by_type,
     open_repairs,
+    orders_pipeline,
+    receiving_by_supplier,
     stock_on_hand,
 )
 from .selectors import (
@@ -1778,7 +1780,7 @@ class ClientUpgradeReportAPIView(APIView):
 
 class ReportAPIView(APIView):
     """Office reports, `kind` = stock | low-stock | held-out | repairs |
-    client-history (`client` id) | movements | deliveries. The two dated
+    client-history (`client` id) | orders | movements | deliveries | receiving. The two dated
     ones take `from` and `to` (inclusive, default the current month). Counts
     only, never a price."""
 
@@ -1788,6 +1790,8 @@ class ReportAPIView(APIView):
         "low-stock": (stock_constants.VIEW_PRODUCT_UNIT, False),
         "held-out": (None, False),
         "repairs": (stock_constants.VIEW_REPAIR_RECORD, False),
+        "orders": (stock_constants.VIEW_CLIENT_REQUEST, False),
+        "receiving": (stock_constants.VIEW_RECEIVING_RECORD, True),
         "client-history": (stock_constants.VIEW_DELIVERY_RECORD, False),
         "movements": (stock_constants.VIEW_STOCK_MOVEMENT, True),
         "deliveries": (stock_constants.VIEW_DELIVERY_RECORD, True),
@@ -1815,7 +1819,7 @@ class ReportAPIView(APIView):
             return Response(
                 {"kind": kind, "rows": held_out(issues=can_issues, reservations=can_reservations)}
             )
-        plain = {"stock": stock_on_hand, "low-stock": low_stock, "repairs": open_repairs}
+        plain = {"stock": stock_on_hand, "low-stock": low_stock, "repairs": open_repairs, "orders": orders_pipeline}
         if kind in plain:
             return Response({"kind": kind, "rows": plain[kind]()})
         today = timezone.localdate()
@@ -1825,7 +1829,11 @@ class ReportAPIView(APIView):
         date_to = _query_date(request.query_params, "to") or next_month - timedelta(days=1)
         if date_from > date_to:
             raise DRFValidationError({"to": "The end date cannot be before the start date."})
-        build = movements_by_type if kind == "movements" else deliveries_by_client
+        build = {
+            "movements": movements_by_type,
+            "deliveries": deliveries_by_client,
+            "receiving": receiving_by_supplier,
+        }[kind]
         return Response(
             {
                 "kind": kind,

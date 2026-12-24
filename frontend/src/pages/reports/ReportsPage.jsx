@@ -63,6 +63,25 @@ const REPORTS = {
       { key: "units", label: "Units", number: true }
     ]
   },
+  orders: {
+    title: "Orders pipeline",
+    description: "Open client requests by stage, the ones waiting longest in their stage first. Overdue means ordered and past the expected date.",
+    permission: "canViewClientRequest",
+    dated: false,
+    empty: "No client request is open.",
+    columns: [
+      { key: "stage", label: "Stage" },
+      { key: "number", label: "Request", link: (row) => row.href },
+      { key: "client_name", label: "Client" },
+      { key: "supplier", label: "Supplier" },
+      { key: "po_number", label: "PO" },
+      { key: "products", label: "Products", number: true },
+      { key: "days_in_stage", label: "Days in stage", number: true },
+      { key: "days_open", label: "Days open", number: true },
+      { key: "expected", label: "Expected", date: true },
+      { key: "overdue", label: "Overdue", yesNo: true }
+    ]
+  },
   "client-history": {
     title: "Client history",
     description: "Every unit delivered to one client, newest first, and where each unit is now.",
@@ -105,6 +124,18 @@ const REPORTS = {
     columns: [
       { key: "label", label: "What happened" },
       { key: "movements", label: "Movements", number: true },
+      { key: "units", label: "Units", number: true }
+    ]
+  },
+  receiving: {
+    title: "Receiving by supplier",
+    description: "Recorded receivings in the dates, per supplier, with how many units arrived.",
+    permission: "canViewReceiving",
+    dated: true,
+    empty: "Nothing was received in these dates.",
+    columns: [
+      { key: "supplier_name", label: "Supplier", link: (row) => (row.supplier ? `/suppliers/${row.supplier}/` : null) },
+      { key: "receivings", label: "Receivings", number: true },
       { key: "units", label: "Units", number: true }
     ]
   },
@@ -152,6 +183,7 @@ function reportText(report, definition) {
 function cellText(row, column) {
   const value = row[column.key];
   if (value === "" || value === null || value === undefined) return "-";
+  if (column.yesNo) return value ? "Yes" : "No";
   return column.date ? formatDate(value) : value;
 }
 
@@ -271,7 +303,7 @@ function ReportView({ data, kind, from, to, client, onRange, clientPicker }) {
               downloadCsv(
                 `${kind}-${definition.dated ? `${shown.from}-to-${shown.to}` : definition.needsClient ? client : todayLocal()}.csv`,
                 definition.columns.map((column) => column.label),
-                shown.rows.map((row) => definition.columns.map((column) => row[column.key]))
+                shown.rows.map((row) => definition.columns.map((column) => (column.yesNo ? (row[column.key] ? "Yes" : "No") : row[column.key])))
               )
             }
           >

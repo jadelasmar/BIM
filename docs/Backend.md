@@ -437,4 +437,7 @@ Django admin remains a supported operational surface for non-technical staff. Ad
 - `repairs` (`VIEW_REPAIR_RECORD`): active repairs, longest first: `number`, `vendor`, `reason`, `since`, `days`, `units`, `href`.
 - `client-history` (`VIEW_DELIVERY_RECORD` and `VIEW_CLIENT`): `?client=<id>` (400 without, 404 unknown) returns `{client_name, rows}`, each unit of the client's completed deliveries, newest first: `date`, `delivery`, `invoice`, `product`, `serial`, `now` (the unit's status label), `href`.
 
+- `orders` (`VIEW_CLIENT_REQUEST`): every open client request in workflow order, longest in its stage first: `number`, `client_name`, `stage`, `supplier`, `po_number`, `products` (sum of line quantities), `since` (date the stage was reached), `days_in_stage`, `days_open`, `expected`, `overdue` (ordered and past the expected date), `href`. No prices or approvals.
+- `receiving` (`VIEW_RECEIVING_RECORD`, dated): recorded receivings grouped by supplier: `supplier`, `supplier_name`, `receivings`, `units` (sum of item quantities). Never the cost.
+
 The dated ones take `from` / `to` (`YYYY-MM-DD`, inclusive, default the current month); a bad date or `from` after `to` answers 400. An unknown kind answers 404. Tests: `tests/test_reports.py`.

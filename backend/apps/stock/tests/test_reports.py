@@ -149,3 +149,52 @@ class OperationalReportTests(InventoryApiTestCase):
         self.assertEqual(kinds_for("view_productunit"), (403, []))
         self.assertEqual(kinds_for("view_issuerecord"), (200, ["Issue"]))
         self.assertEqual(kinds_for("view_reservationrecord"), (200, ["Reservation"]))
+
+
+class OrdersAndReceivingReportTests(InventoryApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(
+            self._user_with_permissions("view_clientrequest", "view_receivingrecord", username="orders-user")
+        )
+
+    def _get(self, kind, **params):
+        return self.client.get(f"/api/stock/reports/{kind}/", params)
+
+    def test_orders_pipeline_lists_open_requests_by_stage_and_flags_overdue(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from ..models import Client, ClientRequest, ClientRequestLine
+
+        today = timezone.localdate()
+        acme = Client.objects.create(name="Acme")
+        ordered = ClientRequest.objects.create(
+            client=acme, status=ClientRequest.STATUS_ORDERED, supplier=self.supplier,
+            order_date=today - timedelta(days=10), expected_date=today - timedelta(days=2),
+        )
+        ClientRequestLine.objects.create(request=ordered, product=self.product, quantity=3)
+        ClientRequest.objects.create(client=acme, status=ClientRequest.STATUS_REQUESTED, request_date=today)
+        ClientRequest.objects.create(client=acme, status=ClientRequest.STATUS_DELIVERED)
+        ClientRequest.objects.create(client=acme, status=ClientRequest.STATUS_CANCELLED)
+
+        rows = self._get("orders").json()["rows"]
+        self.assertEqual(
+            [(r["stage"], r["products"], r["days_in_stage"], r["overdue"]) for r in rows],
+            [("Requested", 0, 0, False), ("Ordered", 3, 10, True)],
+        )
+
+    def test_receiving_by_supplier_counts_recorded_receivings_and_units(self):
+        from datetime import date
+
+        from ..models import ReceivingItem, ReceivingRecord
+
+        record = ReceivingRecord.objects.create(supplier=self.supplier, received_date=date(2026, 12, 5))
+        ReceivingItem.objects.create(receiving=record, product=self.product, quantity=4)
+        ReceivingRecord.objects.create(
+            supplier=self.supplier, received_date=date(2026, 12, 6), status=ReceivingRecord.STATUS_CANCELLED
+        )
+        ReceivingRecord.objects.create(supplier=self.supplier, received_date=date(2026, 11, 1))
+        rows = self._get("receiving", **{"from": "2026-12-01", "to": "2026-12-31"}).json()["rows"]
+        self.assertEqual([(r["supplier_name"], r["receivings"], r["units"]) for r in rows], [("Gulf Networks LLC", 1, 4)])

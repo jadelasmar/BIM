@@ -6,16 +6,19 @@ repairs, movements and deliveries by client (date ranges) and one client's
 delivery history.
 """
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from .models import (
+    ClientRequest,
     DeliveryItem,
     DeliveryRecord,
     IssueRecord,
     Product,
     ProductUnit,
     RepairRecord,
+    ReceivingItem,
+    ReceivingRecord,
     ReservationRecord,
     StockMovement,
 )
@@ -227,4 +230,85 @@ def client_history(client):
             "href": f"/operations/deliveries/{item.delivery_id}/",
         }
         for item in items
+    ]
+
+
+# The date each open stage was reached, to count the days a request has sat in it.
+_STAGE_DATE_FIELD = {
+    ClientRequest.STATUS_REQUESTED: "request_date",
+    ClientRequest.STATUS_WAITING_PO: "po_sent_date",
+    ClientRequest.STATUS_PO_APPROVED: "po_approved_date",
+    ClientRequest.STATUS_ORDERED: "order_date",
+    ClientRequest.STATUS_RECEIVED: "received_date",
+    ClientRequest.STATUS_SENT_TO_ACCOUNTING: "accounting_sent_date",
+    ClientRequest.STATUS_INVOICED: "invoice_date",
+}
+
+
+def orders_pipeline():
+    """Every open client request, by stage in workflow order, the ones that sat
+    longest in their stage first. `overdue` is an ordered request past its
+    expected date. Never a price."""
+    labels = dict(ClientRequest.STATUS_CHOICES)
+    stage_order = {status: index for index, status in enumerate(_STAGE_DATE_FIELD)}
+    rows = []
+    for request in (
+        ClientRequest.objects.filter(status__in=ClientRequest.OPEN_STATUSES)
+        .select_related("client", "supplier")
+        .prefetch_related("lines")
+    ):
+        reached = getattr(request, _STAGE_DATE_FIELD[request.status]) or request.request_date
+        rows.append(
+            {
+                "id": request.pk,
+                "number": request.request_number,
+                "client_name": request.client.name,
+                "stage": labels[request.status],
+                "supplier": request.supplier.name if request.supplier_id else "",
+                "po_number": request.po_number,
+                "products": sum(line.quantity for line in request.lines.all() if line.isactive),
+                "since": reached.isoformat(),
+                "days_in_stage": _days_since(reached),
+                "days_open": _days_since(request.request_date),
+                "expected": request.expected_date.isoformat() if request.expected_date else "",
+                "overdue": bool(
+                    request.status == ClientRequest.STATUS_ORDERED
+                    and request.expected_date
+                    and request.expected_date < timezone.localdate()
+                ),
+                "href": f"/operations/client-requests/{request.pk}/",
+                "_order": stage_order[request.status],
+            }
+        )
+    rows.sort(key=lambda row: (row["_order"], -row["days_in_stage"], row["number"]))
+    for row in rows:
+        del row["_order"]
+    return rows
+
+
+def receiving_by_supplier(date_from, date_to):
+    """Recorded receivings in the range, grouped by supplier: how many
+    receivings and how many units arrived. Never the cost."""
+    records = ReceivingRecord.objects.filter(
+        received_date__range=(date_from, date_to), status=ReceivingRecord.STATUS_RECORDED
+    )
+    unit_counts = {
+        row["receiving__supplier_id"]: row["n"]
+        for row in ReceivingItem.objects.filter(receiving__in=records, isactive=True)
+        .values("receiving__supplier_id")
+        .annotate(n=Sum("quantity"))
+    }
+    rows = (
+        records.values("supplier_id", "supplier__name")
+        .annotate(receivings=Count("pk"))
+        .order_by("supplier__name")
+    )
+    return [
+        {
+            "supplier": row["supplier_id"],
+            "supplier_name": row["supplier__name"] or "No supplier",
+            "receivings": row["receivings"],
+            "units": unit_counts.get(row["supplier_id"], 0),
+        }
+        for row in rows
     ]
