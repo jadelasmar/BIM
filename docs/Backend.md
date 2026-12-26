@@ -355,7 +355,7 @@ Items for staff are assigned, never delivered; delivery is only for clients.
 
 ## Record signatures
 
-`RecordSignature` (`models.py`, migration `0045`) holds a drawn PNG signature for a Receiving, Delivery, Assignment (Issue) or Client Return record, keyed by `record_type` + `record_id` like `RecordChange`. Logic lives in `backend/apps/stock/signatures.py` (`SIGNABLE_RECORDS` registry, `validate_signature_png`, `add_record_signature`), not in `services.py`: it never changes a unit status and never writes a `StockMovement`. Adding another signable type is one registry entry.
+`RecordSignature` (`models.py`, migration `0045`) holds a drawn PNG signature for a Receiving, Delivery, Assignment (Issue), Client Return, Reservation or Repair record, keyed by `record_type` + `record_id` like `RecordChange`. Logic lives in `backend/apps/stock/signatures.py` (`SIGNABLE_RECORDS` registry, `validate_signature_png`, `add_record_signature`), not in `services.py`: it never changes a unit status and never writes a `StockMovement`. Adding another signable type is one registry entry.
 
 - `GET /api/stock/signatures/?type=&id=` lists a record's signatures (oldest first, metadata and `image_url` only). Needs `VIEW_RECORD_SIGNATURE` and the record type's view permission.
 - `POST /api/stock/signatures/` `{type, id, image, signer_name, role_label}` adds one. Needs `ADD_RECORD_SIGNATURE` and the record type's view permission, checked before the body is read. It deliberately does not need `CHANGE_PRODUCT_UNIT` (convention 2's pairing is for writes that mutate units; this touches none). Viewer cannot add; IT Support can.

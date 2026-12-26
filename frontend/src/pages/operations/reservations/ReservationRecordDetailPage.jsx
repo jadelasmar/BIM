@@ -4,6 +4,8 @@ import Icon from "../../../components/common/Icon";
 import { Button, useToast } from "../../../components/ui";
 import { workflowMeta } from "../../../constants/uiRegistry";
 import { formatCount, formatDate } from "../../../utils/formatters";
+import { PrintNoteButton } from "../../../components/print/PrintNoteButton";
+import { SignatureSection } from "../../../components/signature/SignatureSection";
 import { RecordHistory } from "../../../components/common/RecordHistory";
 import { DetailRow, Status, PanelHeader, SectionTitle } from "../../../components/common/display";
 import { Field, TextInput } from "../../../components/common/forms";
@@ -209,6 +211,8 @@ export function ReservationRecordDetailPage({ data }) {
           </div>
           <p className="bim-page-description">{nextStep.description}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <PrintNoteButton data={data} type="reservation" id={reservationId} record={record} />
         {isActive && (canEditReservation || canDeliverReservation || canAssignReservation) ? (
           <div className="flex flex-wrap items-center gap-3">
             {canDeliverReservation ? (
@@ -231,6 +235,7 @@ export function ReservationRecordDetailPage({ data }) {
             ) : null}
           </div>
         ) : null}
+        </div>
       </header>
 
       {message ? (
@@ -327,6 +332,7 @@ export function ReservationRecordDetailPage({ data }) {
           ) : null}
         </aside>
       </div>
+      <SignatureSection data={data} type="reservation" id={reservationId} onSaved={() => setReloadKey((current) => current + 1)} />
       <RecordHistory data={data} type="reservation" id={reservationId} refreshKey={reloadKey} />
     </Shell>
   );

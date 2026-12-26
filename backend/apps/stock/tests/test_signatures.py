@@ -118,9 +118,19 @@ class SignatureModelTests(TestCase):
         )
         self._add(image="  " + spaced + "  ")
 
+    def test_reservation_and_repair_records_can_be_signed(self):
+        from ..models import RepairRecord, ReservationRecord
+
+        reservation = ReservationRecord.objects.create(reserved_for="Acme")
+        repair = RepairRecord.objects.create(repair_reason="Screen")
+        self._add(record_type="reservation", record_id=reservation.pk)
+        self._add(record_type="repair", record_id=repair.pk)
+        numbers = set(RecordSignature.objects.values_list("record_number", flat=True))
+        self.assertEqual(numbers, {reservation.reservation_number, repair.repair_number})
+
     def test_unknown_type_rejected(self):
         with self.assertRaises(ValidationError):
-            self._add(record_type="repair")
+            self._add(record_type="removal")
 
     def test_missing_record_raises_lookup_error(self):
         with self.assertRaises(LookupError):
@@ -266,7 +276,7 @@ class SignatureAPITests(TestCase):
     def test_validation_errors_are_400(self):
         self.client.force_login(self.support)
         self.assertEqual(self._post({}).status_code, 400)
-        self.assertEqual(self._post(self._body(type="repair")).status_code, 400)
+        self.assertEqual(self._post(self._body(type="removal")).status_code, 400)
         self.assertEqual(self._post(self._body(type="")).status_code, 400)
         self.assertEqual(self._post(self._body(id="abc")).status_code, 400)
         self.assertEqual(self._post(self._body(image="")).status_code, 400)
@@ -279,7 +289,7 @@ class SignatureAPITests(TestCase):
         del body["signer_name"]
         self.assertEqual(self._post(body).status_code, 400)
         self.assertEqual(self._post(self._body(role_label="x" * 51)).status_code, 400)
-        self.assertEqual(self._list(type_="repair").status_code, 400)
+        self.assertEqual(self._list(type_="removal").status_code, 400)
         self.assertEqual(self.client.get("/api/stock/signatures/").status_code, 400)
 
     def test_missing_record_is_404_before_bad_image(self):

@@ -9,7 +9,9 @@ const SIGNATURE_ROLE_BY_TYPE = {
   receiving: "Deliverer",
   delivery: "Receiver",
   issue: "Assigned to",
-  client_return: "Returned by"
+  client_return: "Returned by",
+  reservation: "Reserved for",
+  repair: "Collected by"
 };
 
 // Digital signatures collected on a record (append-only: they can be added, never edited

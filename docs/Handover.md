@@ -33,7 +33,7 @@ Not accounting, invoicing or payments. No prices, approvals or money on operatio
 - Stock: products, units (generic serials flagged `serial_is_generated`, picked by quantity, oldest first), receiving (incl. reserve or assign on receipt), reservations, temporary/permanent assignments, deliveries, repairs, client returns, removals, client upgrades.
 - Client Upgrades: updaters catalogue, rollout planning, schedule, assigned to, `.ics` calendar reminders.
 - Client Requests (REQ-YYYY-####): email → PO approved → ordered → received → delivered, linked to reservations, receivings and deliveries.
-- Signatures (canvas pad, stored in DB, append-only) + printable Receiving / Delivery / Assignment / Client Return notes (browser print, no prices).
+- Signatures (canvas pad, stored in DB, append-only) + printable Receiving / Delivery / Assignment / Client Return / Reservation / Repair notes (browser print, no prices).
 - Clients: Client ID, Group (brand), Silverlight, Closed, Blacklisted markers; list chips; pickers hide closed with "Include closed"; record history on client pages.
 - Command Center, global search (with available counts), clickable rows everywhere, light/dark themes, CSV exports.
 

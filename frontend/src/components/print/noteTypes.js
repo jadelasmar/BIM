@@ -1,5 +1,7 @@
 import { assignmentStatusLabel, formatDate } from "../../utils/formatters";
 
+const RESERVATION_STATUS_LABELS = { active: "Reserved", released: "Released", delivered: "Delivered" };
+const REPAIR_STATUS_LABELS = { active: "In repair", resolved: "Resolved" };
 const RESOLUTION_LABELS = { repair: "Send to repair", available: "Return to available" };
 
 // A cancelled record keeps its note, so the note must say so.
@@ -82,6 +84,38 @@ export const NOTE_TYPES = {
       { label: "Resolution", get: (record) => RESOLUTION_LABELS[record.resolution] || record.resolution },
       { label: "Received by", get: (record) => record.received_by_name },
       { label: "Status", get: (record) => statusText(record, "Recorded") }
+    ],
+    getNotes: (record) => record.notes
+  },
+  reservation: {
+    title: "Reservation Note",
+    dateLabel: "Reserved date",
+    itemsLabel: "Reserved items",
+    getNumber: (record) => record.reservation_number,
+    getDate: (record) => record.reserved_at,
+    party: [
+      { label: "Reserved for", get: (record) => record.reserved_for_party?.name || record.reserved_for },
+      { label: "Reason", get: (record) => record.reason },
+      { label: "Reserved by", get: (record) => record.reserved_by_name },
+      { label: "Status", get: (record) => statusText(record, RESERVATION_STATUS_LABELS[record.status] || record.status) },
+      { label: "Release reason", get: (record) => record.release_reason }
+    ],
+    getNotes: (record) => record.notes
+  },
+  repair: {
+    title: "Repair Note",
+    dateLabel: "Sent date",
+    itemsLabel: "Items sent for repair",
+    getNumber: (record) => record.repair_number,
+    getDate: (record) => record.repair_date,
+    party: [
+      { label: "Repair supplier", get: (record) => record.vendor_name },
+      { label: "Came from", get: (record) => record.source_party?.name || record.source_label },
+      { label: "Fault", get: (record) => record.repair_reason },
+      { label: "Sent by", get: (record) => record.sent_by_name },
+      { label: "Status", get: (record) => statusText(record, REPAIR_STATUS_LABELS[record.status] || record.status) },
+      { label: "Resolved date", get: (record) => (record.resolved_date ? formatDate(record.resolved_date) : "") },
+      { label: "Resolution", get: (record) => record.resolution_notes }
     ],
     getNotes: (record) => record.notes
   }

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Edit3, RotateCcw, Save, X } from "../../../constants/icons";
 import { Button, DateInput, useToast } from "../../../components/ui";
 import { formatCount, formatDate } from "../../../utils/formatters";
+import { PrintNoteButton } from "../../../components/print/PrintNoteButton";
+import { SignatureSection } from "../../../components/signature/SignatureSection";
 import { RecordHistory } from "../../../components/common/RecordHistory";
 import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { DetailRow, Status, PanelHeader, SectionTitle } from "../../../components/common/display";
@@ -196,6 +198,8 @@ export function RepairRecordDetailPage({ data }) {
           </div>
           <p className="bim-page-description">Reserved, issued, and sold units must use their own workflows before repair.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <PrintNoteButton data={data} type="repair" id={repairId} record={record} />
         {isActive && canEditRepair ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="outline" onClick={() => setEditing((current) => !current)}>
@@ -204,6 +208,7 @@ export function RepairRecordDetailPage({ data }) {
             </Button>
           </div>
         ) : null}
+        </div>
       </header>
 
       {message ? (
@@ -341,6 +346,7 @@ export function RepairRecordDetailPage({ data }) {
           ) : null}
         </aside>
       </div>
+      <SignatureSection data={data} type="repair" id={repairId} onSaved={() => setReloadKey((current) => current + 1)} />
       <RecordHistory data={data} type="repair" id={repairId} refreshKey={reloadKey} />
     </Shell>
   );

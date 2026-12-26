@@ -1,4 +1,4 @@
-"""Signatures collected on Receiving, Delivery, Issue and Client Return records.
+"""Signatures collected on Receiving, Delivery, Issue, Client Return, Reservation and Repair records.
 
 Deliberately separate from services.py: nothing here touches ProductUnit or
 StockMovement. A signature is append-only evidence attached to a record.
@@ -20,6 +20,8 @@ from .models import (
     IssueRecord,
     ReceivingRecord,
     RecordSignature,
+    RepairRecord,
+    ReservationRecord,
 )
 from .services import log_record_changes
 
@@ -43,6 +45,12 @@ SIGNABLE_RECORDS = {
     ),
     "client_return": SignableRecord(
         ClientReturnRecord, "return_number", stock_constants.VIEW_CLIENT_RETURN_RECORD, "Client Return"
+    ),
+    "reservation": SignableRecord(
+        ReservationRecord, "reservation_number", stock_constants.VIEW_RESERVATION_RECORD, "Reservation"
+    ),
+    "repair": SignableRecord(
+        RepairRecord, "repair_number", stock_constants.VIEW_REPAIR_RECORD, "Repair"
     ),
 }
 
