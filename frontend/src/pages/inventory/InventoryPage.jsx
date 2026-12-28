@@ -3,6 +3,7 @@ import { Filter } from "../../constants/icons";
 import { SearchBar, useToast } from "../../components/ui";
 import { formatCount, todayLocal } from "../../utils/formatters";
 import { downloadCsv } from "../../utils/csv";
+import { navigate } from "../../utils/navigation";
 import { KpiGrid } from "../../components/dashboard/KpiGrid";
 import { Shell } from "../../components/layout/Shell";
 import { serialTypeLabel } from "../../components/stock/genericUnits";
@@ -222,7 +223,7 @@ export function InventoryPage({ data }) {
   // would be under the whole table, so a row opens the product page instead.
   function handleSelectProduct(productId) {
     if (!window.matchMedia("(min-width: 1280px)").matches) {
-      window.location.href = `/inventory/products/${productId}/`;
+      navigate(`/inventory/products/${productId}/`);
       return;
     }
     setSelectedId(productId);

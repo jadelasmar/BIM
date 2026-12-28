@@ -157,7 +157,7 @@ Inventory stock status filters and badges use the office-ready ProductUnit set: 
 
 - `utils/formatters.js`: count, date, and currency display helpers.
 - `utils/recordStatus.js`: status labels and classes for every record type.
-- `utils/apiErrors.js` (`firstApiError`), `utils/navigation.js` (`navigateAfterDelay`), `utils/clientRequests.js`, `utils/upgrades.js`, `utils/clipboard.js`.
+- `utils/apiErrors.js` (`firstApiError`), `utils/navigation.js` (`navigate`, `navigateAfterDelay`), `utils/clientRequests.js`, `utils/upgrades.js`, `utils/clipboard.js`.
 
 ## Assets
 
@@ -444,6 +444,8 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 ## Page loading
 
 `routes/AppRouter.jsx` keeps each page in its own file (`const Page = lazy(() => import("..."))`), except the login pages, the Command Center and the not-found/placeholder pages, so a phone downloads only the pages it opens. `lazy` here is the router's own helper, not `React.lazy`: `main.jsx` awaits `loadPage()` before the first render, so there is no loading fallback (React holds a `Suspense` fallback for about 0.3s). A new page is added the same way: a `lazy` line plus a route entry. The source tests (`test_routes.py`, `helpers.react_declarations`) understand the `lazy` form.
+
+**Moving between pages** does not reload the document. `routes/pageNavigation.js` catches clicks on same-origin links and Back/Forward, fetches the next page's HTML, reads its initial data and renders it, keeping the old page on screen meanwhile (a thin top bar shows if it takes longer than a moment). Each visit remounts the page, so pages may still read the URL once on mount. Plain `<a href>` needs nothing; a jump from code uses `navigate()` or `navigateAfterDelay()` from `utils/navigation.js`, never `window.location`. It loads normally for `/admin`, `/api`, `/static`, `/media`, `/accounts`, `download` and `target` links, a response that is not the app, a newer build than the tab's, or any failure. A page's global listeners and timers must be removed on unmount.
 
 ## Reports
 

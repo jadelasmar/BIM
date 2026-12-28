@@ -233,6 +233,24 @@ textarea {
   font: inherit;
 }
 
+/* A thin bar while the next page is fetched (routes/pageNavigation.js); quick swaps never show it. */
+html[data-navigating]::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 100;
+  height: 2px;
+  background: var(--bim-orange);
+  opacity: 0;
+  animation: bim-navigating 0s 0.15s forwards;
+}
+
+@keyframes bim-navigating {
+  to {
+    opacity: 1;
+  }
+}
+
 @layer components {
   /* A record list on a phone: each row becomes a card, each cell a "label  value" line. The
      cells carry data-label (the column heading); the first cell, the record number, is the title. */

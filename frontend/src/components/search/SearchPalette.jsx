@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search } from "../../constants/icons";
 import { useGlobalSearch } from "../../hooks/useGlobalSearch";
+import { navigate } from "../../utils/navigation";
 import Icon from "../common/Icon";
 import { ScanButton } from "../ui";
 
@@ -117,7 +118,7 @@ export function SearchPalette({ data, onClose }) {
     } else if (event.key === "Enter" && items[active]) {
       event.preventDefault();
       // The list may still hold the previous query's results: open nothing until the new ones load.
-      if (search.resultsCurrent) window.location.assign(items[active].href);
+      if (search.resultsCurrent) navigate(items[active].href);
     } else if (event.key === "Tab") {
       // Focus stays in the dialog: Tab cycles its field and buttons (arrows move in the list).
       const stops = [...event.currentTarget.querySelectorAll("input, button:not([disabled])")];

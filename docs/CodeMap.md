@@ -197,6 +197,10 @@ React entry point. Reads initial data from `#bim-nexus-initial-data` and mounts 
 
 Lightweight app entry. Delegates rendering to `routes/AppRouter.jsx`.
 
+### `frontend/src/routes/pageNavigation.js`
+
+Swaps pages without a full load (links, Back/Forward, `navigate()`): see [Page loading](Frontend.md#page-loading).
+
 ### `frontend/src/routes/AppRouter.jsx`
 
 The route table (`appRoutes`) and the page lookup, nothing else. First match wins, so order matters.
@@ -285,7 +289,7 @@ Display formatting helpers for counts, dates, and currency.
 ### Other `frontend/src/utils/`
 
 - `recordStatus.js`: status labels and classes per record type.
-- `apiErrors.js` (`firstApiError`), `navigation.js` (`navigateAfterDelay`).
+- `apiErrors.js` (`firstApiError`), `navigation.js` (`navigate`, `navigateAfterDelay`).
 - `clientRequests.js` (stages, filters, links), `upgrades.js` (week days, Share week and Upgraded report text and CSV rows), `csv.js` (`downloadCsv`, used by Inventory and the Upgraded report).
 - `shareMessages.js`: pure message drafts (`shareLinks` for `mailto:` / `wa.me`, `supplierPoMessage`, `clientSerialsMessage`); rendered by `components/common/ShareActions.jsx`; unit tests in `frontend/tests/shareMessages.test.js`.
 - `requestSuppliers.js`: per-supplier grouping, order messages and payloads for a request bought from several suppliers; used with `components/common/SupplierOrderBlocks.jsx`; unit tests in `frontend/tests/requestSuppliers.test.js`.

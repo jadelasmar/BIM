@@ -1,5 +1,6 @@
 import { ClientMarkers } from "./ClientMarkers";
 import { DetailRow } from "./display";
+import { navigate } from "../../utils/navigation";
 
 // Clickable references. EntityLink is the one link style for a product, unit,
 // supplier, client or record shown inside a table or detail row; with no id
@@ -70,7 +71,7 @@ export function ClickableRow({ as: Tag = "tr", href, className = "", children, .
   }
   const open = (event) => {
     if (event.metaKey || event.ctrlKey || event.button === 1) window.open(href, "_blank", "noopener");
-    else window.location.assign(href);
+    else navigate(href);
   };
   const insideControl = (event) => {
     const control = event.target.closest?.(ROW_INTERACTIVE_SELECTOR);

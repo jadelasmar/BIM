@@ -740,7 +740,7 @@ class SearchPaletteSourceTests(SimpleTestCase):
             '"ArrowUp"',
             '"Enter"',
             '"Escape"',
-            "window.location.assign",
+            "navigate(items[active].href)",
             '"Serials"',
             '"Clients and orders"',
             '"Actions"',
