@@ -3,7 +3,6 @@ from functools import lru_cache
 
 from django import template
 from django.conf import settings
-from django.templatetags.static import static
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
@@ -28,6 +27,12 @@ def _vite_manifest():
     return _cached_vite_manifest()
 
 
+def _asset_url(path):
+    # Vite's filename, not static(): the page chunks import the entry by that name, so loading Django's
+    # renamed copy would run the app twice. Vite already puts a content hash in the name.
+    return f"{settings.STATIC_URL}frontend/{path}"
+
+
 @register.simple_tag
 def vite_react_assets(entry="src/main.jsx"):
     manifest = _vite_manifest()
@@ -35,11 +40,11 @@ def vite_react_assets(entry="src/main.jsx"):
     css_tags = format_html_join(
         "\n",
         '<link rel="stylesheet" href="{}">',
-        ((static(f"frontend/{css_file}"),) for css_file in chunk.get("css", [])),
+        ((_asset_url(css_file),) for css_file in chunk.get("css", [])),
     )
     script_tag = format_html(
         '<script type="module" src="{}"></script>',
-        static(f"frontend/{chunk['file']}"),
+        _asset_url(chunk["file"]),
     )
 
     return mark_safe(f"{css_tags}\n{script_tag}")

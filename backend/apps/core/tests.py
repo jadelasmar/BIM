@@ -44,6 +44,21 @@ class ViteManifestTests(SimpleTestCase):
         self.assertIn("assets/second.js", second_tags)
         self.assertNotIn("assets/first.js", second_tags)
 
+    def test_assets_keep_the_names_vite_chunks_import(self):
+        # Page chunks import the entry by Vite's filename. If the page loads it under Django's
+        # renamed copy, the browser runs it twice and every lazy page goes blank.
+        manifest = {"src/main.jsx": {"file": "assets/main-abc.js", "css": ["assets/main-abc.css"]}}
+
+        with mock.patch.object(vite, "_vite_manifest", return_value=manifest):
+            with mock.patch(
+                "django.contrib.staticfiles.storage.staticfiles_storage.url",
+                side_effect=lambda path: f"/static/{path}.renamed",
+            ):
+                tags = str(vite.vite_react_assets())
+
+        self.assertIn('src="/static/frontend/assets/main-abc.js"', tags)
+        self.assertIn('href="/static/frontend/assets/main-abc.css"', tags)
+
 
 class BackupStatusDashboardTests(TestCase):
     """Command Center backup card and Needs Attention row (apps/core/backup_status.py)."""
