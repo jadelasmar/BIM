@@ -1,8 +1,20 @@
-import { Suspense, lazy } from "react";
 import { LoginPage, PasswordSetupPage } from "../pages/auth/AuthPages";
 import { CommandCenter } from "../pages/command-center/CommandCenter";
 import { NotFoundPage } from "../pages/system/NotFoundPage";
 import { PlaceholderPage } from "../pages/system/PlaceholderPage";
+
+// A page in its own file, so a phone downloads only the pages it opens. main.jsx fetches it before the
+// first render (loadPage). React.lazy would instead show a fallback, which React holds for 0.3s.
+function lazy(load) {
+  let Loaded;
+  function Page(props) {
+    return <Loaded {...props} />;
+  }
+  Page.load = async () => {
+    Loaded = (await load()).default;
+  };
+  return Page;
+}
 
 const SettingsPage = lazy(() => import("../pages/admin/SettingsPage").then((module) => ({ default: module.SettingsPage })));
 const AddProductPage = lazy(() => import("../pages/inventory/AddProductPage").then((module) => ({ default: module.AddProductPage })));
@@ -51,16 +63,6 @@ const ClientUpgradeRecordDetailPage = lazy(() => import("../pages/operations/upg
 const ClientUpgradeRecordsPage = lazy(() => import("../pages/operations/upgrades/ClientUpgradeRecordsPage").then((module) => ({ default: module.ClientUpgradeRecordsPage })));
 const CreateClientUpgradePage = lazy(() => import("../pages/operations/upgrades/CreateClientUpgradePage").then((module) => ({ default: module.CreateClientUpgradePage })));
 const StockEntryPage = lazy(() => import("../pages/stock-entry/StockEntryPage").then((module) => ({ default: module.StockEntryPage })));
-
-// Shown for a moment while a page's code loads (each page is its own file, so a phone downloads only
-// the pages it opens).
-function PageLoading() {
-  return (
-    <div className="grid min-h-screen place-items-center bg-nexus-page text-sm text-zinc-500" role="status">
-      Loading…
-    </div>
-  );
-}
 
 const appRoutes = [
   {
@@ -285,6 +287,17 @@ const appRoutes = [
   }
 ];
 
+function findRoute(initialData) {
+  const currentPath = initialData.currentPath || window.location.pathname;
+  return appRoutes.find((candidate) => candidate.match(currentPath));
+}
+
+export async function loadPage(initialData) {
+  if (initialData) {
+    await findRoute(initialData)?.render(initialData).type.load?.();
+  }
+}
+
 export default function AppRouter({ initialData }) {
   if (!initialData) {
     return (
@@ -303,10 +316,10 @@ export default function AppRouter({ initialData }) {
   }
 
   const currentPath = initialData.currentPath || window.location.pathname;
-  const route = appRoutes.find((candidate) => candidate.match(currentPath));
+  const route = findRoute(initialData);
 
   if (route) {
-    return <Suspense fallback={<PageLoading />}>{route.render(initialData)}</Suspense>;
+    return route.render(initialData);
   }
 
   if (currentPath && currentPath !== "/") {

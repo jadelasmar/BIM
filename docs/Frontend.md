@@ -26,7 +26,7 @@ frontend/src/
 - No file over about 60 KB. No `frontend/src/lib/`: `.gitignore` ignores `lib/` folders.
 - Exports are named; only `AppRouter.jsx` and a few older leaf components use a default export.
 - The stock tests read the source by top-level function or constant name (`react_declarations` and `react_app_source` in `backend/apps/stock/tests/helpers.py`), so moving code does not break them, and renaming or splitting a declaration means updating the tests that name it. A top-level name must be unique across `frontend/src` for those tests.
-- Every page is in one bundle; there is no lazy loading yet.
+- Pages load per file; see [Page loading](#page-loading).
 - `pages/auth/AuthPages.jsx` (login and password setup) posts server-rendered form actions; it is not API-driven.
 - UI tokens are duplicated by design: `backend/apps/core/ui_config.py` (icon, label and tone per feature key) mirrors `constants/uiRegistry.js` and `constants/statusStyles.js`. The backend sends rendering hints in `initial_data`; the frontend keeps its own copy for client-rendered pages that get no fresh server data.
 - Assets and Knowledge Base are stubbed everywhere on purpose (`disabled_ui_item(...)`, `enabled: False`, `href: None`). They are future modules, not missing features.
@@ -443,7 +443,7 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 
 ## Page loading
 
-`routes/AppRouter.jsx` loads every page on demand (`const Page = lazy(() => import("..."))` inside one `Suspense` with a "Loading…" fallback), except the login pages, the Command Center and the not-found/placeholder pages. The entry script went from 825 KB to 221 KB, so a phone downloads only the pages it opens. A new page is added the same way: a `lazy` line plus a route entry. The source tests (`test_routes.py`, `helpers.react_declarations`) understand the `lazy` form.
+`routes/AppRouter.jsx` keeps each page in its own file (`const Page = lazy(() => import("..."))`), except the login pages, the Command Center and the not-found/placeholder pages, so a phone downloads only the pages it opens. `lazy` here is the router's own helper, not `React.lazy`: `main.jsx` awaits `loadPage()` before the first render, so there is no loading fallback (React holds a `Suspense` fallback for about 0.3s). A new page is added the same way: a `lazy` line plus a route entry. The source tests (`test_routes.py`, `helpers.react_declarations`) understand the `lazy` form.
 
 ## Reports
 

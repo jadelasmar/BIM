@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -58,6 +59,16 @@ class ViteManifestTests(SimpleTestCase):
 
         self.assertIn('src="/static/frontend/assets/main-abc.js"', tags)
         self.assertIn('href="/static/frontend/assets/main-abc.css"', tags)
+
+
+class StaticCachingTests(SimpleTestCase):
+    def test_built_and_hashed_files_are_cached_forever(self):
+        cached_forever = re.compile(settings.WHITENOISE_IMMUTABLE_FILE_TEST).match
+
+        self.assertTrue(cached_forever("/static/frontend/assets/main-Clm540wM.js"))
+        self.assertTrue(cached_forever("/static/admin/css/base.428a30193bdc.css"))
+        self.assertFalse(cached_forever("/static/frontend/manifest.json"))
+        self.assertFalse(cached_forever("/static/pwa/icon-192.png"))
 
 
 class BackupStatusDashboardTests(TestCase):

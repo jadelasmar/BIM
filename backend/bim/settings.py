@@ -177,6 +177,10 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Cache forever: Django's hashed names (12 hex digits) and Vite's build output, whose names carry their
+# own content hash. Without the second, browsers re-check every page file after a minute.
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^.+\.[0-9a-f]{12}\..+$|^/static/frontend/assets/.+-[\w-]{8}\.\w+$"
+
 # whitenoise serves STATIC_ROOT directly (compressed + cache-busted via a
 # manifest) so no nginx/CDN is needed in front of runserver/gunicorn.
 STORAGES = {
