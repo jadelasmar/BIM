@@ -2,10 +2,11 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.urls import reverse
 from rest_framework import serializers
 
-from apps.stock.models import Client, Product
+from apps.stock.models import Client, ClientRequest, Product
 from apps.stock.serializers import ClientRequestLineInputSerializer
 
 from .models import IncomingQuotation
+from .services import open_order_with_same_items
 
 
 class IncomingQuotationSerializer(serializers.ModelSerializer):
@@ -17,12 +18,15 @@ class IncomingQuotationSerializer(serializers.ModelSerializer):
     client_request_number = serializers.CharField(source="client_request.request_number", read_only=True, default=None)
     client_request_href = serializers.SerializerMethodField()
     reviewed_by_name = serializers.SerializerMethodField()
+    matching_request = serializers.SerializerMethodField()
 
     class Meta:
         model = IncomingQuotation
         fields = (
             "id",
             "attachment_name",
+            "kind",
+            "matching_request",
             "sender",
             "subject",
             "received_at",
@@ -46,6 +50,15 @@ class IncomingQuotationSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+    def get_matching_request(self, obj):
+        """The open order a waiting invoice could belong to."""
+        if obj.status != IncomingQuotation.STATUS_PENDING or obj.kind != IncomingQuotation.KIND_INVOICE:
+            return None
+        if any(not line.get("product") for line in obj.lines):
+            return None
+        order = open_order_with_same_items(obj.client, obj.lines)
+        return {"id": order.pk, "request_number": order.request_number} if order else None
 
     def get_client_label(self, obj):
         return obj.client.name if obj.client_id else ""
@@ -106,6 +119,10 @@ class CreateRequestFromQuotationSerializer(serializers.Serializer):
             return create_request_from_quotation(quotation, lines=lines, reviewed_by=reviewed_by, **data)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
+
+
+class LinkQuotationSerializer(serializers.Serializer):
+    client_request = serializers.PrimaryKeyRelatedField(queryset=ClientRequest.objects.all())
 
 
 class DismissQuotationSerializer(serializers.Serializer):

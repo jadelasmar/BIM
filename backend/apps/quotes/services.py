@@ -11,30 +11,48 @@ from apps.stock.services import create_client_request, log_record_changes
 
 from .matching import alias_text, match_client, match_product
 from .models import IncomingQuotation, QuotationAlias
-from .parser import parse_quotation_text
+from .parser import parse_quotation_text, short_number
 
 IMPORT_NOTE = "Imported from email"
 
 OUTCOME_CREATED = "created"
 OUTCOME_PENDING = "pending"
 OUTCOME_DUPLICATE_MESSAGE = "duplicate_message"
-OUTCOME_DUPLICATE_QUOTE = "duplicate_quote"
+OUTCOME_NOTHING = "no_hardware"
+OUTCOME_IGNORED = "ignored"
 
 
 def message_already_imported(message_id):
     return IncomingQuotation.objects.filter(message_id=message_id).exists()
 
 
-def quote_number_taken(quote_number):
-    """Already read from another email, or already typed on a request."""
-    if not quote_number:
-        return False
-    return (
-        IncomingQuotation.objects.filter(quote_number__iexact=quote_number)
-        .exclude(status=IncomingQuotation.STATUS_DISMISSED, dismiss_reason__startswith="Already imported")
-        .exists()
-        or ClientRequest.objects.filter(quotation_number__iexact=quote_number).exists()
+def number_already_imported(number):
+    """None if this Number is new, else where it already is: the request's
+    number, or "" when it was read before but made no request."""
+    if not number:
+        return None
+    typed = ClientRequest.objects.filter(quotation_number__icontains=number).order_by("pk")
+    for request in typed:
+        # One typed by hand may hold the full form, "QT26-7629.1-H".
+        if short_number(request.quotation_number).lower() == number.lower():
+            return request.request_number
+    seen = IncomingQuotation.objects.filter(quote_number__iexact=number).exclude(
+        status=IncomingQuotation.STATUS_DISMISSED, dismiss_reason__startswith="Already imported"
     )
+    return "" if seen.exists() else None
+
+
+def open_order_with_same_items(client, lines):
+    """The client's newest open request asking for exactly these products."""
+    wanted = {line["product"].pk: line["quantity"] for line in _matched_lines(lines)}
+    if client is None or not wanted:
+        return None
+    orders = ClientRequest.objects.filter(client=client, status__in=ClientRequest.OPEN_STATUSES)
+    for order in orders.order_by("-pk"):
+        items = {line.product_id: line.quantity for line in order.lines.filter(isactive=True)}
+        if items == wanted:
+            return order
+    return None
 
 
 def _request_date(received_at):
@@ -58,41 +76,47 @@ def _matched_lines(lines):
     ]
 
 
-def _import_notes(lines):
-    unmatched = [line for line in lines if not line.get("product")]
-    if not unmatched:
-        return IMPORT_NOTE + "."
-    listed = "; ".join(f"{line['description']} x {line['quantity']}" for line in unmatched)
-    return f"{IMPORT_NOTE}. Not matched to a product, add by hand: {listed}"[:2000]
-
-
 def _log_import(client_request, quotation, changed_by):
     log_record_changes(
         "client_request",
         client_request,
         client_request.request_number,
         {},
-        {"Source": f"{IMPORT_NOTE} ({quotation.attachment_name})"[:250]},
+        {"Source": f"{IMPORT_NOTE} ({quotation.quote_number} {quotation.attachment_name})"[:250]},
         changed_by,
     )
 
 
-def _problem(client, lines):
+def _problem(quotation, client, lines, unread):
+    """Why a person has to look before anything is ordered, or "" if nothing."""
+    number = quotation.quote_number
+    where = number_already_imported(number)
+    if where is not None:
+        return f"Number {number} was already imported" + (f" ({where})." if where else ".")
+    if unread:
+        return f"{unread} table {'row' if unread == 1 else 'rows'} could not be read; check the PDF."
     if not lines:
-        return "No hardware lines were found in the quotation."
+        return "No lines were read from the PDF."
     if client is None:
         return "The client was not matched to one existing client."
-    return "No hardware line was matched to a product."
+    unmatched = [line["description"] for line in lines if not line.get("product")]
+    if unmatched:
+        return "Not matched to a product: " + "; ".join(unmatched)
+    if quotation.kind == IncomingQuotation.KIND_INVOICE:
+        order = open_order_with_same_items(client, lines)
+        if order:
+            return f"Open order {order.request_number} has the same items: link to it, or create a new one."
+    return ""
 
 
 @transaction.atomic
 def import_quotation(
     *, message_id, attachment_name, sender="", subject="", received_at=None, text=None, problem=""
 ):
-    """Read one quotation PDF's text. Returns (outcome, IncomingQuotation or None).
+    """Read one PDF's text. Returns (outcome, IncomingQuotation or None).
 
-    `text` None means the PDF could not be read; `problem` says why and the
-    quotation waits for review. Prices in the text are never stored."""
+    `text` None means the PDF could not be read; `problem` says why and it waits
+    for review. Prices in the text are never stored."""
     base = {
         "message_id": message_id,
         "attachment_name": attachment_name[:255],
@@ -107,48 +131,47 @@ def import_quotation(
         return OUTCOME_PENDING, quotation
 
     parsed = parse_quotation_text(text)
-    quote_number = parsed["quote_number"][:100]
-    fields = {
-        **base,
-        "quote_number": quote_number,
-        "client_name": parsed["client_name"][:150],
-        "client_phone": parsed["client_phone"][:60],
-        "client_email": parsed["client_email"][:254],
-        "skipped_lines": parsed["skipped_lines"],
-    }
-    if quote_number_taken(quote_number):
-        # Kept (dismissed) so the email is not read again on the next run.
-        IncomingQuotation.objects.create(
-            **fields,
-            status=IncomingQuotation.STATUS_DISMISSED,
-            dismiss_reason=f"Already imported: quotation {quote_number}.",
-            reviewed_at=timezone.now(),
-        )
-        return OUTCOME_DUPLICATE_QUOTE, None
-
+    if not parsed["kind"]:
+        return OUTCOME_IGNORED, None
+    number = parsed["quote_number"][:100]
     client = match_client(parsed["client_name"], parsed["client_phone"], parsed["client_email"], subject)
     products = list(Product.objects.filter(isactive=True).select_related("model__brand"))
     lines = []
     for line in parsed["lines"]:
         product = match_product(line["description"], line.get("code", ""), products)
         lines.append({**line, "product": product.pk if product else None})
+    fields = {
+        **base,
+        "kind": parsed["kind"],
+        "quote_number": number,
+        "client_name": parsed["client_name"][:150],
+        "client_phone": parsed["client_phone"][:60],
+        "client_email": parsed["client_email"][:254],
+        "client": client,
+        "lines": lines,
+        "skipped_lines": parsed["skipped_lines"],
+    }
 
-    quotation = IncomingQuotation.objects.create(**fields, client=client, lines=lines)
-    wanted = _matched_lines(lines)
-    if client is None or not wanted:
-        quotation.problem = _problem(client, lines)
-        quotation.save(update_fields=("problem",))
+    # Only when every row was read and none is something to order.
+    if not lines and parsed["skipped_lines"] and not parsed["unread_lines"]:
+        quotation = IncomingQuotation.objects.create(**fields, status=IncomingQuotation.STATUS_NO_HARDWARE)
+        return OUTCOME_NOTHING, quotation
+
+    quotation = IncomingQuotation(**fields)
+    quotation.problem = _problem(quotation, client, lines, parsed["unread_lines"])[:300]
+    quotation.save()
+    if quotation.problem:
         return OUTCOME_PENDING, quotation
 
     try:
         with transaction.atomic():
             client_request = create_client_request(
-                lines=wanted,
+                lines=_matched_lines(lines),
                 client=client,
                 request_date=_request_date(received_at),
                 reference=subject[:200],
-                quotation_number=quote_number,
-                notes=_import_notes(lines),
+                quotation_number=number,
+                notes=IMPORT_NOTE + ".",
                 created_by=None,
             )
             _log_import(client_request, quotation, None)
@@ -195,7 +218,7 @@ def _remember_choices(quotation, client_request, lines, user):
 
 def _lock_pending(quotation):
     quotation = IncomingQuotation.objects.select_for_update().get(pk=quotation.pk)
-    if quotation.status != IncomingQuotation.STATUS_PENDING:
+    if quotation.status not in IncomingQuotation.OPEN_STATUSES:
         raise ValidationError("This quotation was already handled.")
     return quotation
 
@@ -235,6 +258,23 @@ def create_request_from_quotation(
     quotation.save(update_fields=("status", "client_request", "reviewed_by", "reviewed_at"))
     _remember_choices(quotation, client_request, lines, reviewed_by)
     return client_request
+
+
+@transaction.atomic
+def link_quotation_to_request(quotation, *, client_request, reviewed_by):
+    """The document belongs to an order that already exists: no new request."""
+    quotation = _lock_pending(quotation)
+    if quotation.client_id != client_request.client_id:
+        raise ValidationError("That order belongs to another client.")
+    if client_request.status not in ClientRequest.OPEN_STATUSES:
+        raise ValidationError("That order is no longer open.")
+    _log_import(client_request, quotation, reviewed_by)
+    quotation.status = IncomingQuotation.STATUS_APPROVED
+    quotation.client_request = client_request
+    quotation.reviewed_by = reviewed_by
+    quotation.reviewed_at = timezone.now()
+    quotation.save(update_fields=("status", "client_request", "reviewed_by", "reviewed_at"))
+    return quotation
 
 
 @transaction.atomic

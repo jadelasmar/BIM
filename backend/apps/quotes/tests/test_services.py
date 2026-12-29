@@ -22,11 +22,13 @@ from ..models import IncomingQuotation
 from ..services import (
     OUTCOME_CREATED,
     OUTCOME_DUPLICATE_MESSAGE,
-    OUTCOME_DUPLICATE_QUOTE,
+    OUTCOME_IGNORED,
+    OUTCOME_NOTHING,
     OUTCOME_PENDING,
     create_request_from_quotation,
     dismiss_quotation,
     import_quotation,
+    link_quotation_to_request,
 )
 from . import fixtures
 
@@ -124,13 +126,13 @@ class ImportQuotationTests(QuotationTestData):
         for line in quotation.lines:
             self.assertLessEqual(set(line), {"description", "quantity", "code", "product"})
 
-    def test_unmatched_lines_are_named_in_the_notes(self):
+    def test_an_unmatched_hardware_line_waits_for_review(self):
         text = fixtures.SECTIONED_TABLE.replace("Zebra DS22 Scanner ", "Epson receipt printer")
-        _outcome, quotation = self._import(text)
+        outcome, quotation = self._import(text)
 
-        request = quotation.client_request
-        self.assertEqual([line.product for line in request.lines.all()], [self.t2])
-        self.assertIn("Epson receipt printer x 3", request.notes)
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertIn("Epson receipt printer", quotation.problem)
+        self.assertFalse(ClientRequest.objects.exists())
 
     def test_lines_naming_the_same_product_are_added_up(self):
         text = "Quote No: 9\nCustomer: Acme Restaurants\nDescription   Qty   Price\nSunmi T2   2   1.00\nSunmi T2 POS   1   1.00\n"
@@ -169,21 +171,76 @@ class ImportQuotationTests(QuotationTestData):
         self.assertEqual(ClientRequest.objects.count(), 1)
         self.assertEqual(IncomingQuotation.objects.count(), 1)
 
-    def test_the_same_quote_number_from_another_email_is_kept_dismissed(self):
+    def test_the_same_number_from_another_email_waits_for_review(self):
         self._import(fixtures.SECTIONED_TABLE)
-        outcome, _quotation = self._import(fixtures.SECTIONED_TABLE, message_id="<m2@example>")
+        outcome, second = self._import(fixtures.SECTIONED_TABLE, message_id="<m2@example>")
 
-        self.assertEqual(outcome, OUTCOME_DUPLICATE_QUOTE)
-        self.assertEqual(ClientRequest.objects.count(), 1)
-        second = IncomingQuotation.objects.get(message_id="<m2@example>")
-        self.assertEqual(second.status, "dismissed")
-        self.assertIn("Already imported", second.dismiss_reason)
+        self.assertEqual((outcome, second.status), (OUTCOME_PENDING, "pending"))
+        self.assertIn(ClientRequest.objects.get().request_number, second.problem)
 
-    def test_a_quote_number_already_typed_on_a_request_is_not_imported(self):
-        ClientRequest.objects.create(client=self.acme, quotation_number="q-2026-0042")
-        outcome, _quotation = self._import(fixtures.SECTIONED_TABLE)
-        self.assertEqual(outcome, OUTCOME_DUPLICATE_QUOTE)
+    def test_a_full_number_typed_on_a_request_counts_as_the_same_number(self):
+        ClientRequest.objects.create(client=self.acme, quotation_number="QT26-7629.1-H")
+        outcome, quotation = self._import(fixtures.LAYOUT_ACCESSORIES.replace("1239", "7629"))
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertIn("26-7629 was already imported", quotation.problem)
+
+    def test_software_only_is_listed_as_nothing_to_order(self):
+        outcome, quotation = self._import(fixtures.INVOICE_SERVICES)
+        self.assertEqual(
+            (outcome, quotation.status, quotation.kind, quotation.quote_number),
+            (OUTCOME_NOTHING, "no_hardware", "invoice", "26-1234"),
+        )
+        self.assertFalse(ClientRequest.objects.exists())
+
+    def test_an_unreadable_row_is_never_nothing_to_order(self):
+        text = fixtures.INVOICE_SERVICES.replace("    Services            1     Integration", "    Hardware   Integration")
+        outcome, quotation = self._import(text)
+        self.assertEqual((outcome, quotation.status), (OUTCOME_PENDING, "pending"))
+        self.assertIn("could not be read", quotation.problem)
+
+    def test_another_pdf_is_ignored(self):
+        outcome, quotation = self._import("Delivery note\nParcel attached.")
+        self.assertEqual((outcome, quotation), (OUTCOME_IGNORED, None))
+        self.assertFalse(IncomingQuotation.objects.exists())
+
+
+class InvoiceAgainstOpenOrderTests(QuotationTestData):
+    def setUp(self):
+        super().setUp()
+        self.acme.name = "Sample Cafe"
+        self.acme.save()
+        self.printer = Product.objects.create(
+            descript="Xprinter XP-T80A Receipt Printer", category=self.t2.category, model=ProductModel.objects.create(brand=self.t2.model.brand, modelname="P80")
+        )
+        self.rolls = Product.objects.create(
+            descript="Thermal Receipt Rolls", category=self.t2.category, model=ProductModel.objects.create(brand=self.t2.model.brand, modelname="R80")
+        )
+        self.order = ClientRequest.objects.create(client=self.acme, quotation_number="26-7000")
+        self.order.lines.create(product=self.printer, quantity=2)
+        self.order.lines.create(product=self.rolls, quantity=10)
+
+    def test_the_invoice_waits_and_can_be_linked(self):
+        outcome, quotation = self._import(fixtures.INVOICE_HARDWARE)
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertIn(self.order.request_number, quotation.problem)
+
+        link_quotation_to_request(quotation, client_request=self.order, reviewed_by=self.user)
+
+        quotation.refresh_from_db()
+        self.assertEqual((quotation.status, quotation.client_request), ("approved", self.order))
         self.assertEqual(ClientRequest.objects.count(), 1)
+        self.assertTrue(RecordChange.objects.filter(record_id=self.order.pk, field_label="Source").exists())
+
+    def test_different_items_make_a_new_order(self):
+        self.order.lines.filter(product=self.rolls).delete()
+        outcome, _quotation = self._import(fixtures.INVOICE_HARDWARE)
+        self.assertEqual(outcome, OUTCOME_CREATED)
+
+    def test_only_an_order_of_the_same_client_can_be_linked(self):
+        self.order.lines.filter(product=self.rolls).delete()
+        _outcome, quotation = self._import(fixtures.INVOICE_HARDWARE.replace("Sample Cafe", "Somebody Else"))
+        with self.assertRaises(ValidationError):
+            link_quotation_to_request(quotation, client_request=self.order, reviewed_by=self.user)
 
 
 class ReviewTests(QuotationTestData):

@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from .pdf_text import PdfTextError, extract_pdf_text
-from .services import OUTCOME_CREATED, import_quotation
+from .services import OUTCOME_CREATED, OUTCOME_IGNORED, OUTCOME_NOTHING, import_quotation
 
 logger = logging.getLogger("apps.quotes.import")
 
@@ -46,13 +46,17 @@ def _import_one(mail, label, filename, data):
         return "failed", "", None
     if outcome == OUTCOME_CREATED:
         return "created", f"created {quotation.client_request.request_number}.", quotation
+    if outcome == OUTCOME_NOTHING:
+        return "no_hardware", "nothing to order (software or services only).", quotation
+    if outcome == OUTCOME_IGNORED:
+        return "ignored", "not a quotation or invoice.", None
     if quotation is not None:
         return "pending", f"waiting for review ({quotation.problem}).", quotation
     return "skipped", f"already imported ({outcome.replace('_', ' ')}).", None
 
 
 def import_email(mail):
-    """Imports every quotation PDF of one email; returns a result per PDF:
+    """Imports every PDF of one email; returns a result per PDF:
     {attachment, outcome, text, quotation_id, request_number}.
 
     The PDFs are kept all together or not at all: the next run skips an email

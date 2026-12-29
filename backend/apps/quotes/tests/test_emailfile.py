@@ -57,7 +57,7 @@ class ReadEmailFileTests(SimpleTestCase):
             (mail.message_id, mail.sender, mail.subject),
             ("<msg1@example>", "accounting@bimpos.example", "Quotation for Acme"),
         )
-        self.assertEqual(mail.attachments, [("Quotation Q-42.pdf", b"%PDF-1")])
+        self.assertEqual(mail.attachments, [("Quotation Q-42.pdf", b"%PDF-1"), ("Invoice 7.pdf", b"%PDF-2")])
         self.assertEqual(mail.received_at.year, 2026)
         self.assertTrue(fake.closed)
 

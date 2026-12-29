@@ -18,8 +18,9 @@ from .serializers import (
     CreateRequestFromQuotationSerializer,
     DismissQuotationSerializer,
     IncomingQuotationSerializer,
+    LinkQuotationSerializer,
 )
-from .services import dismiss_quotation
+from .services import dismiss_quotation, link_quotation_to_request
 from .suggestions import suggest_clients, suggest_products
 
 STATUS_FILTERS = {key for key, _label in IncomingQuotation.STATUS_CHOICES} | {"all"}
@@ -87,6 +88,26 @@ class IncomingQuotationCreateRequestAPIView(APIView):
         )
 
 
+class IncomingQuotationLinkRequestAPIView(APIView):
+    """Attaches a waiting document to the order that already asks for its items."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request, pk):
+        _require_perm(request.user, stock_constants.CHANGE_INCOMING_QUOTATION)
+        _require_perm(request.user, stock_constants.CHANGE_CLIENT_REQUEST)
+        quotation = get_object_or_404(IncomingQuotation, pk=pk)
+        serializer = LinkQuotationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            quotation = link_quotation_to_request(
+                quotation, client_request=serializer.validated_data["client_request"], reviewed_by=request.user
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return Response(IncomingQuotationSerializer(quotation).data)
+
+
 class IncomingQuotationDismissAPIView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -148,7 +169,7 @@ def _upload_rows(name, size, read):
     except Exception:
         return [_row(name, "failed", "Could not read this file.")]
     if mail is None or not mail.attachments:
-        return [_row(name, "ignored", "No quotation PDF in this email.")]
+        return [_row(name, "ignored", "No PDF in this email.")]
     try:
         results = import_email(mail)
     except Exception:

@@ -129,12 +129,12 @@ class ImportQuotationsCommandTests(QuotationTestData):
         self.assertIn("0 request(s) created", out)
 
     @override_settings(**IMAP_ON)
-    def test_only_accepted_senders_and_quotation_pdfs(self):
+    def test_only_accepted_senders_and_documents(self):
         fake = FakeImap(
             [
                 make_email("<other@example>", sender="someone@elsewhere.example"),
                 make_email("<lookalike@example>", sender=f"x{ACCOUNTING}"),
-                make_email("<invoice@example>", attachments=(("Invoice 7.pdf", fixtures.SECTIONED_TABLE),)),
+                make_email("<invoice@example>", attachments=(("scan.pdf", "Delivery note"),)),
                 make_email("<none@example>", attachments=()),
             ]
         )
@@ -255,11 +255,11 @@ class ImportFromFolderTests(QuotationTestData):
         self.assertEqual(ClientRequest.objects.count(), 1)
         self.assertIn("0 request(s) created", out)
 
-    def test_any_sender_is_accepted_but_only_quotation_pdfs(self):
+    def test_any_sender_is_accepted_but_only_documents(self):
         folder = self._folder_with(
             **{
                 "a.eml": make_email("<f2@example>", sender="someone@elsewhere.example"),
-                "b.eml": make_email("<f3@example>", attachments=(("Invoice 7.pdf", fixtures.SECTIONED_TABLE),)),
+                "b.eml": make_email("<f3@example>", attachments=(("scan.pdf", "Delivery note"),)),
             }
         )
 

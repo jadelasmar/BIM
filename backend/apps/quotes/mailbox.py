@@ -116,25 +116,15 @@ def _received_at(message):
     return value
 
 
-# "quotation", "quote", a quote number such as LB-Q-3985 or QT26-7635.1. An invoice
-# PDF has none of these in its name.
-QUOTATION_FILENAME = re.compile(r"quotation|quote|(?<![a-z0-9])[a-z]{1,4}-q-\d|^qt\d", re.IGNORECASE)
-
-
-def is_quotation_filename(filename):
-    return bool(QUOTATION_FILENAME.search((filename or "").strip()))
-
-
-def quotation_attachments(message):
-    """[(filename, bytes)] for PDF attachments whose name looks like a quotation's."""
+def pdf_attachments(message):
+    """[(filename, bytes)] for every PDF attachment; what a PDF is gets read from
+    its text, not its name."""
     found = []
     for part in message.walk():
         if part.is_multipart():
             continue
         filename = (part.get_filename() or "").strip()
         lowered = filename.lower()
-        if not is_quotation_filename(filename):
-            continue
         if not (lowered.endswith(".pdf") or part.get_content_type() == "application/pdf"):
             continue
         payload = part.get_payload(decode=True)
@@ -145,7 +135,7 @@ def quotation_attachments(message):
 
 def read_quotation_emails(client, folder, senders, since, skip_message_id=lambda key: False):
     """Yield QuotationEmail for mail in `folder` from one of `senders` since the
-    given date, with at least one quotation PDF. `skip_message_id(key)` is asked
+    given date, with at least one PDF. `skip_message_id(key)` is asked
     first from the headers alone, so known mail is never downloaded again."""
     _check(client.select(_quote_folder(folder), readonly=True), "open the folder")
     since_text = since.strftime("%d-%b-%Y")
@@ -168,7 +158,7 @@ def read_quotation_emails(client, folder, senders, since, skip_message_id=lambda
             continue
         body = _check(client.uid("FETCH", uid, "(BODY.PEEK[])"), "read a message")
         message = email.message_from_bytes(_fetched_bytes(body), policy=policy.default)
-        attachments = quotation_attachments(message)
+        attachments = pdf_attachments(message)
         if not attachments:
             continue
         yield QuotationEmail(

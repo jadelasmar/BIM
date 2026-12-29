@@ -12,6 +12,11 @@ urlpatterns = [
         name="api_incoming_quotation_create_request",
     ),
     path(
+        "incoming/<int:pk>/link-request/",
+        api_views.IncomingQuotationLinkRequestAPIView.as_view(),
+        name="api_incoming_quotation_link_request",
+    ),
+    path(
         "incoming/<int:pk>/dismiss/",
         api_views.IncomingQuotationDismissAPIView.as_view(),
         name="api_incoming_quotation_dismiss",

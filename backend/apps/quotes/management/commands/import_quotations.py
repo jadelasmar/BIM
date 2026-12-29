@@ -48,7 +48,7 @@ class Command(BaseCommand):
         self.stdout.write(text)
 
     def _read_folder(self, folder, counts):
-        """QuotationEmail for each saved .eml or .msg file with a quotation PDF."""
+        """QuotationEmail for each saved .eml or .msg file with a PDF."""
         path = Path(folder)
         if not path.is_dir():
             raise CommandError(f"Folder not found: {folder}")
@@ -66,12 +66,12 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if options.get("from_folder"):
-            counts = {"created": 0, "pending": 0, "skipped": 0, "failed": 0}
+            counts = dict.fromkeys(("created", "pending", "no_hardware", "ignored", "skipped", "failed"), 0)
             for mail in self._read_folder(options["from_folder"], counts):
                 self._import_mail(mail, counts)
             self._say(
                 "Quotation import (folder): {created} request(s) created, {pending} waiting for review, "
-                "{skipped} already imported, {failed} failed.".format(**counts)
+                "{no_hardware} with nothing to order, {skipped} already imported, {failed} failed.".format(**counts)
             )
             return
         config = ImapSettings.from_settings()
@@ -85,7 +85,7 @@ class Command(BaseCommand):
             )
 
         since = timezone.localdate() - timedelta(days=max(options["days"], 1))
-        counts = {"created": 0, "pending": 0, "skipped": 0, "failed": 0}
+        counts = dict.fromkeys(("created", "pending", "no_hardware", "ignored", "skipped", "failed"), 0)
         try:
             client = self.imap_factory(config.host, config.port)
         except OSError as exc:
@@ -109,7 +109,7 @@ class Command(BaseCommand):
                 pass
         self._say(
             "Quotation import: {created} request(s) created, {pending} waiting for review, "
-            "{skipped} already imported, {failed} failed.".format(**counts)
+            "{no_hardware} with nothing to order, {skipped} already imported, {failed} failed.".format(**counts)
         )
 
     def _import_mail(self, mail, counts):

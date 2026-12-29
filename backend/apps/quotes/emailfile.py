@@ -14,9 +14,8 @@ from .mailbox import (
     QuotationEmail,
     _received_at,
     _sender_address,
-    is_quotation_filename,
     message_key,
-    quotation_attachments,
+    pdf_attachments,
 )
 
 MAX_EMAIL_FILE_BYTES = 25 * 1024 * 1024
@@ -38,7 +37,7 @@ def _read_eml(data):
         sender=_sender_address(message),
         subject=_clean(message.get("Subject", "")),
         received_at=_received_at(message),
-        attachments=quotation_attachments(message),
+        attachments=pdf_attachments(message),
     )
 
 
@@ -88,7 +87,7 @@ def _read_msg(data):
         for attachment in msg.attachments:
             name = (getattr(attachment, "longFilename", None) or getattr(attachment, "shortFilename", None) or "").strip()
             content = getattr(attachment, "data", None)
-            if not (is_quotation_filename(name) and name.lower().endswith(".pdf")):
+            if not name.lower().endswith(".pdf"):
                 continue
             if isinstance(content, (bytes, bytearray)) and content:
                 attachments.append((name, bytes(content)))

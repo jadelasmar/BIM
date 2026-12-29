@@ -6,7 +6,7 @@ from apps.stock.models import Client, ClientRequest, Product
 
 
 class IncomingQuotation(models.Model):
-    """One quotation PDF read from accounting's email by `import_quotations`.
+    """One quotation or sales invoice PDF read from accounting's email by `import_quotations`.
 
     Kept for every email handled, so a message or quote number is never read
     twice. Holds what was read from the PDF without any price: the PDF itself is
@@ -17,11 +17,18 @@ class IncomingQuotation(models.Model):
     STATUS_PENDING = "pending"
     STATUS_APPROVED = "approved"
     STATUS_DISMISSED = "dismissed"
+    STATUS_NO_HARDWARE = "no_hardware"
     STATUS_CHOICES = [
         (STATUS_PENDING, "Waiting for review"),
         (STATUS_APPROVED, "Request created"),
         (STATUS_DISMISSED, "Dismissed"),
+        (STATUS_NO_HARDWARE, "Nothing to order"),
     ]
+    # Still waiting for, or open to, a person's decision.
+    OPEN_STATUSES = (STATUS_PENDING, STATUS_NO_HARDWARE)
+    KIND_QUOTATION = "quotation"
+    KIND_INVOICE = "invoice"
+    KIND_CHOICES = [(KIND_QUOTATION, "Quotation"), (KIND_INVOICE, "Invoice")]
 
     message_id = models.CharField("Message-ID", max_length=500, db_index=True)
     attachment_name = models.CharField(max_length=255)
@@ -29,7 +36,10 @@ class IncomingQuotation(models.Model):
     subject = models.CharField(max_length=300, blank=True)
     received_at = models.DateTimeField(blank=True, null=True)
 
-    quote_number = models.CharField("Quotation #", max_length=100, blank=True, db_index=True)
+    # Empty when the PDF could not be read.
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, blank=True)
+    # The short Number: "26-7629", "26-1093", "3985".
+    quote_number = models.CharField("Number", max_length=100, blank=True, db_index=True)
     client_name = models.CharField(max_length=150, blank=True)
     client_phone = models.CharField(max_length=60, blank=True)
     client_email = models.CharField(max_length=254, blank=True)
