@@ -108,7 +108,9 @@ def _problem(quotation, client, lines, unread):
     if where is not None:
         return f"Number {number} was already imported" + (f" ({where})." if where else ".")
     if unread:
-        return f"{unread} table {'row' if unread == 1 else 'rows'} could not be read; check the PDF."
+        count = f"{len(unread)} table {'row' if len(unread) == 1 else 'rows'} could not be read"
+        shown = "; ".join(f"\u201c{row}\u201d" for row in unread if row)
+        return f"{count}: {shown}" if shown else f"{count}; check the PDF."
     if not lines:
         return "No lines were read from the PDF."
     if not number:
@@ -178,7 +180,7 @@ def import_quotation(
         return OUTCOME_NOTHING, quotation
 
     quotation = IncomingQuotation(**fields)
-    quotation.problem = _problem(quotation, client, lines, parsed["unread_lines"])[:300]
+    quotation.problem = _problem(quotation, client, lines, parsed["unread_rows"])[:300]
     quotation.save()
     if quotation.problem:
         return OUTCOME_PENDING, quotation

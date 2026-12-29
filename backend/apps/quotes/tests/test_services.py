@@ -196,7 +196,7 @@ class ImportQuotationTests(QuotationTestData):
         text = fixtures.INVOICE_SERVICES.replace("    Services            1     Integration", "    Hardware   Integration")
         outcome, quotation = self._import(text)
         self.assertEqual((outcome, quotation.status), (OUTCOME_PENDING, "pending"))
-        self.assertIn("could not be read", quotation.problem)
+        self.assertIn("could not be read: \u201c", quotation.problem)
 
     def test_another_pdf_is_ignored(self):
         outcome, quotation = self._import("Delivery note\nParcel attached.", attachment_name="note.pdf")

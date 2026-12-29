@@ -32,6 +32,12 @@ class AliasMatchingTests(QuotationTestData):
         Client.objects.create(name="Beta")
         self.assertIsNone(match_client("Unknown", subject="Joe and the Betamax order"))
 
+    def test_the_company_in_the_subject_wins_over_the_printed_name(self):
+        # The printed name can be a contact person who is also a client.
+        self.assertEqual(match_client("Acme Restaurants", subject="Quotation for Beta Cafe"), self.beta)
+        QuotationAlias.objects.create(kind="client", text="georges", client=self.acme)
+        self.assertEqual(match_client("Georges", subject="Quotation for Beta Cafe"), self.beta)
+
     def test_two_clients_in_the_subject_stay_unmatched(self):
         self.assertIsNone(match_client("Unknown", subject="Acme Restaurants and Beta Cafe"))
 

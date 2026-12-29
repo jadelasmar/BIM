@@ -451,10 +451,19 @@ def _section_of(line):
     return None
 
 
+def _row_text(line):
+    """An unread row's wording for the review page, with every price taken out."""
+    tokens = [token for token in line.split() if not (_is_price(token) or token.lower() in CURRENCY_TOKENS)]
+    # Whole-number prices sit at the end of the row and look like any number.
+    while tokens and tokens[-1].replace(",", "").isdigit():
+        tokens.pop()
+    return " ".join(tokens)[:80]
+
+
 def _read_lines(lines, header_index, header):
     """(stock rows, skipped count) from the table under the header, or from every
     price-carrying row when no header was found."""
-    rows, skipped, unread = [], 0, 0
+    rows, skipped, unread = [], 0, []
     section = None
     previous = None
     in_table = header is not None
@@ -477,7 +486,7 @@ def _read_lines(lines, header_index, header):
             category = _category_row(line)
             if category is None:
                 if _has_price(line):
-                    unread += 1  # a priced row of a kind not understood
+                    unread.append(_row_text(line))  # a priced row of a kind not understood
                 continue  # a description line under a row, a page footer
             name, row = category
             if not STOCK_CATEGORIES.match(name):
@@ -485,7 +494,7 @@ def _read_lines(lines, header_index, header):
             elif row is not None:
                 rows.append(row)
             else:
-                unread += 1
+                unread.append(_row_text(line))
             continue
         if ended:
             continue
@@ -509,7 +518,7 @@ def _read_lines(lines, header_index, header):
             row = _row_from_tokens(line, need_price=True)
         if row is None:
             if in_table and _has_price(line) and not TABLE_END.match(line.strip()) and "subtotal" not in line.lower():
-                unread += 1
+                unread.append(_row_text(line))
                 previous = None
                 continue
             # A wrapped description continues the line above it.
@@ -546,9 +555,9 @@ def _read_invoice(lines):
         if INVOICE_HEADER.match(line):
             header = index
             break
-    rows, skipped, unread = [], 0, 0
+    rows, skipped, unread = [], 0, []
     if header is None:
-        return client, label, header, rows, skipped, 1
+        return client, label, header, rows, skipped, [""]
     ended = False
     for line in lines[header + 1 :]:
         text = line.strip()
@@ -567,7 +576,7 @@ def _read_invoice(lines):
         if quantity is not None:
             description = _clean_description(" ".join(_strip_trailing_prices(cells[2].split())[0]))
         if not description:
-            unread += 1
+            unread.append(_row_text(line))
         elif NON_STOCK_TYPES.match(cells[0]):
             skipped += 1
         else:
@@ -627,5 +636,6 @@ def parse_quotation_text(text):
         "client_email": _contact(EMAIL, lines, client_index, end),
         "lines": rows,
         "skipped_lines": skipped,
-        "unread_lines": unread,
+        "unread_lines": len(unread),
+        "unread_rows": unread,
     }

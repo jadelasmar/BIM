@@ -62,11 +62,14 @@ def _client_named_in(subject, clients):
 
 
 def match_client(name="", phone="", email="", subject=""):
-    """A remembered alias of the name (or subject), else exact name, else email,
-    else phone, else a client named in the subject; None unless exactly one."""
+    """The company in the email's title first (a remembered choice for that
+    title, else a client named in it): the printed name is often a person. Then
+    the printed name (remembered or exact), email, phone. None unless exactly one."""
     clients = Client.objects.filter(isactive=True)
-    found = _alias_target(QuotationAlias.KIND_CLIENT, name, "client") or _alias_target(
-        QuotationAlias.KIND_CLIENT, subject, "client"
+    found = (
+        _alias_target(QuotationAlias.KIND_CLIENT, subject, "client")
+        or _client_named_in(subject, clients)
+        or _alias_target(QuotationAlias.KIND_CLIENT, name, "client")
     )
     if found:
         return found
@@ -85,7 +88,7 @@ def match_client(name="", phone="", email="", subject=""):
         found = _only(client for client in clients.exclude(phone="") if _phone_keys(client.phone) & keys)
         if found:
             return found
-    return _client_named_in(subject, clients)
+    return None
 
 
 def _contains_words(haystack, needle):

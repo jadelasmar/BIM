@@ -122,6 +122,7 @@ class ParseQuotationTextTests(SimpleTestCase):
                         "lines": [],
                         "skipped_lines": 0,
                         "unread_lines": 0,
+                        "unread_rows": [],
                     },
                 )
 
@@ -234,6 +235,12 @@ class NothingIsDroppedTests(SimpleTestCase):
         ):
             with self.subTest(row=row):
                 self.assertGreater(self._qt(row)["unread_lines"], 0)
+
+    def test_an_unread_row_is_returned_without_its_prices(self):
+        result = self._qt("Printers            Epson TM-T20            1            55.00            $ 55.00")
+        self.assertEqual(result["unread_rows"], ["Printers Epson TM-T20"])
+        result = self._qt("Hardware            Xprinter 3            1            135            405")
+        self.assertEqual(result["unread_rows"], ["Hardware Xprinter"])
 
     def test_a_row_after_a_page_total_is_still_read(self):
         text = fixtures.INVOICE_SERVICES + (
