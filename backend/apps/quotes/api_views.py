@@ -156,7 +156,7 @@ def _row(file, outcome, message, quotation=None, request_number=None):
     }
 
 
-def _upload_rows(name, size, read):
+def _upload_rows(name, size, read, replace_dismissed=False):
     """Result rows for one uploaded file; `read()` gives its bytes. Never raises."""
     if not name.lower().endswith((".msg", ".eml")):
         return [_row(name, "ignored", "Not an .eml or .msg email file.")]
@@ -171,7 +171,7 @@ def _upload_rows(name, size, read):
     if mail is None or not mail.attachments:
         return [_row(name, "ignored", "No PDF in this email.")]
     try:
-        results = import_email(mail)
+        results = import_email(mail, replace_dismissed=replace_dismissed)
     except Exception:
         logger.exception("Quotation upload failed for %s", name)
         return [_row(name, "failed", OUTCOME_MESSAGES["failed"])]
@@ -181,6 +181,8 @@ def _upload_rows(name, size, read):
         message = result["text"] or OUTCOME_MESSAGES["failed"]
         if result["rolled_back"] and result["outcome"] != "failed":
             message = "Not kept because another PDF in this email failed; upload it again."
+        if result["dismissed"] and not result["rolled_back"]:
+            outcome, message = "dismissed", "dismissed before. Remove that entry and add it as new?"
         rows.append(
             {
                 **_row(name, outcome, f"{result['attachment']}: {message}", result["quotation_id"], result["request_number"]),
@@ -205,7 +207,8 @@ class IncomingQuotationUploadAPIView(APIView):
             raise serializers.ValidationError({"files": "Choose at least one email file."})
         if len(files) > MAX_UPLOAD_FILES:
             raise serializers.ValidationError({"files": f"At most {MAX_UPLOAD_FILES} files at a time."})
+        replace = request.data.get("replace_dismissed") == "1"
         results = []
         for upload in files:
-            results.extend(_upload_rows(upload.name or "", upload.size, upload.read))
+            results.extend(_upload_rows(upload.name or "", upload.size, upload.read, replace))
         return Response({"results": results})

@@ -8,7 +8,7 @@ export function QuotationDropZone({ data, onUploaded }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
   const { showSuccess, showError } = useToast();
-  const { upload, uploading, results, clearResults } = useQuotationUpload(data, {
+  const { upload, addAsNew, uploading, results, clearResults } = useQuotationUpload(data, {
     onDone: (items) => {
       showSuccess(`${items.length} ${items.length === 1 ? "email" : "emails"} processed.`);
       onUploaded();
@@ -57,6 +57,11 @@ export function QuotationDropZone({ data, onUploaded }) {
                   <Badge status={status}>{label}</Badge>
                   <span className="min-w-0 break-all text-zinc-300">{result.file}</span>
                   {result.message ? <span className="text-xs text-zinc-500">{result.message}</span> : null}
+                  {result.outcome === "dismissed" ? (
+                    <Button type="button" variant="outline" disabled={uploading} onClick={() => addAsNew(result.file)}>
+                      Add as new
+                    </Button>
+                  ) : null}
                 </li>
               );
             })}

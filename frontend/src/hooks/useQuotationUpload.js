@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { firstApiError } from "../utils/apiErrors";
 
 export const UPLOAD_EXTENSIONS = [".msg", ".eml"];
@@ -11,6 +11,8 @@ export function uploadOutcomeLabel(result) {
       return [result.request_number ? `Request created ${result.request_number}` : "Request created", "approved"];
     case "pending":
       return ["Waiting for review", "pending"];
+    case "dismissed":
+      return ["Dismissed before", "pending"];
     case "skipped":
       return ["Already imported", "dismissed"];
     case "no_hardware":
@@ -34,6 +36,21 @@ export function pickEmailFiles(fileList) {
 export function useQuotationUpload(data, { onDone, onError }) {
   const [uploading, setUploading] = useState(false);
   const [results, setResults] = useState([]);
+  const sent = useRef([]); // kept so a dismissed one can be sent again
+
+  async function send(files, replaceDismissed) {
+    const body = new FormData();
+    files.forEach((file) => body.append("files", file));
+    if (replaceDismissed) body.append("replace_dismissed", "1");
+    const response = await fetch(data.api.incomingQuotationUpload, {
+      method: "POST",
+      headers: { "X-CSRFToken": data.csrfToken },
+      body
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(firstApiError(payload) || "Could not upload the emails.");
+    return payload.results || [];
+  }
 
   async function upload(fileList) {
     const { files } = pickEmailFiles(fileList);
@@ -41,19 +58,12 @@ export function useQuotationUpload(data, { onDone, onError }) {
       onError("Drop .msg or .eml emails saved from Outlook.");
       return;
     }
-    const body = new FormData();
-    files.forEach((file) => body.append("files", file));
+    sent.current = files;
     setUploading(true);
     try {
-      const response = await fetch(data.api.incomingQuotationUpload, {
-        method: "POST",
-        headers: { "X-CSRFToken": data.csrfToken },
-        body
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(firstApiError(payload) || "Could not upload the emails.");
-      setResults(payload.results || []);
-      onDone(payload.results || []);
+      const rows = await send(files, false);
+      setResults(rows);
+      onDone(rows);
     } catch (uploadError) {
       onError(uploadError.message);
     } finally {
@@ -61,5 +71,21 @@ export function useQuotationUpload(data, { onDone, onError }) {
     }
   }
 
-  return { upload, uploading, results, clearResults: () => setResults([]) };
+  // Sends one file again, removing the entry dismissed before.
+  async function addAsNew(name) {
+    const files = sent.current.filter((file) => file.name === name);
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      const rows = await send(files, true);
+      setResults((current) => [...rows, ...current.filter((row) => row.file !== name)]);
+      onDone(rows);
+    } catch (uploadError) {
+      onError(uploadError.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return { upload, addAsNew, uploading, results, clearResults: () => setResults([]) };
 }

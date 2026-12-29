@@ -33,6 +33,24 @@ class UploadTests(QuotationTestData):
     def _upload(self, *files):
         return self.client.post(URL, {"files": [SimpleUploadedFile(name, data) for name, data in files]})
 
+    def test_a_dismissed_email_can_be_added_again_as_new(self):
+        mail = make_email("<again@example>")
+        self._upload(("q.eml", mail))
+        IncomingQuotation.objects.update(status=IncomingQuotation.STATUS_DISMISSED, client_request=None)
+
+        [row] = self._upload(("q.eml", mail)).json()["results"]
+        self.assertEqual(row["outcome"], "dismissed")
+
+        response = self.client.post(URL, {"files": [SimpleUploadedFile("q.eml", mail)], "replace_dismissed": "1"})
+        [row] = response.json()["results"]
+        self.assertNotIn(row["outcome"], ("dismissed", "skipped", "failed"))
+        self.assertEqual(IncomingQuotation.objects.exclude(status="dismissed").count(), 1)
+        self.assertEqual(IncomingQuotation.objects.count(), 1)
+
+        # One that was not dismissed is never replaced.
+        response = self.client.post(URL, {"files": [SimpleUploadedFile("q.eml", mail)], "replace_dismissed": "1"})
+        self.assertEqual([row["outcome"] for row in response.json()["results"]], ["skipped"])
+
     def test_eml_upload_creates_the_request(self):
         response = self._upload(("q.eml", make_email("<up1@example>")))
 

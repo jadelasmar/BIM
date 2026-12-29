@@ -6,6 +6,7 @@ import logging
 from django.conf import settings
 from django.db import IntegrityError, transaction
 
+from .models import IncomingQuotation
 from .pdf_text import PdfTextError, extract_pdf_text
 from .services import OUTCOME_CREATED, OUTCOME_IGNORED, OUTCOME_NOTHING, import_quotation
 
@@ -56,9 +57,11 @@ def _import_one(mail, label, filename, data):
     return "skipped", f"already imported ({outcome.replace('_', ' ')}).", None
 
 
-def import_email(mail):
+def import_email(mail, replace_dismissed=False):
     """Imports every PDF of one email; returns a result per PDF:
-    {attachment, outcome, text, quotation_id, request_number}.
+    {attachment, outcome, text, quotation_id, request_number, dismissed}.
+    `dismissed` marks a skipped PDF that was dismissed before; with
+    `replace_dismissed` that entry is removed and the PDF is read as new.
 
     The PDFs are kept all together or not at all: the next run skips an email
     it already knows, so if one PDF fails the others are rolled back and the
@@ -73,6 +76,14 @@ def import_email(mail):
             if seen[filename] > 1:
                 filename = f"({seen[filename]}) {filename}"
             label = f"{mail.message_id} {filename}"
+            earlier = IncomingQuotation.objects.filter(
+                message_id=mail.message_id,
+                attachment_name=filename[:255],
+                status=IncomingQuotation.STATUS_DISMISSED,
+                client_request__isnull=True,
+            )
+            if replace_dismissed:
+                earlier.delete()  # inside the transaction: back if the read fails
             outcome, text, quotation = _import_one(mail, label, filename, data)
             request_number = None
             if quotation is not None and quotation.client_request_id:
@@ -85,6 +96,7 @@ def import_email(mail):
                     "quotation_id": quotation.pk if quotation is not None else None,
                     "request_number": request_number,
                     "rolled_back": False,
+                    "dismissed": outcome == "skipped" and earlier.exists(),
                 }
             )
         if any(result["outcome"] == "failed" for result in results):
