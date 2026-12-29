@@ -67,7 +67,7 @@ export function ClientRequestTable({ records, groups, showClient = true, loading
                     <td data-label="Reference" className="px-4 py-4 text-zinc-300">
                       {record.reference || "-"}
                       {record.quotation_number ? (
-                        <span className="mt-1 block text-xs text-zinc-400">Quotation <span className="font-mono">{record.quotation_number}</span></span>
+                        <span className="mt-1 block text-xs text-zinc-400">No. <span className="font-mono">{record.quotation_number}</span></span>
                       ) : null}
                     </td>
                     <td data-label="Products" className="px-4 py-4 text-zinc-300">

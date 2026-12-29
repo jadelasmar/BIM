@@ -12,7 +12,7 @@ const LABELS = {
   updaters: "Updaters",
   "client-returns": "Client returns",
   "client-requests": "Client requests",
-  "incoming-quotations": "Incoming quotations",
+  "incoming-quotations": "Incoming documents",
   pending: "Pending actions",
   inventory: "Inventory",
   products: "Products",

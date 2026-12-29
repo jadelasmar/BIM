@@ -98,8 +98,8 @@ export function CreateClientRequestPage({ data }) {
                   options={partyLookups.clients}
                   onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
                 />
-                <Field label="Quotation #">
-                  <TextInput value={form.quotationNumber} onChange={(value) => updateField("quotationNumber", value)} placeholder="Our quotation's number" />
+                <Field label="Number">
+                  <TextInput value={form.quotationNumber} onChange={(value) => updateField("quotationNumber", value)} placeholder="Quotation or invoice number" />
                 </Field>
                 <Field label="Reference">
                   <TextInput value={form.reference} onChange={(value) => updateField("reference", value)} placeholder="For example the email subject" />
@@ -122,7 +122,7 @@ export function CreateClientRequestPage({ data }) {
             <dl className="divide-y divide-nexus-line p-4">
               <DetailRow label="Request Date" value={form.requestDate ? formatDate(form.requestDate) : "-"} />
               <DetailRow label="Client" value={<>{clientName || "-"} <ClientMarkers id={form.client} /></>} strong />
-              <DetailRow label="Quotation #" value={form.quotationNumber || "-"} />
+              <DetailRow label="Number" value={form.quotationNumber || "-"} />
               <DetailRow label="Reference" value={form.reference || "-"} />
               <DetailRow label="Notes" value={form.notes || "-"} />
               <DetailRow label="Products" value={lines.length} strong />

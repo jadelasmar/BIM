@@ -124,7 +124,7 @@ export function OrdersBoardPage({ data }) {
           className="flex-1"
           value={filters.query}
           onChange={(event) => setFilter("query", event.target.value)}
-          placeholder="Search order, client, quotation, PO, invoice, product or serial..."
+          placeholder="Search order, client, number, PO, invoice, product or serial..."
         />
         <div className="lg:w-64">
           <SearchableCreatableSelect
@@ -307,7 +307,7 @@ function OrderCard({ record, permissions, onOpen }) {
       </p>
       {record.quotation_number ? (
         <p className="mt-1 text-xs text-zinc-400">
-          Quotation <span className="font-mono text-zinc-300">{record.quotation_number}</span>
+          No. <span className="font-mono text-zinc-300">{record.quotation_number}</span>
         </p>
       ) : null}
       <p className="mt-2 line-clamp-2 text-sm text-zinc-300">{itemSummary(record)}</p>

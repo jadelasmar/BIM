@@ -95,7 +95,7 @@ export function ClientRequestsPage({ data }) {
           {data.permissions?.canViewIncomingQuotations ? (
             <Button as="a" href={data.routes.incomingQuotations}>
               <Icon name="inbox" className="h-4 w-4" />
-              Incoming Quotations
+              Incoming Documents
             </Button>
           ) : null}
           {canCreate ? (
@@ -114,7 +114,7 @@ export function ClientRequestsPage({ data }) {
               className="md:flex-1"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search number, client, reference, quotation, supplier, or PO number..."
+              placeholder="Search request, client, reference, number, supplier, or PO number..."
             />
             <div className="md:w-48">
               <SelectInput value={clientFilter} onChange={setClientFilter} options={optionsFor("client", "client_name", clientFilter, "Selected client").map(([id, name]) => [id, clientNameWithMarkers(name, id)])} placeholder="All clients" />

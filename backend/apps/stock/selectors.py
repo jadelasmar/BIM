@@ -1800,7 +1800,7 @@ def global_search(user, query, limit=GLOBAL_SEARCH_RESULT_LIMIT):
         page = reverse("operations_incoming_quotations")
         group = _search_group(
             "incoming_quotations",
-            "Incoming Quotations",
+            "Incoming Documents",
             matches,
             lambda quotation: {
                 "id": quotation.pk,

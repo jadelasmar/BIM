@@ -2847,7 +2847,7 @@ CLIENT_REQUEST_HISTORY_FIELDS = (
     ("request_date", "Request date"),
     ("client", "Client"),
     ("reference", "Reference"),
-    ("quotation_number", "Quotation #"),
+    ("quotation_number", "Number"),
     ("handled_by", "Handled by"),
     ("status", "Stage"),
     ("po_sent_date", "PO sent date"),

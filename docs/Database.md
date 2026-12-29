@@ -526,6 +526,8 @@ Rules:
 
 ### IncomingQuotation (`apps.quotes`, app label `bim_quotes`)
 
+Migration `bim_quotes.0003` adds `kind` (`quotation`, `invoice`, empty when unreadable) and the status `no_hardware`; `quote_number` is the short Number. `ClientRequest.quotation_number` is labelled **Number** (`bim_stock.0059`).
+
 One quotation PDF read from accounting's email by `import_quotations`. Migration `bim_quotes.0001_incoming_quotation` (depends on `bim_stock.0054`). It holds **no prices and no PDF**: only what was read from the text.
 
 Fields:

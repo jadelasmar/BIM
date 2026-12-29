@@ -1714,8 +1714,8 @@ class ClientRequest(models.Model):
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="requests")
     request_date = models.DateField(default=timezone.localdate)
     reference = models.CharField(max_length=200, blank=True)
-    # Our quotation's number, a reference only: no amounts are kept.
-    quotation_number = models.CharField("Quotation #", max_length=100, blank=True)
+    # The quotation's or invoice's short number, a reference only: no amounts are kept.
+    quotation_number = models.CharField("Number", max_length=100, blank=True)
     handled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

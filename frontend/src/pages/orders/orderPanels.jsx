@@ -167,7 +167,7 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
         {reply ? (
           <section aria-label="Ask accounting for the PO">
             <h3 className="mb-2 text-sm font-semibold text-white">Ask accounting for the PO</h3>
-            <p className="mb-2 text-sm text-zinc-400">Replies to accounting's quotation email ({record.source_email.sender}).</p>
+            <p className="mb-2 text-sm text-zinc-400">Replies to accounting's email ({record.source_email.sender}).</p>
             <ShareActions subject={reply.subject} body={reply.body} email={reply.to} copyLabel="Reply text copied." />
           </section>
         ) : null}

@@ -287,7 +287,7 @@ export function ClientRequestEditPanel({ data, record, busy, onSave, onCancel })
           loading={partyLookups.clients === NOT_LOADED}
           onCreate={pendingNamedPartyCreator(partyLookups.clients, partyLookups.setClients)}
         />
-        <Field label="Quotation #">
+        <Field label="Number">
           <TextInput value={form.quotationNumber} onChange={(value) => updateField("quotationNumber", value)} />
         </Field>
         <Field label="Reference">

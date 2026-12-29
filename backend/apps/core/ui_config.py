@@ -20,7 +20,7 @@ UI_TOKENS = {
         "tone": "orange",
     },
     "incoming_quotations": {
-        "name": "Incoming Quotations",
+        "name": "Incoming Documents",
         "icon": "inbox",
         "tone": "orange",
     },

@@ -194,7 +194,7 @@ export function ClientRequestDetailPage({ data }) {
               <dl className="mt-4 divide-y divide-nexus-line">
                 <DetailRow label="Request Date" value={formatDate(record.request_date)} />
                 <DetailRow label="Client" strong value={<EntityLink href={`/clients/${record.client}/`}>{record.client_name}</EntityLink>} />
-                <DetailRow label="Quotation #" value={record.quotation_number || "-"} />
+                <DetailRow label="Number" value={record.quotation_number || "-"} />
                 <DetailRow label="Reference" value={record.reference || "-"} />
                 <DetailRow label="Notes" value={record.notes || "-"} />
                 {isCancelled ? <DetailRow label="Cancelled" value={formatDate(record.cancelled_at)} /> : null}

@@ -12,6 +12,7 @@ import { QuotationReviewForm } from "./incomingQuotationReview";
 const QUOTATION_FILTERS = [
   ["pending", "Waiting for review"],
   ["approved", "Request created"],
+  ["no_hardware", "Nothing to order"],
   ["dismissed", "Dismissed"],
   ["all", "All"]
 ];
@@ -23,6 +24,26 @@ function QuotationRow({ data, quotation, canReview, partyLookups, products, onCh
   const [busy, setBusy] = useState(false);
   const { showSuccess, showError } = useToast();
   const pending = quotation.status === "pending";
+  // "Nothing to order" stays open to review in case the reader got it wrong.
+  const open = pending || quotation.status === "no_hardware";
+  const match = quotation.matching_request;
+
+  async function link() {
+    setBusy(true);
+    try {
+      await sendClientRequest(
+        data,
+        data.api.incomingQuotationLinkRequest.replace("{id}", quotation.id),
+        { client_request: match.id },
+        "Could not link the order."
+      );
+      showSuccess(`Linked to ${match.request_number}.`);
+      onChanged();
+    } catch (linkError) {
+      showError(linkError.message);
+      setBusy(false);
+    }
+  }
 
   async function dismiss() {
     setBusy(true);
@@ -31,9 +52,9 @@ function QuotationRow({ data, quotation, canReview, partyLookups, products, onCh
         data,
         data.api.incomingQuotationDismiss.replace("{id}", quotation.id),
         { reason },
-        "Could not dismiss the quotation."
+        "Could not dismiss the document."
       );
-      showSuccess(`Quotation ${quotation.quote_number || quotation.attachment_name} dismissed.`);
+      showSuccess(`${quotation.quote_number || quotation.attachment_name} dismissed.`);
       onChanged();
     } catch (dismissError) {
       showError(dismissError.message);
@@ -50,15 +71,21 @@ function QuotationRow({ data, quotation, canReview, partyLookups, products, onCh
               {quotation.quote_number || quotation.attachment_name}
             </h2>
             <Badge status={quotation.status}>{quotation.status_label}</Badge>
+            {quotation.kind ? <span className="text-xs text-zinc-500">{quotation.kind === "invoice" ? "Invoice" : "Quotation"}</span> : null}
           </div>
           <p className="mt-1 text-xs text-zinc-400">
             Received {formatDate(quotation.received_at || quotation.created_at)}
             {quotation.subject ? `, "${quotation.subject}"` : ""}
           </p>
         </div>
-        {pending && canReview && !reviewing && !dismissing ? (
+        {open && canReview && !reviewing && !dismissing ? (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="primary" onClick={() => setReviewing(true)}>
+            {match ? (
+              <Button type="button" variant="primary" disabled={busy} onClick={link}>
+                Link to {match.request_number}
+              </Button>
+            ) : null}
+            <Button type="button" variant={pending && !match ? "primary" : undefined} onClick={() => setReviewing(true)}>
               Create request
             </Button>
             <Button type="button" onClick={() => setDismissing(true)}>
@@ -170,7 +197,7 @@ export function IncomingQuotationsPage({ data }) {
   const params = new URLSearchParams({ status, ...(query.trim() ? { q: query.trim() } : {}) });
   const { value, loading, error } = useUpgradeResource(
     `${data.api.incomingQuotations}?${params}`,
-    "Could not load the incoming quotations.",
+    "Could not load the incoming documents.",
     reloadKey
   );
   const partyLookups = usePartyLookups(data, { clients: true, enabled: canReview });
@@ -196,9 +223,9 @@ export function IncomingQuotationsPage({ data }) {
     <Shell data={data}>
       <header className="mb-5 flex flex-col gap-4 border-b border-nexus-line pb-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="bim-page-title">Incoming Quotations</h1>
+          <h1 className="bim-page-title">Incoming Documents</h1>
           <p className="bim-page-description">
-            Quotations accounting emailed. Matched ones became requests on their own; these need the client or products picked.
+            Quotations and invoices from accounting. Recognised ones became requests on their own; the rest wait for you.
           </p>
         </div>
         <Button as="a" href={data.routes.clientRequests}>
@@ -214,7 +241,7 @@ export function IncomingQuotationsPage({ data }) {
             className="md:flex-1"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search quotation number, client, or email subject..."
+            placeholder="Search number, client, or email subject..."
           />
           <div className="flex flex-wrap gap-2">
             {QUOTATION_FILTERS.map(([key, label]) => (
@@ -227,13 +254,13 @@ export function IncomingQuotationsPage({ data }) {
       </section>
 
       <section className="mt-4 divide-y divide-nexus-line overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
-        {loading && !value ? <p className="px-4 py-8 text-center text-sm text-zinc-500">Loading quotations...</p> : null}
+        {loading && !value ? <p className="px-4 py-8 text-center text-sm text-zinc-500">Loading documents...</p> : null}
         {error ? <p className="px-4 py-8 text-center text-sm text-[var(--bim-error-text)]">{error}</p> : null}
         {!loading && !error && !quotations.length ? (
           <EmptyState
             icon="inbox"
-            title={status === "pending" ? "Nothing waiting for review." : "No quotations here."}
-            description="Quotations from accounting's email appear here when they could not become a request on their own."
+            title={status === "pending" ? "Nothing waiting for review." : "No documents here."}
+            description="Documents that could not become a request on their own appear here."
           />
         ) : null}
         {quotations.map((quotation) => (

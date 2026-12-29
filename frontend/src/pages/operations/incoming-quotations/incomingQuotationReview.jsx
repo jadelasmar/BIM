@@ -29,7 +29,7 @@ export function quotationLinePayload(lines) {
       throw new Error(`Quantity must be at least 1${line.description ? ` for ${line.description}` : ""}.`);
     }
     const seen = totals.get(line.product);
-    // The first wording per product is sent so the next quotation matches by itself.
+    // The first wording per product is sent so the next document matches by itself.
     totals.set(line.product, { quantity: (seen?.quantity || 0) + quantity, description: seen?.description || line.description || "" });
   }
   if (!totals.size) throw new Error("Pick the product for at least one line.");
@@ -110,8 +110,8 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
           />
           <SuggestionChips label="Did you mean:" items={clientGuesses} chosen={client} onPick={setClient} />
         </div>
-        <Field label="Quotation #">
-          <TextInput value={quotationNumber} onChange={setQuotationNumber} placeholder="Our quotation's number" />
+        <Field label="Number">
+          <TextInput value={quotationNumber} onChange={setQuotationNumber} placeholder="Quotation or invoice number" />
         </Field>
       </div>
 

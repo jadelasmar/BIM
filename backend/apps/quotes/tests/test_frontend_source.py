@@ -15,7 +15,7 @@ class IncomingQuotationsFrontendTests(SimpleTestCase):
     def test_review_calls_the_quotation_endpoints_and_hides_writes_without_permission(self):
         page = react_declarations("IncomingQuotationsPage", "QuotationRow", "QuotationReviewForm")
         self.assertIn("canReviewIncomingQuotations", page)
-        self.assertIn("pending && canReview", page)
+        self.assertIn("open && canReview", page)
         self.assertIn("data.api.incomingQuotationCreateRequest", page)
         self.assertIn("data.api.incomingQuotationDismiss", page)
         self.assertIn("line_inputs: quotationLinePayload(lines)", page)

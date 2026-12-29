@@ -130,11 +130,11 @@ class IncomingQuotationApiTests(QuotationTestData):
 
         items = nav(self.viewer)
         self.assertEqual(
-            (items["Incoming Quotations"]["href"], items["Incoming Quotations"]["active"]),
+            (items["Incoming Documents"]["href"], items["Incoming Documents"]["active"]),
             ("/operations/incoming-quotations/", True),
         )
         self.assertFalse(items["Operations"]["active"])
-        self.assertNotIn("Incoming Quotations", nav(self._no_groups("no-nav")))
+        self.assertNotIn("Incoming Documents", nav(self._no_groups("no-nav")))
 
     def test_the_page_renders_with_its_permission_flags(self):
         self.client.force_login(self.support)

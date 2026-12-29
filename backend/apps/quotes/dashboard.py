@@ -23,9 +23,9 @@ def incoming_quotations_dashboard(user):
                 "key": "incoming_quotations_pending",
                 "module": "operations",
                 "count": count,
-                "label": "quotation from email is waiting for review"
+                "label": "document from email is waiting for review"
                 if count == 1
-                else "quotations from email are waiting for review",
+                else "documents from email are waiting for review",
                 "href": reverse("operations_incoming_quotations"),
                 "tone": "warning",
                 "icon": "inbox",

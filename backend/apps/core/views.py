@@ -353,6 +353,7 @@ def _command_center_initial_data(
             "incomingQuotationCreateRequest": "/api/quotes/incoming/{id}/create-request/",
             "incomingQuotationDismiss": "/api/quotes/incoming/{id}/dismiss/",
             "incomingQuotationUpload": "/api/quotes/incoming/upload/",
+            "incomingQuotationLinkRequest": "/api/quotes/incoming/{id}/link-request/",
             "incomingQuotationSuggestions": "/api/quotes/incoming/{id}/suggestions/",
             "recordHistory": "/api/stock/record-history/",
             "signatures": "/api/stock/signatures/",

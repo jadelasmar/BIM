@@ -39,7 +39,7 @@ function AccountingListSheet({ record, onClose }) {
   }, [onClose]);
   const rows = [
     ["Client", record.client_name],
-    ["Quotation #", record.quotation_number || "-"],
+    ["Number", record.quotation_number || "-"],
     ["PO number", record.po_number || "-"],
     ["Received", record.received_date ? formatDate(record.received_date) : "-"]
   ];
@@ -129,7 +129,7 @@ export function SendToAccountingPanel({ data, record, onClose, onDone }) {
         <OrderLines record={record} />
         <section className="rounded-panel border border-nexus-line bg-nexus-panel2" aria-label="Serial list">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-nexus-line p-4 text-sm">
-            <dt className="text-zinc-400">Quotation #</dt>
+            <dt className="text-zinc-400">Number</dt>
             <dd className="font-mono text-zinc-200">{record.quotation_number || "-"}</dd>
             <dt className="text-zinc-400">PO number</dt>
             <dd className="font-mono text-zinc-200">{record.po_number || "-"}</dd>
@@ -402,8 +402,8 @@ export function NewOrderPanel({ data, onClose, onDone }) {
           loading={lookups.clients === NOT_LOADED}
           onCreate={pendingNamedPartyCreator(lookups.clients, lookups.setClients)}
         />
-        <Field label="Quotation #">
-          <TextInput value={form.quotationNumber} onChange={(value) => update("quotationNumber", value)} placeholder="Our quotation's number" />
+        <Field label="Number">
+          <TextInput value={form.quotationNumber} onChange={(value) => update("quotationNumber", value)} placeholder="Quotation or invoice number" />
         </Field>
         <section aria-label="Products">
           <h3 className="mb-2 text-sm font-semibold text-white">Products</h3>

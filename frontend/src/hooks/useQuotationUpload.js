@@ -13,8 +13,10 @@ export function uploadOutcomeLabel(result) {
       return ["Waiting for review", "pending"];
     case "skipped":
       return ["Already imported", "dismissed"];
+    case "no_hardware":
+      return ["Nothing to order", "dismissed"];
     case "ignored":
-      return ["No quotation PDF", "dismissed"];
+      return ["Not imported", "dismissed"];
     default:
       return ["Could not read", "cancelled"];
   }

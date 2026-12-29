@@ -146,7 +146,7 @@ export function accountingListText(record) {
   const header = [
     `Serial list for ${record.client_name}`,
     `Request: ${record.request_number}`,
-    `Quotation #: ${record.quotation_number || "-"}`,
+    `Number: ${record.quotation_number || "-"}`,
     `PO number: ${record.po_number || "-"}`,
     `Received: ${record.received_date ? formatDate(record.received_date) : "-"}`
   ];

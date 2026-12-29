@@ -1,4 +1,4 @@
-"""Orders board: the Sent to accounting and Invoiced stages, Quotation #, the
+"""Orders board: the Sent to accounting and Invoiced stages, Number, the
 board's payload (column, days in stage, held units) and the /orders/ page."""
 
 from datetime import timedelta
@@ -163,7 +163,7 @@ class ClientRequestAccountingStageTests(OrdersStageTestCase):
         request = update_client_request(request, quotation_number="Q-13", changed_by=self.user)
 
         self.assertEqual(request.quotation_number, "Q-13")
-        self.assertIn(("Quotation #", "Q-12", "Q-13"), self._history(request))
+        self.assertIn(("Number", "Q-12", "Q-13"), self._history(request))
 
     def test_new_stage_fields_editable_once_reached(self):
         request, _reservation = self._received()

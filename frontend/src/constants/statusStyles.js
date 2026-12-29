@@ -27,10 +27,11 @@ const statusStyles = {
   ordered: TONE_COLORS.indigoSoft15,
   sent_to_accounting: TONE_COLORS.amberSoft15Nexus,
   invoiced: TONE_COLORS.greenSoft15,
-  // Incoming quotations (read from accounting's email).
+  // Incoming documents (read from accounting's email).
   pending: TONE_COLORS.amberSoft15Amber,
   approved: TONE_COLORS.greenSoft15,
-  dismissed: TONE_COLORS.zincSoft15
+  dismissed: TONE_COLORS.zincSoft15,
+  no_hardware: TONE_COLORS.zincSoft15
 };
 
 export const statusMeta = {
