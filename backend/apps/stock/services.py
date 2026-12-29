@@ -166,7 +166,7 @@ RECEIVING_HISTORY_FIELDS = (
 DELIVERY_HISTORY_FIELDS = (
     ("customer_name", "Client"),
     ("receiver_name", "Receiver"),
-    ("invoice_number", "Invoice number"),
+    ("invoice_number", "Invoice / quotation number"),
     ("delivery_date", "Delivery date"),
     ("notes", "Notes"),
 )

@@ -174,7 +174,7 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
   const reservations = heldReservations(record);
   const canSign = Boolean(data.permissions?.canAddSignature);
   const padRef = useRef(null);
-  const [form, setForm] = useState({ date: todayLocal(), receiver: "", invoiceNumber: record.invoice_number || "", notes: "" });
+  const [form, setForm] = useState({ date: todayLocal(), receiver: "", invoiceNumber: record.invoice_number || record.quotation_number || "", notes: "" });
   const [signing, setSigning] = useState(false);
   const [image, setImage] = useState(null);
   const [signer, setSigner] = useState("");
@@ -280,7 +280,7 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
         <Field label="Receiver">
           <TextInput value={form.receiver} onChange={(value) => update("receiver", value)} placeholder="Who takes the items" />
         </Field>
-        <Field label="Invoice Number">
+        <Field label="Invoice / Quotation Number">
           <TextInput value={form.invoiceNumber} onChange={(value) => update("invoiceNumber", value)} />
         </Field>
         <Field label="Notes">

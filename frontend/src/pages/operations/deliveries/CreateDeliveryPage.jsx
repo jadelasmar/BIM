@@ -19,6 +19,7 @@ import {
 import { firstApiError } from "../../../utils/apiErrors";
 import { NOT_LOADED } from "../../../utils/clientSearch";
 import { navigateAfterDelay } from "../../../utils/navigation";
+import { useRefocusKey } from "../../../hooks/useRefocusKey";
 
 export function CreateDeliveryPage({ data }) {
   const today = todayLocal();
@@ -39,6 +40,20 @@ export function CreateDeliveryPage({ data }) {
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const { showSuccess, showError } = useToast();
+  const refocus = useRefocusKey();
+
+  // A client added in another tab shows up on coming back to this one.
+  useEffect(() => {
+    if (!refocus) return undefined;
+    const controller = new AbortController();
+    fetch(data.api.clients, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((list) => {
+        if (list) setClients((current) => [...list, ...current.filter((item) => item.__pending)]);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [refocus, data.api.clients]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,10 +92,15 @@ export function CreateDeliveryPage({ data }) {
         throw new Error("Only active client reservations can be delivered.");
       }
       setReservation(record);
+      // The order's number, so it is never typed a second time.
+      const orderNumber = [...new Set((record.client_requests || []).map((request) => request.number).filter(Boolean))]
+        .join(", ")
+        .slice(0, 100);
       setForm((current) => ({
         ...current,
         client: record.reserved_for_client ? String(record.reserved_for_client) : current.client,
-        customerName: record.reserved_for || current.customerName
+        customerName: record.reserved_for || current.customerName,
+        invoiceNumber: current.invoiceNumber || orderNumber
       }));
       setSelectedUnits(
         (record.items || [])
@@ -272,8 +292,8 @@ export function CreateDeliveryPage({ data }) {
                 <Field label="Receiver">
                   <TextInput value={form.receiverName} onChange={(value) => updateField("receiverName", value)} placeholder="Person receiving the delivery (optional)" />
                 </Field>
-                <Field label="Invoice Number">
-                  <TextInput value={form.invoiceNumber} onChange={(value) => updateField("invoiceNumber", value)} placeholder="Enter invoice number" />
+                <Field label="Invoice / Quotation Number">
+                  <TextInput value={form.invoiceNumber} onChange={(value) => updateField("invoiceNumber", value)} placeholder="Enter the invoice or quotation number" />
                 </Field>
               </div>
               <div className="mt-5">
@@ -386,7 +406,7 @@ export function CreateDeliveryPage({ data }) {
               <DetailRow label="Date" value={formatDate(form.deliveryDate)} />
               <DetailRow label="Client" value={<>{clients.find((client) => String(client.id) === String(form.client))?.name || "-"} <ClientMarkers id={form.client} /></>} />
               <DetailRow label="Receiver" value={form.receiverName || "-"} />
-              <DetailRow label="Invoice Number" value={form.invoiceNumber || "-"} />
+              <DetailRow label="Invoice / Quotation Number" value={form.invoiceNumber || "-"} />
               <DetailRow label="Units" value={selectedUnits.length} strong />
               <DetailRow label="Reference Sale Price" value={totalSalePrice ? `$${totalSalePrice.toFixed(2)}` : "-"} />
             </dl>

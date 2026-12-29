@@ -3,6 +3,7 @@ import { SearchableCreatableSelect } from "../common/SearchableCreatableSelect";
 import { Field, SelectInput } from "../common/forms";
 import { ClientPicker } from "./ClientPicker";
 import { NOT_LOADED } from "../../utils/clientSearch";
+import { useRefocusKey } from "../../hooks/useRefocusKey";
 
 const RESERVED_FOR_TYPE_OPTIONS = [
   ["client", "Client"],
@@ -23,6 +24,7 @@ export const REPAIR_SOURCE_OPTIONS = [
 // leave a list empty, the same way the Delivery page treats its client list.
 export function usePartyLookups(data, { clients = false, suppliers = false, internalParties = false, enabled = true } = {}) {
   const [lookups, setLookups] = useState({ clients: NOT_LOADED, suppliers: [], internalParties: [] });
+  const refocus = useRefocusKey();
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -36,22 +38,25 @@ export function usePartyLookups(data, { clients = false, suppliers = false, inte
     Promise.all(
       wanted.map(([, , url]) =>
         fetch(url, { signal: controller.signal })
-          .then((response) => (response.ok ? response.json() : []))
-          .catch(() => [])
+          .then((response) => (response.ok ? response.json() : null))
+          .catch(() => null)
       )
     ).then((results) => {
       if (controller.signal.aborted) return;
       setLookups((current) => {
         const next = { ...current };
         wanted.forEach(([key], index) => {
-          next[key] = results[index];
+          // A failed reload keeps the list already shown, and a name typed in
+          // but not saved yet stays selectable.
+          const typed = current[key].filter((item) => item.__pending);
+          if (results[index]) next[key] = [...results[index], ...typed];
         });
         return next;
       });
     });
 
     return () => controller.abort();
-  }, [data.api.clients, data.api.suppliers, data.api.internalParties, clients, suppliers, internalParties, enabled]);
+  }, [data.api.clients, data.api.suppliers, data.api.internalParties, clients, suppliers, internalParties, enabled, refocus]);
 
   const setInternalParties = useCallback(
     (updater) =>

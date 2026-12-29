@@ -981,7 +981,7 @@ class ReservationItemSerializer(serializers.ModelSerializer):
 
 
 def _linked_client_requests(serializer, requests):
-    """[{id, request_number}] for a record page's link back to its client
+    """[{id, request_number, number}] for a record page's link back to its client
     requests; null without the view permission. Only a single record (a detail
     page or a create response) carries it, so lists do not query per row."""
     if serializer.parent is not None:
@@ -990,7 +990,12 @@ def _linked_client_requests(serializer, requests):
     if not (user and user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)):
         return None
     return [
-        {"id": client_request.pk, "request_number": client_request.request_number}
+        {
+            "id": client_request.pk,
+            "request_number": client_request.request_number,
+            # The invoice's number once recorded, else the one read from email.
+            "number": client_request.invoice_number or client_request.quotation_number,
+        }
         for client_request in requests.distinct().order_by("pk")
     ]
 

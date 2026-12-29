@@ -16,6 +16,7 @@ import {
 } from "./clientFilters";
 import { MASTER_DATA_CONFIG } from "./masterDataConfig";
 import { TaskloggerSyncPanel } from "./TaskloggerSyncPanel";
+import { useRefocusKey } from "../../hooks/useRefocusKey";
 
 export function MasterDataListPage({ data, type }) {
   const config = MASTER_DATA_CONFIG[type];
@@ -25,6 +26,7 @@ export function MasterDataListPage({ data, type }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const refocus = useRefocusKey();
   const isClients = type === "clients";
   const [filter, setFilter] = useState(clientFilterFromUrl);
   const matchesFilter = CLIENT_FILTERS.find(([key]) => key === filter)[2];
@@ -71,7 +73,7 @@ export function MasterDataListPage({ data, type }) {
 
     loadRecords();
     return () => controller.abort();
-  }, [config.apiKey, config.title, data.api, query, reloadKey]);
+  }, [config.apiKey, config.title, data.api, query, reloadKey, refocus]);
 
   return (
     <Shell data={data}>

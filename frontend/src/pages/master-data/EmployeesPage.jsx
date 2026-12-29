@@ -6,6 +6,7 @@ import { TextInput } from "../../components/common/forms";
 import { sendClientRequest } from "../../utils/clientRequests";
 import { formatCount } from "../../utils/formatters";
 import { EmployeeImportPanel } from "./EmployeeImportPanel";
+import { useRefocusKey } from "../../hooks/useRefocusKey";
 
 function EmployeeRow({ employee, canEdit, onSave, mergeTargets, onMerge }) {
   const [editing, setEditing] = useState(false);
@@ -187,6 +188,7 @@ export function EmployeesPage({ data }) {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
+  const refocus = useRefocusKey();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -208,7 +210,7 @@ export function EmployeesPage({ data }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [data.api.employees, query, showInactive, reloadKey]);
+  }, [data.api.employees, query, showInactive, reloadKey, refocus]);
 
   const reload = () => setReloadKey((count) => count + 1);
 

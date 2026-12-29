@@ -460,3 +460,11 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 ## Activity log
 
 `/activity/` (`pages/system/ActivityLogPage.jsx`, sidebar System, for users who may view movements or any record's history). Filters Type, Who, From, To and a debounced Search, all kept in the URL; a "Load 50 more" button pages the feed. Rows are `bim-stack` cards on phones; the Record cell links to the record (units open Serial Lookup).
+
+## Delivery number
+
+Delivering an order fills **Invoice / Quotation Number** from the order: its recorded invoice number, else the Number read from email (`client_requests[].number` on a reservation). It stays editable.
+
+## Lists added to elsewhere
+
+Client, supplier and employee lists (the party pickers, the delivery client picker, the client/supplier and employee pages) take `useRefocusKey()` (`hooks/useRefocusKey.js`) as a fetch dependency, so they reload on coming back to the tab. Names typed but not yet saved (`__pending`) are kept.

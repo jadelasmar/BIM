@@ -94,7 +94,7 @@ export function clientSerialsMessage({
   const references = [
     `Delivery date: ${formatDate(deliveryDate)}`,
     `Reference: ${requestNumber}`,
-    ...(invoiceNumber ? [`Invoice #: ${invoiceNumber}`] : []),
+    ...(invoiceNumber ? [`Invoice / Quotation #: ${invoiceNumber}`] : []),
     ...(poNumber ? [`PO number: ${poNumber}`] : [])
   ];
   const items = lines.map((line) =>

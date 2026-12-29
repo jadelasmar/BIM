@@ -819,7 +819,8 @@ class ClientRequestApiTests(ClientRequestTestCase):
         receiving = self._receive((self._line(request), ["BACK-2"]))
         delivery = self._deliver(reservation)
         plain = self._deliver(self._reserve(self._request(), [self._unit("BACK-3")]), client=self.beta)
-        expected = [{"id": request.pk, "request_number": request.request_number}]
+        ClientRequest.objects.filter(pk=request.pk).update(quotation_number="26-7629")
+        expected = [{"id": request.pk, "request_number": request.request_number, "number": "26-7629"}]
         self._member("rq-back", "Viewer")
 
         for url, record in (

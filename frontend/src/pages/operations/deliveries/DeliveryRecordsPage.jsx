@@ -130,7 +130,7 @@ function DeliveryRecordsTable({ records, loading, error }) {
               <th className="px-4 py-3 font-medium">Delivery</th>
               <th className="px-4 py-3 font-medium">Client</th>
               <th className="px-4 py-3 font-medium">Delivery Date</th>
-              <th className="px-4 py-3 font-medium">Invoice</th>
+              <th className="px-4 py-3 font-medium">Number</th>
               <th className="px-4 py-3 font-medium">Units</th>
               <th className="px-4 py-3 font-medium">Status</th>
             </tr>
@@ -162,7 +162,7 @@ function DeliveryRecordsTable({ records, loading, error }) {
                     )}
                   </td>
                   <td data-label="Delivery Date" className="px-4 py-4 text-zinc-300">{formatDate(record.delivery_date)}</td>
-                  <td data-label="Invoice" className="px-4 py-4 font-mono text-xs text-zinc-400">{record.invoice_number || "-"}</td>
+                  <td data-label="Number" className="px-4 py-4 font-mono text-xs text-zinc-400">{record.invoice_number || "-"}</td>
                   <td data-label="Units" className="px-4 py-4">
                     <p className="font-bold text-white">{formatCount(record.total_units || 0)}</p>
                     <p className="mt-1 text-xs text-zinc-500">{formatCount(record.items?.length || 0)} lines</p>

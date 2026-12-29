@@ -15,6 +15,7 @@ import { SignatureSection } from "../../../components/signature/SignatureSection
 import { groupGenericItems, ItemSerialText } from "../../../components/stock/genericUnits";
 import { firstApiError } from "../../../utils/apiErrors";
 import { deliveryStatusLabel, deliveryStatusClass } from "../../../utils/recordStatus";
+import { useRefocusKey } from "../../../hooks/useRefocusKey";
 
 export function DeliveryRecordDetailPage({ data }) {
   const deliveryId = (data.currentPath || window.location.pathname).match(/\/operations\/deliveries\/(\d+)\//)?.[1];
@@ -40,6 +41,7 @@ export function DeliveryRecordDetailPage({ data }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const refocus = useRefocusKey();
   const { showError } = useToast();
 
   const isCancelled = record?.status === "cancelled" || record?.isactive === false;
@@ -108,11 +110,13 @@ export function DeliveryRecordDetailPage({ data }) {
         const own = record.client && !list.some((item) => item.id === record.client)
           ? [{ id: record.client, name: record.client_name || record.customer_name }]
           : [];
-        setClients([...list, ...own].sort((a, b) => a.name.localeCompare(b.name)));
+        setClients((current) =>
+          [...list, ...own, ...current.filter((item) => item.__pending)].sort((a, b) => a.name.localeCompare(b.name))
+        );
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [editing, record, data.api.clients]);
+  }, [editing, record, data.api.clients, refocus]);
 
   function createClientOption(name) {
     // Held locally until the correction saves; then sent as client_name_input.
@@ -354,7 +358,7 @@ export function DeliveryRecordDetailPage({ data }) {
                 <DetailRow label="Client" value={<EntityLink href={record.client ? `/clients/${record.client}/` : null}>{record.client_name || record.customer_name || "-"}</EntityLink>} strong />
                 <DetailRow label="Receiver" value={record.receiver_name || "-"} />
                 <DetailRow label="Delivery Date" value={formatDate(record.delivery_date)} />
-                <DetailRow label="Invoice Number" value={record.invoice_number || "-"} />
+                <DetailRow label="Invoice / Quotation Number" value={record.invoice_number || "-"} />
                 {record.from_reservation_number ? (
                   <DetailRow
                     label="From Reservation"
@@ -463,7 +467,7 @@ function DeliveryCorrectionPanel({
         <Field label="Receiver">
           <TextInput value={form.receiverName} onChange={(value) => onFieldChange("receiverName", value)} />
         </Field>
-        <Field label="Invoice Number">
+        <Field label="Invoice / Quotation Number">
           <TextInput value={form.invoiceNumber} onChange={(value) => onFieldChange("invoiceNumber", value)} />
         </Field>
         <Field label="Delivery Date" required>
