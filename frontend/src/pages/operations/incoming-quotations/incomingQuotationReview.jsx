@@ -5,6 +5,7 @@ import { Field, TextInput } from "../../../components/common/forms";
 import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
 import { ClientPicker } from "../../../components/party/ClientPicker";
 import { pendingNamedPartyCreator } from "../../../components/party/partyPickers";
+import { QuickAddProductModal } from "../../../components/product/QuickAddProductModal";
 import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import { sendClientRequest } from "../../../utils/clientRequests";
@@ -60,11 +61,12 @@ function SuggestionChips({ label, items, chosen, onPick }) {
 }
 
 // Confirm the client and products, then create the request at Requested.
-export function QuotationReviewForm({ data, quotation, partyLookups, products, onCreated, onCancel }) {
+export function QuotationReviewForm({ data, quotation, partyLookups, products, onProductCreated, onCreated, onCancel }) {
   const [client, setClient] = useState(quotation.client ? String(quotation.client) : "");
   const [quotationNumber, setQuotationNumber] = useState(quotation.quote_number || "");
   const [lines, setLines] = useState(() => reviewLinesFrom(quotation));
   const [saving, setSaving] = useState(false);
+  const [newProductFor, setNewProductFor] = useState(null); // the line it is for
   const { showSuccess, showError } = useToast();
   // Guesses are a convenience: a failed load just shows no chips.
   const { value: suggestions } = useUpgradeResource(
@@ -129,6 +131,12 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
                 placeholder="Leave out, or pick the product..."
                 clearLabel="Leave this line out"
               />
+              {data.permissions?.canCreateProduct && !line.product ? (
+                <Button type="button" variant="ghost" className="mt-1" onClick={() => setNewProductFor(line)}>
+                  <Plus className="h-4 w-4" />
+                  New product
+                </Button>
+              ) : null}
               <SuggestionChips
                 label="Suggested:"
                 items={lineGuesses(line.sourceIndex).map((product) => ({ id: product.id, name: product.label }))}
@@ -156,6 +164,21 @@ export function QuotationReviewForm({ data, quotation, partyLookups, products, o
           Add line
         </Button>
       </div>
+
+      {newProductFor ? (
+        <QuickAddProductModal
+          data={data}
+          initialName={newProductFor.description}
+          description="Add it to the catalogue and pick it for this line."
+          onClose={() => setNewProductFor(null)}
+          onCreated={(product) => {
+            onProductCreated(product);
+            updateLine(newProductFor.key, { product: String(product.id) });
+            setNewProductFor(null);
+            showSuccess(`Product ${product.display_name} created.`);
+          }}
+        />
+      ) : null}
 
       <p className="mt-4 bim-helper-text text-right">Your choices are remembered, so the same wording matches next time.</p>
       <div className="mt-2 flex flex-wrap justify-end gap-3">

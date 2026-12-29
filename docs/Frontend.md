@@ -461,6 +461,10 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 
 `/activity/` (`pages/system/ActivityLogPage.jsx`, sidebar System, for users who may view movements or any record's history). Filters Type, Who, From, To and a debounced Search, all kept in the URL; a "Load 50 more" button pages the feed. Rows are `bim-stack` cards on phones; the Record cell links to the record (units open Serial Lookup).
 
+## New product on document review
+
+A line with no product has **New product** (`QuickAddProductModal`, named from the line, needs `canCreateProduct`); the product is added to the list and picked for that line.
+
 ## Delivery number
 
 Delivering an order fills **Invoice / Quotation Number** from the order: its recorded invoice number, else the Number read from email (`client_requests[].number` on a reservation). It stays editable.

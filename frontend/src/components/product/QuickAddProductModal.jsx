@@ -8,7 +8,13 @@ import { ProductGroupField } from "./ProductGroupField";
 // Creates a catalogue product without leaving Receive Stock / Add Unit. Same
 // fields and payload as AddProductPage (minus the image, which can be added
 // later from the product's edit page); Category/Brand can be created inline too.
-export function QuickAddProductModal({ data, initialName = "", onClose, onCreated }) {
+export function QuickAddProductModal({
+  data,
+  initialName = "",
+  description = "Add it to the catalogue and to this receipt in one step.",
+  onClose,
+  onCreated
+}) {
   const [form, setForm] = useState({
     descript: initialName,
     category: "",
@@ -156,7 +162,7 @@ export function QuickAddProductModal({ data, initialName = "", onClose, onCreate
         <div className="flex items-start justify-between gap-4 border-b border-nexus-line px-5 py-4">
           <div>
             <h2 className="bim-section-title">New Product</h2>
-            <p className="mt-1 text-sm text-zinc-400">Add it to the catalogue and to this receipt in one step.</p>
+            <p className="mt-1 text-sm text-zinc-400">{description}</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-zinc-400 hover:text-white">
             <X className="h-5 w-5" />

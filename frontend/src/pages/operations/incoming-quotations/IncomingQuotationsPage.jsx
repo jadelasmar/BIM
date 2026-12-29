@@ -17,7 +17,7 @@ const QUOTATION_FILTERS = [
   ["all", "All"]
 ];
 
-function QuotationRow({ data, quotation, canReview, partyLookups, products, onChanged }) {
+function QuotationRow({ data, quotation, canReview, partyLookups, products, onProductCreated, onChanged }) {
   const [reviewing, setReviewing] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
@@ -159,6 +159,7 @@ function QuotationRow({ data, quotation, canReview, partyLookups, products, onCh
           quotation={quotation}
           partyLookups={partyLookups}
           products={products}
+          onProductCreated={onProductCreated}
           onCreated={onChanged}
           onCancel={() => setReviewing(false)}
         />
@@ -253,7 +254,7 @@ export function IncomingQuotationsPage({ data }) {
         </div>
       </section>
 
-      <section className="mt-4 divide-y divide-nexus-line overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">
+      <section className="mt-4 divide-y divide-nexus-line rounded-panel border border-nexus-line bg-nexus-panel">
         {loading && !value ? <p className="px-4 py-8 text-center text-sm text-zinc-500">Loading documents...</p> : null}
         {error ? <p className="px-4 py-8 text-center text-sm text-[var(--bim-error-text)]">{error}</p> : null}
         {!loading && !error && !quotations.length ? (
@@ -271,6 +272,7 @@ export function IncomingQuotationsPage({ data }) {
             canReview={canReview}
             partyLookups={partyLookups}
             products={catalogue.products}
+            onProductCreated={(product) => catalogue.setProducts((current) => [...current, product])}
             onChanged={() => setReloadKey((key) => key + 1)}
           />
         ))}
