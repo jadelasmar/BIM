@@ -95,6 +95,8 @@ class RememberOnCreateTests(QuotationTestData):
         # The subject-derived alias: the chosen client differed from the auto-match (none).
         self.assertEqual(QuotationAlias.objects.get(kind="client", text="proposal for makhlouf").client, self.beta)
 
+        # The first order is out of the way, so the second is not the same job.
+        ClientRequest.objects.update(status=ClientRequest.STATUS_CANCELLED)
         outcome, second = self._import(self.text.replace("7781", "7782"), message_id="<m2@example>",
                                        attachment_name="Quotation Q-43.pdf", subject="Another subject")
         self.assertEqual(second.client, self.beta)

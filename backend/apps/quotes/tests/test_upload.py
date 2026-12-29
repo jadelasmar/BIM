@@ -98,3 +98,15 @@ class UploadTests(QuotationTestData):
         self.assertEqual(self._upload(*files).status_code, 400)
         self.client.logout()
         self.assertIn(self._upload(("a.eml", b"x")).status_code, (401, 403))
+
+    def test_two_pdfs_with_one_name_and_a_broken_sibling_all_survive(self):
+        mail = make_email(
+            "<up9@example>",
+            attachments=(("document.pdf", fixtures.SECTIONED_TABLE), ("document.pdf", fixtures.QTY_FIRST)),
+        )
+        self._upload(("q.eml", mail))
+        self.assertEqual(IncomingQuotation.objects.count(), 2)
+        IncomingQuotation.objects.all().delete()
+        with mock.patch("apps.quotes.importer.extract_pdf_text", side_effect=AttributeError):
+            [row, _other] = self._upload(("q.eml", mail)).json()["results"]
+        self.assertEqual(row["outcome"], "pending")

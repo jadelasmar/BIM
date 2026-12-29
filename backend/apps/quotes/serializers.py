@@ -6,7 +6,7 @@ from apps.stock.models import Client, ClientRequest, Product
 from apps.stock.serializers import ClientRequestLineInputSerializer
 
 from .models import IncomingQuotation
-from .services import open_order_with_same_items
+from .services import OPEN_ORDER, order_sharing_items
 
 
 class IncomingQuotationSerializer(serializers.ModelSerializer):
@@ -52,12 +52,13 @@ class IncomingQuotationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_matching_request(self, obj):
-        """The open order a waiting invoice could belong to."""
-        if obj.status != IncomingQuotation.STATUS_PENDING or obj.kind != IncomingQuotation.KIND_INVOICE:
+        """The open order a waiting document could belong to; only when nothing
+        else is wrong with it, so linking never drops an unread item."""
+        if obj.status != IncomingQuotation.STATUS_PENDING or not obj.problem.startswith(OPEN_ORDER):
             return None
-        if any(not line.get("product") for line in obj.lines):
-            return None
-        order = open_order_with_same_items(obj.client, obj.lines)
+        order = order_sharing_items(obj.client, obj.lines)
+        if order and order.status not in order.OPEN_STATUSES:
+            order = None
         return {"id": order.pk, "request_number": order.request_number} if order else None
 
     def get_client_label(self, obj):

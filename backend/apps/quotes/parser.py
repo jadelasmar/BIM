@@ -40,8 +40,14 @@ STOCK_CATEGORIES = re.compile(r"^(?:hardware|equipment|devices|accessor(?:y|ies)
 
 # --- Kind of document ---------------------------------------------------------
 
-INVOICE_MARK = re.compile(r"\b(?:sales|tax)\s+invoice\b|^\s*invoice\s*(?:no\b|#|number\b)", re.IGNORECASE | re.MULTILINE)
-QUOTATION_MARK = re.compile(r"\bquotation\b|\bquote\s*(?:no\b|#|number\b)|\bproforma\b", re.IGNORECASE)
+INVOICE_MARK = re.compile(
+    r"\b(?:sales|tax|commercial)\s+invoice\b|^\s*invoice\s*(?:no\b|#|number\b|\d)", re.IGNORECASE | re.MULTILINE
+)
+# A quotation's own number label or title; a mention in a sentence is not enough.
+QUOTATION_MARK = re.compile(
+    r"\b(?:quotation|quote)\s*(?:no\b|#|number\b|ref\b)|(?:^|\s{2})\s*quotation(?=\s{2}|\s*$)|\bproforma\b",
+    re.IGNORECASE | re.MULTILINE,
+)
 # "SALES INVOICE   26No#   -   1093": the year, then the number at the line's end.
 INVOICE_NUMBER = re.compile(r"\binvoice\b\s+(\d{2})\D*?(\d{1,7})\s*$", re.IGNORECASE)
 BILLED_TO = re.compile(r"^\s*billed\s+to\b", re.IGNORECASE)
@@ -53,8 +59,9 @@ BARE_PHONE = re.compile(r"^(\+?\d(?:[\d \-]){5,14}\d)\s*(?:$|[\u00b7\u2022\ufffd
 # Our own addresses are never a client's.
 OWN_EMAIL = re.compile(r"@bimpos\.", re.IGNORECASE)
 
-SHORT_QUOTE = re.compile(r"^QT-?(\d{2})-(\d+)(?:\.\d+)?(?:-[A-Z]+)?$", re.IGNORECASE)
-SHORT_UNTAXED = re.compile(r"^[A-Z]{1,4}-Q-(\d+)(?:\s+rev(?:ision)?\.?\s*\d+)?$", re.IGNORECASE)
+REVISION = r"(?:\s+r(?:ev(?:ision)?)?\.?\s*\d+)?$"
+SHORT_QUOTE = re.compile(r"^(?:QT[- ]?)?(\d{2})-(\d{3,})(?:\.\d+)?(?:-[A-Z]+)?" + REVISION, re.IGNORECASE)
+SHORT_UNTAXED = re.compile(r"^(?:[A-Z]{1,4}-)?Q-(\d+)(?:-[A-Z]+)?" + REVISION, re.IGNORECASE)
 
 
 def short_number(text):
@@ -100,7 +107,9 @@ TABLE_END = re.compile(
     r"|terms|payment|validity|valid\s+until|bank|signature|prepared\s+by|thank\s+you)\b",
     re.IGNORECASE,
 )
-HARDWARE_SECTION = re.compile(r"^(?:hardware|equipment|devices|accessories|consumables)(?:\s+\w+)?$", re.IGNORECASE)
+HARDWARE_SECTION = re.compile(
+    r"^(?:hardware|equipment|devices|accessories|consumables)(?:\s+(?:and|&)\s+\w+)?(?:\s+\w+)?$", re.IGNORECASE
+)
 OTHER_SECTION = re.compile(
     r"^(?:software|licen[cs]es?|services?|installation|training|support|subscriptions?|maintenance)"
     r"(?:\s+(?:and|&)\s+\w+)?(?:\s+\w+)?$",
@@ -129,6 +138,22 @@ COLUMN_SPLIT = re.compile(r"\s{2,}")
 # lines are short, so a hostile PDF's enormous line or text is cut first.
 MAX_TEXT_LENGTH = 300_000
 MAX_LINE_LENGTH = 500
+
+
+TOTAL_LINE = re.compile(r"^\s*(?:sub\s*-?\s*total|grand\s+total|total)\b", re.IGNORECASE)
+
+
+# An amount of money: two decimals or a currency sign, so "USB 2.0" or a page
+# footer's "14,008" is not one.
+MONEY = re.compile(r"\.\d{2}(?!\d)|[$\u20ac\u00a3]\s*\d")
+
+
+def _has_price(line):
+    return any(_is_price(token) and MONEY.search(token) for token in line.split())
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip())
 
 
 def _normalise(text):
@@ -394,8 +419,9 @@ def _category_row(line):
             quantity = round(ratio)
             keep = numbers.index(quantity)
             tokens += [str(value) for value in numbers[:keep]]
-    if quantity is None and numbers:
-        quantity = numbers[0]
+    # No two amounts, or they do not agree with a number: a person looks.
+    if len(prices) < 2:
+        quantity = None
     description = _clean_description(" ".join(tokens))
     if not quantity or not re.search(r"[A-Za-z]", description):
         return category, None
@@ -433,16 +459,25 @@ def _read_lines(lines, header_index, header):
     previous = None
     in_table = header is not None
     body = lines[header_index + 1 :] if in_table else lines
+    header_indent = _indent(lines[header_index]) if in_table else 0
+    ended = False
     by_category = bool(header and header.get("category"))
     for line in body:
         if not line.strip():
             continue
+        if _header_info(line):
+            # A repeated header (next page or next section) starts again.
+            section, previous, ended = None, None, False
+            continue
         if by_category:
-            # Page headers repeat inside the table: only the totals end it.
             if re.match(r"^\s*(?:sub\s*-?\s*total|grand\s+total)\b", line, re.IGNORECASE):
-                break
+                ended = True
+            if ended:
+                continue
             category = _category_row(line)
             if category is None:
+                if _has_price(line):
+                    unread += 1  # a priced row of a kind not understood
                 continue  # a description line under a row, a page footer
             name, row = category
             if not STOCK_CATEGORIES.match(name):
@@ -452,12 +487,17 @@ def _read_lines(lines, header_index, header):
             else:
                 unread += 1
             continue
-        if TABLE_END.match(line.strip()):
-            if in_table:
-                break
+        if ended:
+            continue
+        if TOTAL_LINE.match(line):
+            ended, previous = in_table, None
+            continue
+        if not in_table and TABLE_END.match(line.strip()):
             previous = None
             continue
-        new_section = _section_of(line)
+        # A heading stands left of the rows' wording; detail lines do not.
+        indent = _indent(line)
+        new_section = _section_of(line) if indent <= 2 or indent < header_indent else None
         if new_section:
             section, previous = new_section, None
             continue
@@ -468,6 +508,10 @@ def _read_lines(lines, header_index, header):
         else:
             row = _row_from_tokens(line, need_price=True)
         if row is None:
+            if in_table and _has_price(line) and not TABLE_END.match(line.strip()) and "subtotal" not in line.lower():
+                unread += 1
+                previous = None
+                continue
             # A wrapped description continues the line above it.
             if (
                 in_table
@@ -505,12 +549,18 @@ def _read_invoice(lines):
     rows, skipped, unread = [], 0, 0
     if header is None:
         return client, label, header, rows, skipped, 1
+    ended = False
     for line in lines[header + 1 :]:
         text = line.strip()
+        if INVOICE_HEADER.match(line):
+            ended = False
+            continue
         if not text or text.startswith(">"):
             continue
         if INVOICE_END.match(text):
-            break
+            ended = True
+        if ended:
+            continue
         cells = _cells(line)
         quantity = _quantity(cells[1]) if len(cells) >= 3 else None
         description = ""

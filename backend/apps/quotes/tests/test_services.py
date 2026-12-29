@@ -135,7 +135,7 @@ class ImportQuotationTests(QuotationTestData):
         self.assertFalse(ClientRequest.objects.exists())
 
     def test_lines_naming_the_same_product_are_added_up(self):
-        text = "Quote No: 9\nCustomer: Acme Restaurants\nDescription   Qty   Price\nSunmi T2   2   1.00\nSunmi T2 POS   1   1.00\n"
+        text = "Quote No: 19\nCustomer: Acme Restaurants\nDescription   Qty   Price\nSunmi T2   2   1.00\nSunmi T2 POS   1   1.00\n"
         _outcome, quotation = self._import(text)
         self.assertEqual([(line.product, line.quantity) for line in quotation.client_request.lines.all()], [(self.t2, 3)])
 
@@ -199,7 +199,7 @@ class ImportQuotationTests(QuotationTestData):
         self.assertIn("could not be read", quotation.problem)
 
     def test_another_pdf_is_ignored(self):
-        outcome, quotation = self._import("Delivery note\nParcel attached.")
+        outcome, quotation = self._import("Delivery note\nParcel attached.", attachment_name="note.pdf")
         self.assertEqual((outcome, quotation), (OUTCOME_IGNORED, None))
         self.assertFalse(IncomingQuotation.objects.exists())
 
@@ -232,7 +232,8 @@ class InvoiceAgainstOpenOrderTests(QuotationTestData):
         self.assertTrue(RecordChange.objects.filter(record_id=self.order.pk, field_label="Source").exists())
 
     def test_different_items_make_a_new_order(self):
-        self.order.lines.filter(product=self.rolls).delete()
+        self.order.lines.all().delete()
+        self.order.lines.create(product=self.ds22, quantity=1)
         outcome, _quotation = self._import(fixtures.INVOICE_HARDWARE)
         self.assertEqual(outcome, OUTCOME_CREATED)
 
@@ -296,3 +297,35 @@ class ReviewTests(QuotationTestData):
             create_request_from_quotation(self.quotation, client=self.beta, lines=[], reviewed_by=self.user)
         self.quotation.refresh_from_db()
         self.assertEqual(self.quotation.status, "pending")
+
+
+class SecondOrderTests(InvoiceAgainstOpenOrderTests):
+    def test_different_quantities_wait_for_review(self):
+        self.order.lines.filter(product=self.rolls).update(quantity=3)
+        outcome, quotation = self._import(fixtures.INVOICE_HARDWARE)
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertIn(self.order.request_number, quotation.problem)
+
+    def test_a_quotation_after_the_order_exists_waits_too(self):
+        outcome, _quotation = self._import(fixtures.LAYOUT_ACCESSORIES.replace("Sample Cafe Jal", "Sample Cafe").replace(
+            "Thermal Receipt Rolls 45 meters, 6cm diameter 1", "Thermal Receipt Rolls 1"))
+        self.assertEqual(outcome, OUTCOME_PENDING)
+
+    def test_no_number_waits_for_review(self):
+        self.order.delete()
+        outcome, quotation = self._import(fixtures.INVOICE_HARDWARE.replace("26No#            -     1235", ""))
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        self.assertIn("No Number", quotation.problem)
+
+    def test_a_typed_bare_number_and_an_old_full_number_count(self):
+        self.order.delete()
+        IncomingQuotation.objects.create(message_id="<old>", attachment_name="a.pdf", quote_number="QT26-1239.1-H")
+        outcome, _q = self._import(fixtures.LAYOUT_ACCESSORIES)
+        self.assertEqual(outcome, OUTCOME_PENDING)
+        ClientRequest.objects.create(client=self.acme, quotation_number="1240")
+        outcome, quotation = self._import(fixtures.LAYOUT_ACCESSORIES.replace("1239", "1240"), message_id="<m9>")
+        self.assertIn("already imported", quotation.problem)
+
+    def test_an_unrecognised_pdf_with_a_document_name_waits(self):
+        outcome, _quotation = self._import("OFFER 12", attachment_name="quote 12.pdf")
+        self.assertEqual(outcome, OUTCOME_PENDING)

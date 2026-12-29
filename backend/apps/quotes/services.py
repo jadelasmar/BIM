@@ -2,8 +2,12 @@
 review. A request is created only through stock's create_client_request(), so
 it starts at Requested and touches no unit."""
 
+import re
+from datetime import timedelta
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.stock.models import ClientRequest, Product
@@ -14,6 +18,11 @@ from .models import IncomingQuotation, QuotationAlias
 from .parser import parse_quotation_text, short_number
 
 IMPORT_NOTE = "Imported from email"
+# How far back a delivered order still counts as possibly the same job.
+RECENT_DAYS = 60
+OPEN_ORDER = "Open order"
+# A file named like this is never ignored, even when its text is not recognised.
+DOCUMENT_NAME = re.compile(r"quot|invoice|(?<![a-z0-9])[a-z]{1,4}-q-\d|(?<![a-z])qt ?\d", re.IGNORECASE)
 
 OUTCOME_CREATED = "created"
 OUTCOME_PENDING = "pending"
@@ -31,28 +40,33 @@ def number_already_imported(number):
     number, or "" when it was read before but made no request."""
     if not number:
         return None
-    typed = ClientRequest.objects.filter(quotation_number__icontains=number).order_by("pk")
-    for request in typed:
-        # One typed by hand may hold the full form, "QT26-7629.1-H".
-        if short_number(request.quotation_number).lower() == number.lower():
+    wanted = number.lower()
+    # One typed by hand may hold the full form, or only "7629" of "26-7629".
+    year_form = re.fullmatch(r"\d{2}-(\d{3,})", wanted)
+    forms = {wanted, year_form.group(1)} if year_form else {wanted}
+    search = year_form.group(1) if year_form else wanted
+    for request in ClientRequest.objects.filter(quotation_number__icontains=search).order_by("pk"):
+        if short_number(request.quotation_number).lower() in forms:
             return request.request_number
-    seen = IncomingQuotation.objects.filter(quote_number__iexact=number).exclude(
+    seen = IncomingQuotation.objects.filter(quote_number__icontains=search).exclude(
         status=IncomingQuotation.STATUS_DISMISSED, dismiss_reason__startswith="Already imported"
     )
-    return "" if seen.exists() else None
+    return "" if any(short_number(row.quote_number).lower() == wanted for row in seen) else None
 
 
-def open_order_with_same_items(client, lines):
-    """The client's newest open request asking for exactly these products."""
-    wanted = {line["product"].pk: line["quantity"] for line in _matched_lines(lines)}
+def order_sharing_items(client, lines):
+    """The client's newest open or recent request asking for any of these."""
+    wanted = [line["product"].pk for line in _matched_lines(lines)]
     if client is None or not wanted:
         return None
-    orders = ClientRequest.objects.filter(client=client, status__in=ClientRequest.OPEN_STATUSES)
-    for order in orders.order_by("-pk"):
-        items = {line.product_id: line.quantity for line in order.lines.filter(isactive=True)}
-        if items == wanted:
-            return order
-    return None
+    since = timezone.localdate() - timedelta(days=RECENT_DAYS)
+    return (
+        ClientRequest.objects.filter(client=client, lines__isactive=True, lines__product__in=wanted)
+        .exclude(status=ClientRequest.STATUS_CANCELLED)
+        .filter(Q(status__in=ClientRequest.OPEN_STATUSES) | Q(request_date__gte=since))
+        .order_by("-pk")
+        .first()
+    )
 
 
 def _request_date(received_at):
@@ -97,15 +111,18 @@ def _problem(quotation, client, lines, unread):
         return f"{unread} table {'row' if unread == 1 else 'rows'} could not be read; check the PDF."
     if not lines:
         return "No lines were read from the PDF."
+    if not number:
+        return "No Number was found, so a resend could not be recognised."
     if client is None:
         return "The client was not matched to one existing client."
     unmatched = [line["description"] for line in lines if not line.get("product")]
     if unmatched:
         return "Not matched to a product: " + "; ".join(unmatched)
-    if quotation.kind == IncomingQuotation.KIND_INVOICE:
-        order = open_order_with_same_items(client, lines)
-        if order:
-            return f"Open order {order.request_number} has the same items: link to it, or create a new one."
+    order = order_sharing_items(client, lines)
+    if order:
+        if order.status in ClientRequest.OPEN_STATUSES:
+            return f"{OPEN_ORDER} {order.request_number} already has some of these items: link to it, or create a new one."
+        return f"Order {order.request_number} had some of these items recently: check before ordering again."
     return ""
 
 
@@ -132,7 +149,10 @@ def import_quotation(
 
     parsed = parse_quotation_text(text)
     if not parsed["kind"]:
-        return OUTCOME_IGNORED, None
+        if not DOCUMENT_NAME.search(attachment_name):
+            return OUTCOME_IGNORED, None
+        quotation = IncomingQuotation.objects.create(**base, problem="Not recognised as a quotation or invoice; check the PDF.")
+        return OUTCOME_PENDING, quotation
     number = parsed["quote_number"][:100]
     client = match_client(parsed["client_name"], parsed["client_phone"], parsed["client_email"], subject)
     products = list(Product.objects.filter(isactive=True).select_related("model__brand"))

@@ -212,3 +212,69 @@ class AccountingDocumentTests(SimpleTestCase):
 
     def test_another_pdf_is_not_a_document(self):
         self.assertEqual(parse_quotation_text("Delivery note\nPlease find the parcel attached.")["kind"], "")
+
+
+class NothingIsDroppedTests(SimpleTestCase):
+    """A priced line the reader does not understand is counted, never dropped."""
+
+    def _qt(self, row):
+        return parse_quotation_text(fixtures.LAYOUT_ACCESSORIES.replace("            Sub Total", row + "\n            Sub Total"))
+
+    def _lb(self, old, new):
+        return parse_quotation_text(fixtures.LAYOUT_PREPARED_FOR.replace(old, new))
+
+    def test_unknown_or_malformed_quotation_rows_are_unread(self):
+        for row in (
+            "Printers            Epson TM 1            1            55.00            55.00",
+            "Hardware Epson TM 1            1            55.00            55.00",
+            "            Epson TM 1            1            55.00            55.00",
+            "Hardware            Xprinter 3            1            135            405",
+            "Hardware            Rolls 1,500            1            1.00            1,500.00",
+            "Hardware            Zebra 2200 2            100.00            180.00",
+        ):
+            with self.subTest(row=row):
+                self.assertGreater(self._qt(row)["unread_lines"], 0)
+
+    def test_a_row_after_a_page_total_is_still_read(self):
+        text = fixtures.INVOICE_SERVICES + (
+            "  TYPE            QTY            U. PRICE    REMARKSPRODUCT DESCRIPTIONTotal\n"
+            "    Hardware            1     Cash Drawer            11.00            11.00\n"
+            "            Total            11.00   USD\n"
+        )
+        self.assertEqual([line["description"] for line in parse_quotation_text(text)["lines"]], ["Cash Drawer"])
+
+    def test_a_priced_row_without_a_quantity_is_unread(self):
+        result = self._lb("Cashdrawer                                               1 ", "Cashdrawer                                             TBD ")
+        self.assertGreater(result["unread_lines"], 0)
+
+    def test_an_unknown_heading_does_not_hide_hardware(self):
+        for heading in ("PRINTERS", "HARDWARE & ACCESSORIES", "POS HARDWARE"):
+            with self.subTest(heading=heading):
+                names = [line["description"] for line in self._lb("    HARDWARE", "    " + heading)["lines"]]
+                self.assertIn("Cashdrawer", " ".join(names))
+
+    def test_detail_wording_neither_switches_section_nor_ends_the_table(self):
+        for detail in ("Training", "Payment by card"):
+            with self.subTest(detail=detail):
+                result = self._lb("Metal Cashdrawer, Metal dividers, Black", detail)
+                self.assertIn("Xprinter XP-T80A Receipt Printer", [line["description"] for line in result["lines"]])
+
+    def test_more_number_forms_shorten_alike(self):
+        for full, short in (
+            ("26-7629.1-H", "26-7629"),
+            ("QT 26-7629.1-H", "26-7629"),
+            ("QT26-7629.1-H Rev 2", "26-7629"),
+            ("LB-Q-3985-H", "3985"),
+            ("LB-Q-3985 R2", "3985"),
+            ("Q-3985", "3985"),
+        ):
+            self.assertEqual(short_number(full), short, full)
+
+    def test_document_marks(self):
+        self.assertEqual(parse_quotation_text("Purchase order, as per your quotation.")["kind"], "")
+        for text in ("Commercial Invoice No 12", "Invoice 26-1101"):
+            self.assertEqual(parse_quotation_text(text)["kind"], "invoice", text)
+
+    def test_a_page_footer_or_version_number_is_not_a_priced_row(self):
+        result = self._qt("# 14,008                                   Page 1 of 2\n            Cable USB 2.0 included")
+        self.assertEqual(result["unread_lines"], 0)

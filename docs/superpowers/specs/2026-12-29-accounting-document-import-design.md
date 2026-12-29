@@ -32,8 +32,9 @@ The user orders hardware from what accounting sends: quotations (with and withou
 | Client or a hardware line not recognised | Waits for review, so no item is missed |
 | No hardware lines (for example `26-1093`, `26-7630`) | Listed as "Nothing to order", no order |
 | Number already imported (a resend or new revision) | Waits for review |
-| Invoice whose client has an open order with the same items | Waits for review: link to that order or create a new one |
-| Neither a quotation nor an invoice | Ignored |
+| Client has an open order, or one from the last 60 days, sharing any item (quotation or invoice) | Waits for review: link to the open order or create a new one |
+| No Number found, or a priced row that was not understood | Waits for review |
+| Neither a quotation nor an invoice | Ignored, unless the file name says it is one |
 
 The order's "Quotation #" field is relabelled **Number** everywhere it shows (forms, summaries, detail, lists, search). The "Incoming Quotations" page and menu entry become **Incoming Documents**. The Invoiced step and its invoice number stay as they are.
 

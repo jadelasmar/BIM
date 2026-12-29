@@ -25,9 +25,10 @@ def _import_one(mail, label, filename, data):
             text, problem = extract_pdf_text(data), ""
     except PdfTextError as exc:
         text, problem = None, str(exc)
-    except Exception:
-        logger.exception("Quotation import failed for %s", label)
-        return "failed", "", None
+    except Exception as exc:
+        # Kept for review, so one odd PDF never holds back the email's others.
+        logger.exception("Could not read %s", label)
+        text, problem = None, f"The PDF could not be read ({exc.__class__.__name__})."
     try:
         outcome, quotation = import_quotation(
             message_id=mail.message_id,
@@ -65,7 +66,12 @@ def import_email(mail):
     `rolled_back` true on every result)."""
     results = []
     with transaction.atomic():
+        seen = {}
         for filename, data in mail.attachments:
+            # Two PDFs of one name in one email are two documents.
+            seen[filename] = seen.get(filename, 0) + 1
+            if seen[filename] > 1:
+                filename = f"({seen[filename]}) {filename}"
             label = f"{mail.message_id} {filename}"
             outcome, text, quotation = _import_one(mail, label, filename, data)
             request_number = None
