@@ -329,7 +329,7 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 
 ## Seasonal snow
 
-`components/layout/Snowfall.jsx` (rendered once in `App.jsx`) draws light snow over every page from 1 December to 6 January (`utils/snow.js`). The top bar snowflake (`SnowToggle.jsx`) turns it off for that browser. It takes no clicks, is hidden in print, and is not drawn when the system asks for reduced motion.
+`components/layout/Snowfall.jsx` (rendered once in `App.jsx`) draws light snow over every page, which settles along the bottom (at most 36px); hovering through falling or settled snow collects a snowball (`utils/snowball.js`) that grows while the pointer stays with it and, when dragged and thrown, bounces off the window edges (a random count, more for a bigger ball) shrinking until it is gone; a plain click passes through it, from 1 December to 6 January (`utils/snow.js`). The top bar snowflake (`SnowToggle.jsx`) turns it off for that browser. It takes no clicks, is hidden in print, and is not drawn when the system asks for reduced motion.
 
 ## Orders board
 
