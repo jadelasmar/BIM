@@ -1,6 +1,7 @@
 import AppRouter from "./routes/AppRouter";
 import { usePageNavigation } from "./routes/pageNavigation";
 import { ToastProvider } from "./components/ui";
+import { Snowfall } from "./components/layout/Snowfall";
 
 export default function App({ initialData }) {
   const { data, visit } = usePageNavigation(initialData);
@@ -8,6 +9,7 @@ export default function App({ initialData }) {
   return (
     <ToastProvider>
       <AppRouter key={visit} initialData={data} />
+      <Snowfall />
     </ToastProvider>
   );
 }

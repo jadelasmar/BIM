@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, Menu, Moon, Sun, X } from "../../constants/icons";
+import { ChevronDown, Menu, Moon, Snowflake, Sun, X } from "../../constants/icons";
 import Icon from "../common/Icon";
 import { Button } from "../ui";
 import { DEFAULT_THEME_STORAGE_KEY, applyTheme, currentTheme } from "../../hooks/useTheme";
@@ -8,6 +8,7 @@ import logoWhite from "../../assets/brand/logo-white.svg";
 import { GlobalSearch } from "../search/GlobalSearch";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { NewMenu } from "./NewMenu";
+import { SnowToggle } from "./SnowToggle";
 
 export function Shell({ data, children }) {
   const secondaryNavigation = data.navigation.secondary || [];
@@ -148,6 +149,7 @@ function Topbar({ data, onOpenSidebar }) {
       <GlobalSearch data={data} />
       <div className="ml-auto flex items-center gap-2">
         <NewMenu data={data} />
+        <SnowToggle />
         <ThemeToggle storageKey={data.theme?.storageKey} />
         <AccountMenu data={data} />
       </div>

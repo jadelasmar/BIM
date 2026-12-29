@@ -327,6 +327,10 @@ In `pages/operations/upgrades/`, `pages/operations/updaters/` and `components/up
 - The client detail page shows its deliveries, reservations, repairs and client returns (`ClientRecordSections.jsx`, via `?client=`), closed or not.
 - `components/party/ClientPicker.jsx` shows open clients plus an "Include closed" checkbox; with `warnBlacklisted` (delivery, reservation, client request) it shows a non-blocking warning for a blacklisted client. Its search rules are `searchClients` in `utils/clientSearch.js`: name, Client ID and Group all match; when only closed clients match it offers "N closed clients match — show them" (ticks Include closed); Create appears below the results unless the text equals an existing client's name (case and spacing aside, open or closed) or is shaped like a Client ID (3 letters + digits); partial matches do not block it. `filterClients` is the same name/Client ID/Group match, also used by the updater rollout tick-list. While the list is `NOT_LOADED` it shows Loading and offers nothing.
 
+## Seasonal snow
+
+`components/layout/Snowfall.jsx` (rendered once in `App.jsx`) draws light snow over every page from 1 December to 6 January (`utils/snow.js`). The top bar snowflake (`SnowToggle.jsx`) turns it off for that browser. It takes no clicks, is hidden in print, and is not drawn when the system asks for reduced motion.
+
 ## Orders board
 
 `pages/orders/`: `OrdersBoardPage.jsx` (page, rail, cards), `orderPanels.jsx` (the `OrderPanel` drawer and the Ask for PO, Record PO, Order, Reserve from stock, Receive and Record invoice panels), `orderDeliveryPanels.jsx` (Send to accounting with Email / WhatsApp / Copy / Print, Deliver with optional signature and Send serials to client, New order) and `ordersBoard.js` (columns, next step per stage, age thresholds, URL filters, accounting list text and subject, reserve-oldest helper).

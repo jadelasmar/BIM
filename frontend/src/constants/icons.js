@@ -45,6 +45,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Snowflake,
   SquareKanban,
   Sun,
   Truck,
@@ -83,6 +84,7 @@ export {
   ScanBarcode,
   Search,
   Settings,
+  Snowflake,
   Sun,
   X
 };
