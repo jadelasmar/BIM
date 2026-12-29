@@ -218,3 +218,49 @@ CATEGORY                  QTY  ITEM DESCRIPTION                                 
                                                                                                                                        Grand Total TTC                                                     USD 231.00
 Payment Terms                      100% upon approval
 """
+
+# Real layout C, sales invoices (posinvoice): the number is split around "No#",
+# the client sits under "BILLED TO", every row is type, quantity, name, prices.
+INVOICE_SERVICES = """
+            SALES INVOICE            26No#            -     1234
+BILLED TO            Date            27/11/2026
+Sample Baker
+GHANA -
+  TYPE            QTY            U. PRICE    REMARKSPRODUCT DESCRIPTIONTotal
+    Services            1     Integration Cost            11.00            11.00
+            >  E-Vat
+            Total            11.00   USD
+            only eleven and xx / 100 USD            Net Total            USD 11.00
+            No Refund/Exchange on Hardware
+            Software Refund/Exchange 15 days from software installation date or first training date whichever comes first.
+"""
+
+INVOICE_HARDWARE = """
+            SALES INVOICE            26No#            -     1235
+BILLED TO            Date            03/12/2026
+Sample Cafe
+BEIRUT -
+70000000
+  TYPE            QTY            U. PRICE    REMARKSPRODUCT DESCRIPTIONTotal
+    Software            1     BIM POS System            11.00            11.00
+            >   per year
+    Hardware            2     Xprinter XP-T80A Receipt Printer            22.00            44.00
+    Accessories            10     Thermal Receipt Rolls            1.00            10.00
+            Total            65.00   USD
+"""
+
+# Layout B with a contact above the business name and only an accessory row.
+LAYOUT_ACCESSORIES = """
+            BIM POS Sarl
+            MOF 1617503-601
+            finance@bimpos.com
+Sample Person
+Sample Cafe Jal            Quote No#            QT26-1239.1-H
+            Date            30/11/2026
+            Prepared by            Sales Rep
+70000001            Validity            30 days        till 30/12/2026
+person@client.example            45 daysDeliverytill 14/01/2027
+CATEGORY            QTY  ITEM DESCRIPTION            WAR            LINE AMOUNTUNIT PRICE
+Accessories            Thermal Receipt Rolls 45 meters, 6cm diameter 1            1            55.00            55.00
+            Sub Total            55.00USD
+"""

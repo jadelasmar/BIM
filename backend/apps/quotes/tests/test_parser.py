@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from ..parser import parse_quotation_text
+from ..parser import parse_quotation_text, short_number
 from . import fixtures
 
 
@@ -79,7 +79,7 @@ class ParseQuotationTextTests(SimpleTestCase):
     def test_prepared_for_layout_with_a_revision_number(self):
         result = parse_quotation_text(fixtures.LAYOUT_PREPARED_FOR)
 
-        self.assertEqual(result["quote_number"], "LB-Q-1234 Rev 2")
+        self.assertEqual(result["quote_number"], "1234")
         self.assertEqual(result["client_name"], "Sample Client")
         self.assertEqual(result["client_email"], "sample@client.example")
         self.assertEqual(
@@ -91,8 +91,8 @@ class ParseQuotationTextTests(SimpleTestCase):
     def test_category_column_layout_with_an_unlabelled_client(self):
         result = parse_quotation_text(fixtures.LAYOUT_CATEGORY_COLUMN)
 
-        self.assertEqual(result["quote_number"], "QT26-1234.1-SH")
-        self.assertEqual(result["client_name"], "Demo Grill")
+        self.assertEqual(result["quote_number"], "26-1234")
+        self.assertEqual(result["client_name"], "DEMO GRILL")
         self.assertEqual(
             _lines(result),
             # 99.00 = 3 x 33.00: the "3" is the quantity, the "1" after it the warranty.
@@ -114,12 +114,14 @@ class ParseQuotationTextTests(SimpleTestCase):
                 self.assertEqual(
                     result,
                     {
+                        "kind": "",
                         "quote_number": "",
                         "client_name": "",
                         "client_phone": "",
                         "client_email": "",
                         "lines": [],
                         "skipped_lines": 0,
+                        "unread_lines": 0,
                     },
                 )
 
@@ -159,3 +161,54 @@ class ParseQuotationTextTests(SimpleTestCase):
             result = parse_quotation_text(hostile)
             self.assertLess(time.monotonic() - started, 5)
             self.assertEqual(result["lines"], [])
+
+
+class AccountingDocumentTests(SimpleTestCase):
+    def test_short_numbers(self):
+        for full, short in (
+            ("QT26-7629.1-H", "26-7629"),
+            ("QT26-7635.1-SH", "26-7635"),
+            ("LB-Q-3985 Rev 2", "3985"),
+            ("26-1093", "26-1093"),
+            ("Q-2026-0042", "Q-2026-0042"),
+            ("", ""),
+        ):
+            self.assertEqual(short_number(full), short, full)
+
+    def test_services_invoice(self):
+        parsed = parse_quotation_text(fixtures.INVOICE_SERVICES)
+        self.assertEqual(
+            (parsed["kind"], parsed["quote_number"], parsed["client_name"], parsed["lines"]),
+            ("invoice", "26-1234", "Sample Baker", []),
+        )
+        self.assertEqual((parsed["skipped_lines"], parsed["unread_lines"]), (1, 0))
+
+    def test_invoice_hardware_and_accessory_rows(self):
+        parsed = parse_quotation_text(fixtures.INVOICE_HARDWARE)
+        self.assertEqual(
+            parsed["lines"],
+            [
+                {"description": "Xprinter XP-T80A Receipt Printer", "quantity": 2},
+                {"description": "Thermal Receipt Rolls", "quantity": 10},
+            ],
+        )
+        self.assertEqual((parsed["client_phone"], parsed["skipped_lines"]), ("70000000", 1))
+
+    def test_an_unreadable_invoice_row_is_counted(self):
+        text = fixtures.INVOICE_SERVICES.replace("    Services            1     Integration", "    Hardware   Integration")
+        self.assertEqual(parse_quotation_text(text)["unread_lines"], 1)
+
+    def test_accessories_business_name_and_own_address(self):
+        parsed = parse_quotation_text(fixtures.LAYOUT_ACCESSORIES)
+        self.assertEqual(
+            (parsed["quote_number"], parsed["client_name"], parsed["client_phone"], parsed["client_email"]),
+            ("26-1239", "Sample Cafe Jal", "70000001", "person@client.example"),
+        )
+        self.assertEqual(parsed["lines"], [{"description": "Thermal Receipt Rolls 45 meters, 6cm diameter", "quantity": 1}])
+
+    def test_our_own_address_is_never_the_client(self):
+        text = fixtures.LAYOUT_ACCESSORIES.replace("person@client.example", "")
+        self.assertEqual(parse_quotation_text(text)["client_email"], "")
+
+    def test_another_pdf_is_not_a_document(self):
+        self.assertEqual(parse_quotation_text("Delivery note\nPlease find the parcel attached.")["kind"], "")

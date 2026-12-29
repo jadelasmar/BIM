@@ -30,10 +30,42 @@ PREPARED_FOR = re.compile(r"\bprepared\s+for\b\s*:?", re.IGNORECASE)
 # Letterhead lines of our own company, never the client.
 VENDOR_LINE = re.compile(r"bim\s*pos|\bmof\b|@|^\s*[\d\s+()/.\-]+$", re.IGNORECASE)
 CATEGORY_ROW = re.compile(
-    r"^ {0,8}(hardware|equipment|devices|software|services?|licen[cs]es?|subscriptions?|support"
+    r"^ {0,8}(hardware|equipment|devices|accessor(?:y|ies)|consumables?|supplies"
+    r"|software|services?|licen[cs]es?|subscriptions?|support"
     r"|installation|training|maintenance)\s{2,}(\S.*)$",
     re.IGNORECASE,
 )
+# Category names that are physical things to order.
+STOCK_CATEGORIES = re.compile(r"^(?:hardware|equipment|devices|accessor(?:y|ies)|consumables?|supplies)$", re.IGNORECASE)
+
+# --- Kind of document ---------------------------------------------------------
+
+INVOICE_MARK = re.compile(r"\b(?:sales|tax)\s+invoice\b|^\s*invoice\s*(?:no\b|#|number\b)", re.IGNORECASE | re.MULTILINE)
+QUOTATION_MARK = re.compile(r"\bquotation\b|\bquote\s*(?:no\b|#|number\b)|\bproforma\b", re.IGNORECASE)
+# "SALES INVOICE   26No#   -   1093": the year, then the number at the line's end.
+INVOICE_NUMBER = re.compile(r"\binvoice\b\s+(\d{2})\D*?(\d{1,7})\s*$", re.IGNORECASE)
+BILLED_TO = re.compile(r"^\s*billed\s+to\b", re.IGNORECASE)
+INVOICE_HEADER = re.compile(r"^\s*type\s+qty\b", re.IGNORECASE)
+INVOICE_END = re.compile(r"^\s*(?:sub\s*-?\s*total|grand\s+total|total|only|net\s+total)\b", re.IGNORECASE)
+QUOTE_NO_CELL = re.compile(r"^quote\s*no", re.IGNORECASE)
+# A phone with no label, alone in its column.
+BARE_PHONE = re.compile(r"^(\+?\d(?:[\d \-]){5,14}\d)\s*(?:$|[\u00b7\u2022\ufffd])")
+# Our own addresses are never a client's.
+OWN_EMAIL = re.compile(r"@bimpos\.", re.IGNORECASE)
+
+SHORT_QUOTE = re.compile(r"^QT-?(\d{2})-(\d+)(?:\.\d+)?(?:-[A-Z]+)?$", re.IGNORECASE)
+SHORT_UNTAXED = re.compile(r"^[A-Z]{1,4}-Q-(\d+)(?:\s+rev(?:ision)?\.?\s*\d+)?$", re.IGNORECASE)
+
+
+def short_number(text):
+    """The Number kept for a document: "QT26-7629.1-H" -> "26-7629",
+    "LB-Q-3985 Rev 2" -> "3985"; anything else is left as written."""
+    text = (text or "").strip()
+    match = SHORT_QUOTE.match(text)
+    if match:
+        return f"{match.group(1)}-{match.group(2)}"
+    match = SHORT_UNTAXED.match(text)
+    return match.group(1) if match else text
 CLIENT_LABEL = re.compile(
     r"^(?:customer|client|company)(?:\s*name)?(?!\s*(?:code|id|no|tel|phone|mobile|e-?mail)\b)\s*[:\-]?\s*(.*)$"
     r"|^(?:bill(?:ed)?\s*to|sold\s*to|to|attention|attn)\s*:\s*(.*)$",
@@ -68,7 +100,7 @@ TABLE_END = re.compile(
     r"|terms|payment|validity|valid\s+until|bank|signature|prepared\s+by|thank\s+you)\b",
     re.IGNORECASE,
 )
-HARDWARE_SECTION = re.compile(r"^(?:hardware|equipment|devices)(?:\s+\w+)?$", re.IGNORECASE)
+HARDWARE_SECTION = re.compile(r"^(?:hardware|equipment|devices|accessories|consumables)(?:\s+\w+)?$", re.IGNORECASE)
 OTHER_SECTION = re.compile(
     r"^(?:software|licen[cs]es?|services?|installation|training|support|subscriptions?|maintenance)"
     r"(?:\s+(?:and|&)\s+\w+)?(?:\s+\w+)?$",
@@ -189,18 +221,33 @@ def _find_unlabelled_client(lines, end):
     return "", None
 
 
+def _bare_phone(lines, block_start, end):
+    """A number alone in its column inside the client's block."""
+    if block_start is None:
+        return ""
+    for line in lines[block_start : min(block_start + 8, end)]:
+        if "MOF" in line:
+            continue
+        for cell in _cells(line):
+            match = BARE_PHONE.match(cell)
+            if match:
+                return match.group(1).strip()
+    return ""
+
+
 def _contact(pattern, lines, block_start, end, group=0):
     """The first match in the client's block, else the last one before the table
     (a letterhead usually comes first)."""
     if block_start is not None:
         for line in lines[block_start : min(block_start + 7, end)]:
             match = pattern.search(line)
-            if match:
+            if match and not OWN_EMAIL.search(match.group(group)):
                 return match.group(group).strip()
     found = ""
     for line in lines[:end]:
         for match in pattern.finditer(line):
-            found = match.group(group).strip()
+            if not OWN_EMAIL.search(match.group(group)):
+                found = match.group(group).strip()
     return found
 
 
@@ -381,7 +428,7 @@ def _section_of(line):
 def _read_lines(lines, header_index, header):
     """(stock rows, skipped count) from the table under the header, or from every
     price-carrying row when no header was found."""
-    rows, skipped = [], 0
+    rows, skipped, unread = [], 0, 0
     section = None
     previous = None
     in_table = header is not None
@@ -398,10 +445,12 @@ def _read_lines(lines, header_index, header):
             if category is None:
                 continue  # a description line under a row, a page footer
             name, row = category
-            if row is not None and name in ("hardware", "equipment", "devices"):
+            if not STOCK_CATEGORIES.match(name):
+                skipped += 1
+            elif row is not None:
                 rows.append(row)
             else:
-                skipped += 1
+                unread += 1
             continue
         if TABLE_END.match(line.strip()):
             if in_table:
@@ -435,30 +484,98 @@ def _read_lines(lines, header_index, header):
         else:
             skipped += 1
             previous = None
-    return rows, skipped
+    return rows, skipped, unread
+
+
+def _read_invoice(lines):
+    """(client name, label index, header index, rows, skipped, unread) from a
+    sales invoice. A row that is not software or a service is something to
+    order; one that cannot be read is counted so a person looks."""
+    client, label, header = "", None, None
+    for index, line in enumerate(lines):
+        if label is None and BILLED_TO.match(line):
+            label = index
+            for following in lines[index + 1 :]:
+                if following.strip():
+                    client = "" if INVOICE_HEADER.match(following) else _cells(following)[0]
+                    break
+        if INVOICE_HEADER.match(line):
+            header = index
+            break
+    rows, skipped, unread = [], 0, 0
+    if header is None:
+        return client, label, header, rows, skipped, 1
+    for line in lines[header + 1 :]:
+        text = line.strip()
+        if not text or text.startswith(">"):
+            continue
+        if INVOICE_END.match(text):
+            break
+        cells = _cells(line)
+        quantity = _quantity(cells[1]) if len(cells) >= 3 else None
+        description = ""
+        if quantity is not None:
+            description = _clean_description(" ".join(_strip_trailing_prices(cells[2].split())[0]))
+        if not description:
+            unread += 1
+        elif NON_STOCK_TYPES.match(cells[0]):
+            skipped += 1
+        else:
+            rows.append({"description": description, "quantity": quantity})
+    return client, label, header, rows, skipped, unread
+
+
+def _document_kind(text):
+    if INVOICE_MARK.search(text):
+        return "invoice"
+    return "quotation" if QUOTATION_MARK.search(text) else ""
 
 
 def parse_quotation_text(text):
-    """{quote_number, client_name, client_phone, client_email, lines:
-    [{description, quantity, code?}], skipped_lines}. Never returns a price."""
+    """{kind, quote_number, client_name, client_phone, client_email, lines:
+    [{description, quantity, code?}], skipped_lines, unread_lines} for a
+    quotation or a sales invoice. `kind` is "" for anything else, and
+    `quote_number` is the short Number. Never returns a price."""
     lines = _normalise(text)
+    kind = _document_kind("\n".join(lines))
     header_index, header = None, None
     for index, line in enumerate(lines):
         info = _header_info(line)
         if info:
             header_index, header = index, info
             break
-    end = header_index if header_index is not None else len(lines)
 
-    client_name, client_index = _find_client(lines, end)
-    if not client_name and header is not None:
-        client_name, client_index = _find_unlabelled_client(lines, end)
-    rows, skipped = _read_lines(lines, header_index, header)
+    if kind == "invoice" and any(INVOICE_HEADER.match(line) for line in lines):
+        client_name, client_index, header_index, rows, skipped, unread = _read_invoice(lines)
+        end = header_index
+        number = next(
+            (f"{m.group(1)}-{m.group(2)}" for m in map(INVOICE_NUMBER.search, lines) if m),
+            _find_quote_number(lines),
+        )
+    else:
+        end = header_index if header_index is not None else len(lines)
+        client_name, client_index = "", None
+        # "Contact / Business    Quote No#  ...": the business is on that line.
+        for index, line in enumerate(lines[:end]):
+            cells = _cells(line)
+            if len(cells) >= 2 and QUOTE_NO_CELL.match(cells[1]):
+                client_name, client_index = cells[0], max(index - 1, 0)
+                break
+        if not client_name:
+            client_name, client_index = _find_client(lines, end)
+        if not client_name and header is not None:
+            client_name, client_index = _find_unlabelled_client(lines, end)
+        rows, skipped, unread = _read_lines(lines, header_index, header)
+        number = _find_quote_number(lines)
+
+    phone = _contact(PHONE, lines[:end], client_index, end, group=1) if kind != "invoice" else ""
     return {
-        "quote_number": _find_quote_number(lines),
+        "kind": kind,
+        "quote_number": short_number(number),
         "client_name": client_name,
-        "client_phone": _contact(PHONE, lines, client_index, end, group=1),
+        "client_phone": phone or _bare_phone(lines, client_index, end),
         "client_email": _contact(EMAIL, lines, client_index, end),
         "lines": rows,
         "skipped_lines": skipped,
+        "unread_lines": unread,
     }
