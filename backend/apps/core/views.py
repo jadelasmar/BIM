@@ -165,6 +165,7 @@ def _command_center_initial_data(
     operations_href = reverse("operations") if can_use_operations else None
     can_view_orders = user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)
     can_view_units = user.has_perm(stock_constants.VIEW_PRODUCT_UNIT)
+    can_view_quotations = user.has_perm(stock_constants.VIEW_INCOMING_QUOTATION)
     can_view_deliveries = user.has_perm(stock_constants.VIEW_DELIVERY_RECORD)
     can_view_movements = user.has_perm(stock_constants.VIEW_STOCK_MOVEMENT)
     can_view_reports = (
@@ -440,7 +441,8 @@ def _command_center_initial_data(
                 },
                 {
                     "href": operations_href,
-                    "active": current_path.startswith(reverse("operations")),
+                    "active": current_path.startswith(reverse("operations"))
+                    and current_path != reverse("operations_incoming_quotations"),
                     "enabled": can_use_operations,
                     **ui_item("operations"),
                 },
@@ -450,6 +452,19 @@ def _command_center_initial_data(
                     "enabled": can_view_orders,
                     **ui_item("orders"),
                 },
+                # Only listed for users who may open it.
+                *(
+                    [
+                        {
+                            "href": reverse("operations_incoming_quotations"),
+                            "active": current_path == reverse("operations_incoming_quotations"),
+                            "enabled": True,
+                            **ui_item("incoming_quotations"),
+                        }
+                    ]
+                    if can_view_quotations
+                    else []
+                ),
                 {
                     "href": reverse("serial_lookup") if can_view_units else None,
                     "active": current_path.startswith(reverse("serial_lookup")),

@@ -122,6 +122,20 @@ class IncomingQuotationApiTests(QuotationTestData):
         IncomingQuotation.objects.update(status="dismissed")
         self.assertFalse([row for row in build_dashboard(self.viewer)["attention"] if row["key"] == "incoming_quotations_pending"])
 
+    def test_sidebar_lists_the_page_only_for_users_who_may_view_it(self):
+        def nav(user):
+            self.client.force_login(user)
+            data = self.client.get("/operations/incoming-quotations/").context["initial_data"]
+            return {item["name"]: item for item in data["navigation"]["primary"]}
+
+        items = nav(self.viewer)
+        self.assertEqual(
+            (items["Incoming Quotations"]["href"], items["Incoming Quotations"]["active"]),
+            ("/operations/incoming-quotations/", True),
+        )
+        self.assertFalse(items["Operations"]["active"])
+        self.assertNotIn("Incoming Quotations", nav(self._no_groups("no-nav")))
+
     def test_the_page_renders_with_its_permission_flags(self):
         self.client.force_login(self.support)
         response = self.client.get("/operations/incoming-quotations/")
