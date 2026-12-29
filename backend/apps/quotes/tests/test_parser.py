@@ -242,6 +242,29 @@ class NothingIsDroppedTests(SimpleTestCase):
         result = self._qt("Hardware            Xprinter 3            1            135            405")
         self.assertEqual(result["unread_rows"], ["Hardware Xprinter"])
 
+    def test_a_detail_line_ending_in_a_number_is_not_an_item(self):
+        columns = "               {:<50}{:<12}{:<16}{:<13}{:<8}{}"
+        text = "\n".join(
+            [
+                "QUOTATION",
+                "No.            LB-Q-4028",
+                columns.format("ITEM", "QTY", "UNIT PRICE", "DISCOUNT", "VAT", "TOTAL"),
+                "    HARDWARE",
+                columns.format("Server CORE I7 14700-32GB", "1", "$1,765.00", "\u2014", "\u2713", "$1,765.00"),
+                "               DDR5-NVME 512GB  ssd nvme +",
+                "               KC600 512 x2",
+                "               KEYBOARD & MOUSE   Integrated",
+                "               Intel\u00ae UHD Graphics 730",
+                "               Windows 11",
+            ]
+        )
+        result = parse_quotation_text(text)
+        self.assertEqual(_lines(result), [("Server CORE I7 14700-32GB", 1)])
+        self.assertEqual(result["unread_lines"], 0)
+        # A row with no price still counts when its number is under QTY.
+        free = parse_quotation_text(text + "\n" + columns.format("Network Cable", "2", "", "", "", ""))
+        self.assertEqual(_lines(free)[-1], ("Network Cable", 2))
+
     def test_a_row_after_a_page_total_is_still_read(self):
         text = fixtures.INVOICE_SERVICES + (
             "  TYPE            QTY            U. PRICE    REMARKSPRODUCT DESCRIPTIONTotal\n"

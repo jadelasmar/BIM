@@ -315,7 +315,10 @@ def _header_info(line):
         next(word for word in words if word in DESCRIPTION_WORDS),
     )
     first_word = words[0] if words else ""
+    priced = any(word in {"price", "total", "amount"} for word in words)
     return {
+        # Where the quantity column starts in a priced table.
+        "quantity_at": line.lower().find(quantity_word) if priced else None,
         "cells": cells if len(cells) >= 3 else None,
         "description": description,
         "quantity": first_index(QUANTITY_WORDS),
@@ -391,6 +394,15 @@ def _row_from_tokens(line, quantity_first=False, has_index=False, need_price=Fal
     if not description or not re.search(r"[A-Za-z]", description):
         return None
     return {"description": description, "quantity": quantity}
+
+
+def _is_detail_line(line, header):
+    """A line of an item's description that happens to end in a number
+    ("UHD Graphics 730"): no price, and nothing as far right as the QTY column."""
+    column = header["quantity_at"]
+    if column is None or header["quantity_first"] or _has_price(line):
+        return False
+    return len(line.rstrip()) < column - 6
 
 
 def _category_row(line):
@@ -510,7 +522,9 @@ def _read_lines(lines, header_index, header):
         if new_section:
             section, previous = new_section, None
             continue
-        if in_table:
+        if in_table and _is_detail_line(line, header):
+            row = None
+        elif in_table:
             row = _row_from_columns(_cells(line), header) or _row_from_tokens(
                 line, header["quantity_first"], header["has_index"]
             )
