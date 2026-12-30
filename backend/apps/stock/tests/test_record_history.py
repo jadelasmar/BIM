@@ -45,8 +45,8 @@ class RecordHistoryApiTests(InventoryApiTestCase):
         self.assertEqual(response.status_code, 200, response.content)
 
         changes = {change.field_label: change for change in RecordChange.objects.all()}
-        self.assertEqual(set(changes), {"Invoice number", "Notes"})
-        invoice = changes["Invoice number"]
+        self.assertEqual(set(changes), {"Invoice / quotation number", "Notes"})
+        invoice = changes["Invoice / quotation number"]
         self.assertEqual((invoice.old_value, invoice.new_value), ("75638/244", "75638/224"))
         self.assertEqual(invoice.changed_by, user)
         self.assertEqual(invoice.record_type, "delivery")
@@ -72,7 +72,7 @@ class RecordHistoryApiTests(InventoryApiTestCase):
         self.assertEqual(
             {(row["field_label"], row["old_value"], row["new_value"]) for row in rows},
             {
-                ("Invoice number", "75638/244", "75638/224"),
+                ("Invoice / quotation number", "75638/244", "75638/224"),
                 ("Notes", "", "New note"),
             },
         )
