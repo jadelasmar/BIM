@@ -41,8 +41,11 @@ class ShareMessagesHelperTests(OrdersApiTestCase):
         source = SHARE_HELPER.read_text(encoding="utf-8")
         self.assertNotIn("react", source.lower())
         self.assertNotIn("document.", source)
-        for word in ("price", "cost"):
-            self.assertNotIn(word, source.lower())
+        # Only the PO email to accounting carries a price, typed for that email.
+        start = source.index("// The request to accounting to prepare the PO")
+        rest = source[:start] + source[source.index("\n}\n", start) :]
+        self.assertNotIn("price", rest.lower())
+        self.assertNotIn("cost", source.lower())
         self.assertIn("https://wa.me/", source)
         self.assertIn("encodeURIComponent", source)
 

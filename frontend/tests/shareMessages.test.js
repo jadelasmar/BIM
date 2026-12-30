@@ -119,18 +119,20 @@ test("replySubject adds RE: once", () => {
   assert.equal(replySubject(""), "RE: Quotation");
 });
 
-test("askAccountingForPoMessage replies to the sender with names and quantities only", () => {
+test("askAccountingForPoMessage asks for the PO grouped by supplier", () => {
   const message = askAccountingForPoMessage({
     sourceEmail: { sender: "tania@bim.test", subject: "Quotation Q-9" },
     clientName: "Makhlouf",
-    quotationNumber: "Q-9",
-    lines: [{ product: "POS Terminal", quantity: 2 }, { product: "Skipped", quantity: 0 }]
+    groups: [
+      { supplier: "CTNet", lines: [{ product: "POS Terminal", quantity: 2, price: "450$" }, { product: "Skipped", quantity: 0 }] },
+      { supplier: "Ayoub", lines: [{ product: "Printer", quantity: 1 }] }
+    ]
   });
   assert.equal(message.to, "tania@bim.test");
   assert.equal(message.subject, "RE: Quotation Q-9");
-  assert.match(message.body, /quotation Q-9, client Makhlouf/);
-  assert.match(message.body, /- 2 × POS Terminal/);
-  assert.doesNotMatch(message.body, /Skipped/);
-  const links = shareLinks({ email: message.to, subject: message.subject, body: message.body });
-  assert.ok(links.mailto.startsWith("mailto:tania@bim.test?subject=RE%3A%20Quotation%20Q-9"));
+  assert.equal(
+    message.body,
+    "Dear Angie,\n\nKindly prepare the following PO for Makhlouf:\n1-CTNet:\n\u2022\t2*POS Terminal | 450$+\n2-Ayoub:\n\u2022\t1*Printer\n\nBest Regards,"
+  );
+  assert.equal(askAccountingForPoMessage({ clientName: "Makhlouf" }).subject, "PO for Makhlouf");
 });

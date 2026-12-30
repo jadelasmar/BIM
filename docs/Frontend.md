@@ -469,6 +469,10 @@ A line with no product has **New product** (`QuickAddProductModal`, named from t
 
 The request page lists reservations made by hand for the client (**Already reserved for this client**) with **Use for this request** when all their units fit.
 
+## Ask for PO
+
+The panel takes each item's supplier (saved on the line with the stage) and an optional price (message only, never saved), shows the email to accounting grouped by supplier, and copies it for pasting into a reply.
+
 ## Delivery number
 
 Delivering an order fills **Invoice / Quotation Number** from the order: its recorded invoice number, else the Number read from email (`client_requests[].number` on a reservation). It stays editable.

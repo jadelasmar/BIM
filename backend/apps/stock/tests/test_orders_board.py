@@ -338,8 +338,14 @@ class OrdersPanelTests(OrdersApiTestCase):
         orders = Path(__file__).resolve().parents[4] / "frontend" / "src" / "pages" / "orders"
         for name in self.ORDER_FILES:
             source = (orders / name).read_text(encoding="utf-8").lower()
-            for word in ("price", "cost"):
+            # Ask for PO takes a price for its email (orderPanels.jsx only).
+            words = ("cost",) if name == "orderPanels.jsx" else ("price", "cost")
+            for word in words:
                 self.assertNotIn(word, source, f"{name} mentions {word}")
+        # That price is never sent to the server.
+        ask = react_declarations("AskForPoPanel")
+        saved = ask[ask.index("advanceOrder(") : ask.index("Marked as waiting")]
+        self.assertNotIn("price", saved.lower())
 
     def test_board_columns_are_fixed_and_empty_ones_collapse(self):
         # 240px columns that do not stretch; an empty column is only its

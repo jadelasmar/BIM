@@ -292,6 +292,16 @@ class ClientRequestStockTests(ClientRequestTestCase):
         with self.assertRaises(ValidationError):
             use_client_reservation(self._request(), reservation=hand, used_by=self.user)
 
+    def test_the_supplier_can_be_named_when_the_po_is_asked_for(self):
+        request = self._request()
+        self._advance(
+            request,
+            "waiting_po",
+            po_sent_date=self.today,
+            line_suppliers=[{"line": self._line(request), "supplier": self.supplier}],
+        )
+        self.assertEqual(self._line(request).supplier, self.supplier)
+
     def test_releasing_the_reservation_returns_the_request_to_its_manual_stage(self):
         request = self._request()
         self._advance(request, "waiting_po", po_sent_date=self.today)

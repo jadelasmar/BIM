@@ -121,19 +121,27 @@ export function replySubject(subject) {
   return /^re:/i.test(text) ? text : `RE: ${text}`;
 }
 
-// The reply to accounting's quotation email, asking for the client's PO. Lines
-// are { product, quantity }: names and quantities only, no money fields.
-export function askAccountingForPoMessage({ sourceEmail = null, clientName = "", quotationNumber = "", lines = [] }) {
-  const items = lines.filter((line) => Number(line.quantity) > 0).map((line) => `- ${line.quantity} × ${line.product}`);
+// The request to accounting to prepare the PO, grouped by supplier. `groups` are
+// { supplier, lines: [{ product, quantity, price? }] }. A price is typed for
+// this message only: client requests never store amounts.
+export function askAccountingForPoMessage({ sourceEmail = null, clientName = "", groups = [] }) {
+  const blocks = groups.map((group, index) => [
+    `${index + 1}-${group.supplier}:`,
+    ...group.lines
+      .filter((line) => Number(line.quantity) > 0)
+      .map((line) => {
+        const price = String(line.price || "").replace(/[$+\s]/g, "");
+        return `\u2022\t${line.quantity}*${line.product}${price ? ` | ${price}$+` : ""}`;
+      })
+  ]);
   const body = [
-    "Hello,",
+    "Dear Angie,",
     "",
-    `Please send us the client's PO for quotation ${quotationNumber || "(number not recorded)"}${clientName ? `, client ${clientName}` : ""}.`,
+    `Kindly prepare the following PO for ${clientName || "(client)"}:`,
+    ...blocks.flat(),
     "",
-    ...(items.length ? ["Items:", ...items, ""] : []),
-    "We will order once the PO is approved.",
-    "",
-    "Thank you."
+    "Best Regards,"
   ].join("\n");
-  return { to: sourceEmail?.sender || "", subject: replySubject(sourceEmail?.subject), body };
+  const subject = sourceEmail ? replySubject(sourceEmail.subject) : `PO for ${clientName || "client"}`;
+  return { to: sourceEmail?.sender || "", subject, body };
 }

@@ -3487,6 +3487,9 @@ def advance_client_request(
     if to_stage == ClientRequest.STATUS_ORDERED:
         _apply_line_suppliers(client_request, line_suppliers, supplier)
         _check_line_suppliers(client_request)
+    elif to_stage == ClientRequest.STATUS_WAITING_PO and line_suppliers:
+        # Named when the PO is asked for; ordering still checks every line.
+        _apply_line_suppliers(client_request, line_suppliers, None)
     _validate_client_request_stage(client_request, to_stage)
     client_request.status = to_stage
     client_request.save()

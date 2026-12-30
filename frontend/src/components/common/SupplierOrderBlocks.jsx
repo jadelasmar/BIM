@@ -1,26 +1,34 @@
 import { SearchableCreatableSelect } from "./SearchableCreatableSelect";
+import { Field, TextInput } from "./forms";
 import { ShareActions } from "./ShareActions";
 import { pendingNamedPartyCreator, usePartyLookups } from "../party/partyPickers";
 import { formatCount } from "../../utils/formatters";
 import { groupLinesBySupplier, lineOrderQuantity, supplierGroupMessage } from "../../utils/requestSuppliers";
 
 // One Supplier select per request line, for ordering a request that may be
-// bought from several suppliers. `choices` is { line id: supplier id }.
-export function LineSupplierFields({ lines, choices, onChange, suppliers, setSuppliers }) {
+// bought from several suppliers. `choices` is { line id: supplier id }. With
+// `onPrice`, each line also takes a price for the message being written.
+export function LineSupplierFields({ lines, choices, onChange, suppliers, setSuppliers, prices = {}, onPrice }) {
   return (
     <section aria-label="Suppliers" className="grid gap-4">
       <h3 className="text-sm font-semibold text-white">Supplier for each item</h3>
       {lines.map((line) => (
-        <SearchableCreatableSelect
-          key={line.id}
-          label={`${line.product_name} × ${formatCount(lineOrderQuantity(line))}`}
-          required
-          value={choices[line.id] || ""}
-          onChange={(value) => onChange(line.id, value)}
-          options={suppliers}
-          onCreate={pendingNamedPartyCreator(suppliers, setSuppliers)}
-          placeholder="Search or create supplier..."
-        />
+        <div key={line.id} className={onPrice ? "grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] sm:items-end" : ""}>
+          <SearchableCreatableSelect
+            label={`${line.product_name} × ${formatCount(lineOrderQuantity(line))}`}
+            required
+            value={choices[line.id] || ""}
+            onChange={(value) => onChange(line.id, value)}
+            options={suppliers}
+            onCreate={pendingNamedPartyCreator(suppliers, setSuppliers)}
+            placeholder="Search or create supplier..."
+          />
+          {onPrice ? (
+            <Field label="Price ($)">
+              <TextInput value={prices[line.id] || ""} onChange={(value) => onPrice(line.id, value)} />
+            </Field>
+          ) : null}
+        </div>
       ))}
     </section>
   );

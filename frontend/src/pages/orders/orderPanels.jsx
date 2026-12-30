@@ -15,7 +15,8 @@ import {
   firstWaitingSupplierId,
   groupLinesBySupplier,
   lineSuppliersPayload,
-  outstandingLinesFor
+  outstandingLinesFor,
+  lineOrderQuantity
 } from "../../utils/requestSuppliers";
 import { LineSupplierFields, SupplierOrderBlocks } from "../../components/common/SupplierOrderBlocks";
 import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
@@ -131,15 +132,19 @@ export function OrderSaveButton({ busy, onClick, children, disabled = false }) {
   );
 }
 
-// A mail link can only start a new message, so the reply is pasted: copy the
+// A mail link can only start a new message, so a reply is pasted: copy the
 // text, press Reply on accounting's email in Outlook, paste.
-function ReplyToAccounting({ sourceEmail, reply }) {
+function ReplyToAccounting({ sourceEmail, message, missing }) {
   const { showSuccess, showError } = useToast();
 
-  async function copy(text, message) {
+  async function copy(text, done) {
+    if (missing) {
+      showError(`Choose the supplier for ${missing}.`);
+      return;
+    }
     try {
       await copyText(text);
-      showSuccess(message);
+      showSuccess(done);
     } catch {
       showError("Could not copy. Select the text and copy it by hand.");
     }
@@ -147,28 +152,32 @@ function ReplyToAccounting({ sourceEmail, reply }) {
 
   return (
     <section aria-label="Ask accounting for the PO">
-      <h3 className="mb-2 text-sm font-semibold text-white">Ask accounting for the PO</h3>
-      <p className="mb-2 text-sm text-zinc-400">
-        Copy the reply, open the email below in Outlook, press Reply and paste.
-      </p>
-      <p className="mb-3 break-words text-sm text-zinc-200">
-        {sourceEmail.subject || "(no title)"} <span className="text-zinc-500">from {sourceEmail.sender}</span>
-      </p>
+      <h3 className="mb-2 text-sm font-semibold text-white">Email to accounting</h3>
+      <pre className="mb-3 whitespace-pre-wrap break-words rounded-lg border border-nexus-line bg-nexus-page p-3 font-sans text-sm text-zinc-200">
+        {message.body}
+      </pre>
+      {sourceEmail ? (
+        <p className="mb-3 break-words text-sm text-zinc-400">
+          Reply to <span className="text-zinc-200">{sourceEmail.subject || "(no title)"}</span> from {sourceEmail.sender}.
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="primary" onClick={() => copy(reply.body, "Reply copied. Press Reply in Outlook and paste.")}>
+        <Button type="button" variant="primary" onClick={() => copy(message.body, "Copied. Paste it into your reply.")}>
           <Copy className="h-4 w-4" aria-hidden="true" />
-          Copy reply
+          Copy message
         </Button>
-        {sourceEmail.subject ? (
-          <Button type="button" variant="outline" onClick={() => copy(sourceEmail.subject, "Title copied. Paste it in Outlook's search.")}>
+        {sourceEmail?.subject ? (
+          <Button type="button" variant="outline" onClick={() => copyText(sourceEmail.subject).then(() => showSuccess("Title copied. Paste it in Outlook's search."))}>
             <Copy className="h-4 w-4" aria-hidden="true" />
             Copy title to find it
           </Button>
         ) : null}
-        <Button as="a" href={shareLinks({ email: reply.to, subject: reply.subject, body: reply.body }).mailto} variant="ghost">
-          <Mail className="h-4 w-4" aria-hidden="true" />
-          New email instead
-        </Button>
+        {missing ? null : (
+          <Button as="a" href={shareLinks({ email: message.to, subject: message.subject, body: message.body }).mailto} variant="ghost">
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            New email
+          </Button>
+        )}
       </div>
     </section>
   );
@@ -176,27 +185,39 @@ function ReplyToAccounting({ sourceEmail, reply }) {
 
 export function AskForPoPanel({ data, record, onClose, onDone }) {
   const [date, setDate] = useState(todayLocal());
+  const [choices, setChoices] = useState(() => defaultLineSuppliers(record));
+  const [prices, setPrices] = useState({});
+  const lookups = usePartyLookups(data, { suppliers: true });
   const [busy, save] = useOrderSave(onDone);
-  const reply = record.source_email
-    ? askAccountingForPoMessage({
-        sourceEmail: record.source_email,
-        clientName: record.client_name,
-        quotationNumber: record.quotation_number,
-        lines: record.lines.map((line) => ({ product: line.product_name, quantity: line.quantity }))
-      })
-    : null;
+  // What still has to be bought; everything once it is all in stock.
+  const open = record.lines.filter((line) => line.outstanding > 0);
+  const lines = open.length ? open : record.lines;
+  const missing = lines.find((line) => !lookups.suppliers.some((supplier) => String(supplier.id) === String(choices[line.id])));
+  const message = askAccountingForPoMessage({
+    sourceEmail: record.source_email,
+    clientName: record.client_name,
+    groups: groupLinesBySupplier(lines, lookups.suppliers, choices).map((group) => ({
+      supplier: group.supplierId ? group.name : "(choose the supplier)",
+      lines: group.lines.map((line) => ({ product: line.product_name, quantity: lineOrderQuantity(line), price: prices[line.id] }))
+    }))
+  });
   return (
     <OrderPanel
       title="Ask for PO"
       record={record}
-      description="Record the day the PO was asked for. The card moves on when the PO number is recorded."
+      description="Say where each item comes from, send the email, then mark it. Prices are only for the email and are not saved."
       onClose={onClose}
       footer={
         <OrderSaveButton
           busy={busy}
           onClick={() =>
             save(async () => {
-              await advanceOrder(data, record, { to_stage: "waiting_po", po_sent_date: date || null });
+              const chosen = lines.filter((line) => choices[line.id]);
+              await advanceOrder(data, record, {
+                to_stage: "waiting_po",
+                po_sent_date: date || null,
+                line_suppliers: lineSuppliersPayload(chosen, choices, lookups.suppliers)
+              });
               return "Marked as waiting for the PO.";
             })
           }
@@ -207,7 +228,16 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
     >
       <div className="grid gap-5">
         <OrderLines record={record} />
-        {reply ? <ReplyToAccounting sourceEmail={record.source_email} reply={reply} /> : null}
+        <LineSupplierFields
+          lines={lines}
+          choices={choices}
+          onChange={(line, value) => setChoices((current) => ({ ...current, [line]: value }))}
+          suppliers={lookups.suppliers}
+          setSuppliers={lookups.setSuppliers}
+          prices={prices}
+          onPrice={(line, value) => setPrices((current) => ({ ...current, [line]: value }))}
+        />
+        <ReplyToAccounting sourceEmail={record.source_email} message={message} missing={missing?.product_name} />
         <Field label="Asked On" required>
           <DateInput value={date} onChange={setDate} />
         </Field>
