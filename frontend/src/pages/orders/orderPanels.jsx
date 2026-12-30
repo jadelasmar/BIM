@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "../../constants/icons";
+import { Copy, Mail, X } from "../../constants/icons";
 import { Button, DateInput, useToast } from "../../components/ui";
 import { Field, SelectInput, TextInput } from "../../components/common/forms";
 import { AvailableCount } from "../../components/common/AvailableCount";
 import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
-import { ShareActions } from "../../components/common/ShareActions";
 import { usePartyLookups, supplierPayload, pendingNamedPartyCreator } from "../../components/party/partyPickers";
 import { clientRequestHref } from "../../utils/clientRequests";
 import { formatCount, todayLocal } from "../../utils/formatters";
-import { askAccountingForPoMessage } from "../../utils/shareMessages";
+import { askAccountingForPoMessage, shareLinks } from "../../utils/shareMessages";
 import {
   defaultLineSuppliers,
   firstWaitingSupplierId,
@@ -20,6 +19,7 @@ import {
 } from "../../utils/requestSuppliers";
 import { LineSupplierFields, SupplierOrderBlocks } from "../../components/common/SupplierOrderBlocks";
 import { orderLineParts, postJson, reserveOldestUnits } from "./ordersBoard";
+import { copyText } from "../../utils/clipboard";
 
 // The side panel every step opens in: a solid drawer on the right (full
 // screen on a phone) over a scrim, so the board stays where it was. Escape,
@@ -131,6 +131,49 @@ export function OrderSaveButton({ busy, onClick, children, disabled = false }) {
   );
 }
 
+// A mail link can only start a new message, so the reply is pasted: copy the
+// text, press Reply on accounting's email in Outlook, paste.
+function ReplyToAccounting({ sourceEmail, reply }) {
+  const { showSuccess, showError } = useToast();
+
+  async function copy(text, message) {
+    try {
+      await copyText(text);
+      showSuccess(message);
+    } catch {
+      showError("Could not copy. Select the text and copy it by hand.");
+    }
+  }
+
+  return (
+    <section aria-label="Ask accounting for the PO">
+      <h3 className="mb-2 text-sm font-semibold text-white">Ask accounting for the PO</h3>
+      <p className="mb-2 text-sm text-zinc-400">
+        Copy the reply, open the email below in Outlook, press Reply and paste.
+      </p>
+      <p className="mb-3 break-words text-sm text-zinc-200">
+        {sourceEmail.subject || "(no title)"} <span className="text-zinc-500">from {sourceEmail.sender}</span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="primary" onClick={() => copy(reply.body, "Reply copied. Press Reply in Outlook and paste.")}>
+          <Copy className="h-4 w-4" aria-hidden="true" />
+          Copy reply
+        </Button>
+        {sourceEmail.subject ? (
+          <Button type="button" variant="outline" onClick={() => copy(sourceEmail.subject, "Title copied. Paste it in Outlook's search.")}>
+            <Copy className="h-4 w-4" aria-hidden="true" />
+            Copy title to find it
+          </Button>
+        ) : null}
+        <Button as="a" href={shareLinks({ email: reply.to, subject: reply.subject, body: reply.body }).mailto} variant="ghost">
+          <Mail className="h-4 w-4" aria-hidden="true" />
+          New email instead
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function AskForPoPanel({ data, record, onClose, onDone }) {
   const [date, setDate] = useState(todayLocal());
   const [busy, save] = useOrderSave(onDone);
@@ -164,13 +207,7 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
     >
       <div className="grid gap-5">
         <OrderLines record={record} />
-        {reply ? (
-          <section aria-label="Ask accounting for the PO">
-            <h3 className="mb-2 text-sm font-semibold text-white">Ask accounting for the PO</h3>
-            <p className="mb-2 text-sm text-zinc-400">Replies to accounting's email ({record.source_email.sender}).</p>
-            <ShareActions subject={reply.subject} body={reply.body} email={reply.to} copyLabel="Reply text copied." />
-          </section>
-        ) : null}
+        {reply ? <ReplyToAccounting sourceEmail={record.source_email} reply={reply} /> : null}
         <Field label="Asked On" required>
           <DateInput value={date} onChange={setDate} />
         </Field>

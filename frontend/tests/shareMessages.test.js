@@ -106,7 +106,7 @@ test("clientSerialsMessage lists serials, generic counts, date and references", 
   assert.match(message.body, /^Hello Cafe Beirut,/);
   assert.match(message.body, /Delivery date: 19 Dec 2026/);
   assert.match(message.body, /Reference: CR-0003/);
-  assert.match(message.body, /Invoice #: INV-9/);
+  assert.match(message.body, /Invoice \/ Quotation #: INV-9/);
   assert.doesNotMatch(message.body, /PO number/);
   assert.match(message.body, /- Terminal: SN-1\n- Cable: no serial × 3/);
   assert.doesNotMatch(message.body, /price|cost/i);
