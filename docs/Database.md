@@ -641,3 +641,7 @@ Likely future models:
 - attachments/documents
 - assets
 - audit logs
+
+## One-time number cleanup (0060)
+
+Migration `0060_clear_old_record_numbers` blanked the invoice, quotation and PO numbers on the deliveries, receiving records and client requests that existed when it ran; each old value is in that record's history (`RecordChange`, no user).
