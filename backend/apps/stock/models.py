@@ -1803,7 +1803,8 @@ class ClientRequest(models.Model):
     def ready_stage(self):
         """Where a request whose units are all held stands, read from what the
         stages after Received recorded."""
-        if self.invoice_number:
+        # The date stands for orders whose old number was cleared (0060).
+        if self.invoice_number or self.invoice_date:
             return self.STATUS_INVOICED
         if self.accounting_sent_date:
             return self.STATUS_SENT_TO_ACCOUNTING

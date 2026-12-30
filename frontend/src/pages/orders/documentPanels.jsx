@@ -38,6 +38,7 @@ export function ReviewDocumentPanel({ data, document, onClose, onDone }) {
         <QuotationRow
           data={data}
           quotation={document}
+          startReviewing
           canReview={canReview}
           partyLookups={partyLookups}
           products={catalogue.products}

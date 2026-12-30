@@ -53,6 +53,8 @@ class QuotationEmailUploadFrontendTests(SimpleTestCase):
         self.assertIn("<AddEmailPanel", board)
         self.assertIn("All documents", board)
         self.assertIn("<QuotationRow", react_declarations("ReviewDocumentPanel"))
+        # A new upload that needs a person opens its review at once.
+        self.assertIn('setPanel({ name: "review", id: waiting.quotation })', board)
 
     def test_review_form_requests_and_shows_suggestions(self):
         form = react_declarations("QuotationReviewForm", "SuggestionChips")

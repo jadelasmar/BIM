@@ -88,6 +88,13 @@ export function OrdersBoardPage({ data }) {
     [showSuccess]
   );
   const reloadBoard = useCallback(() => setReloadKey((current) => current + 1), []);
+  // A new email that needs a person opens for review at once; recognised ones
+  // are orders already, and the upload panel says so.
+  const afterUpload = useCallback((results) => {
+    setReloadKey((current) => current + 1);
+    const waiting = results.find((result) => result.outcome === "pending" && result.quotation);
+    if (waiting) setPanel({ name: "review", id: waiting.quotation });
+  }, []);
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
 
   const clients = [...new Map(records.map((record) => [record.client, { id: record.client, name: record.client_name }])).values()].sort(
@@ -233,7 +240,7 @@ export function OrdersBoardPage({ data }) {
         </>
       )}
 
-      {panel?.name === "addEmail" ? <AddEmailPanel data={data} onClose={closePanel} onUploaded={reloadBoard} /> : null}
+      {panel?.name === "addEmail" ? <AddEmailPanel data={data} onClose={closePanel} onUploaded={afterUpload} /> : null}
       {openDocument ? <ReviewDocumentPanel key={openDocument.id} data={data} document={openDocument} onClose={closePanel} onDone={finishPanel} /> : null}
       {panel?.name === "new" ? <NewOrderPanel data={data} onClose={closePanel} onDone={finishPanel} /> : null}
       {PanelComponent && openRecord ? (

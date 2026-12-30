@@ -11,7 +11,7 @@ export function QuotationDropZone({ data, onUploaded }) {
   const { upload, addAsNew, uploading, results, clearResults } = useQuotationUpload(data, {
     onDone: (items) => {
       showSuccess(`${items.length} ${items.length === 1 ? "email" : "emails"} processed.`);
-      onUploaded();
+      onUploaded(items);
     },
     onError: showError
   });

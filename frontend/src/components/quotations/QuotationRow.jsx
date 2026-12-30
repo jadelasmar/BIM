@@ -6,8 +6,11 @@ import { QuotationReviewForm } from "./QuotationReviewForm";
 
 // One document read from accounting's email: what was read, and what to do
 // with it. Used by the Orders board and the All documents page.
-export function QuotationRow({ data, quotation, canReview, partyLookups, products, onProductCreated, onChanged }) {
-  const [reviewing, setReviewing] = useState(false);
+export function QuotationRow({ data, quotation, canReview, partyLookups, products, onProductCreated, onChanged, startReviewing = false }) {
+  // With a matching order the choice is Link or Create, so the form stays shut.
+  const [reviewing, setReviewing] = useState(
+    () => startReviewing && canReview && quotation.status === "pending" && !quotation.matching_request
+  );
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
