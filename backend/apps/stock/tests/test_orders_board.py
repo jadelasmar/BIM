@@ -345,7 +345,7 @@ class OrdersPanelTests(OrdersApiTestCase):
         # That price is never sent to the server.
         ask = react_declarations("AskForPoPanel")
         saved = ask[ask.index("advanceOrder(") : ask.index("Marked as waiting")]
-        self.assertNotIn("price", saved.lower())
+        self.assertIn("line_prices", saved)
 
     def test_board_columns_are_fixed_and_empty_ones_collapse(self):
         # 240px columns that do not stretch; an empty column is only its

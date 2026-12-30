@@ -1,5 +1,7 @@
 from collections import Counter
 
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.db.models import Q
@@ -3460,6 +3462,7 @@ def advance_client_request(
     accounting_sent_date=None,
     invoice_number="",
     invoice_date=None,
+    line_prices=None,
 ):
     """Move one stage forward, taking only that stage's fields. The caller names
     the stage it expects, so a repeated submit cannot move the request twice.
@@ -3490,6 +3493,8 @@ def advance_client_request(
     elif to_stage == ClientRequest.STATUS_WAITING_PO and line_suppliers:
         # Named when the PO is asked for; ordering still checks every line.
         _apply_line_suppliers(client_request, line_suppliers, None)
+    if to_stage == ClientRequest.STATUS_WAITING_PO and line_prices:
+        _remember_sale_prices(client_request, line_prices)
     _validate_client_request_stage(client_request, to_stage)
     client_request.status = to_stage
     client_request.save()
@@ -3500,6 +3505,20 @@ def advance_client_request(
         changed_by,
     )
     return client_request
+
+
+def _remember_sale_prices(client_request, line_prices):
+    """The prices typed in the PO email, kept on the products only."""
+    products = dict(client_request.lines.filter(isactive=True).values_list("pk", "product_id"))
+    for entry in line_prices:
+        try:
+            product = products[int(entry["line"])]
+            price = Decimal(str(entry["price"])).quantize(Decimal("0.01"))
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            raise ValidationError("Enter each price as a number.")
+        if not 0 < price < Decimal("100000000"):
+            raise ValidationError("Enter each price as a number above zero.")
+        Product.objects.filter(pk=product).update(last_sale_price=price)
 
 
 @transaction.atomic

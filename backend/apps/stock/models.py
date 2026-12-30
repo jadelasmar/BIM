@@ -110,6 +110,10 @@ class Product(models.Model):
 
     image = models.ImageField(upload_to="products_images/", blank=True, null=True)
     reorder_stock_level = models.PositiveIntegerField(default=0)
+    # The newest amounts entered anywhere, so the product answers "what did it
+    # cost, what did we sell it for" by itself. Can be corrected by hand.
+    last_cost = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    last_sale_price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
 
     crdate = models.DateTimeField(auto_now_add=True)
     isactive = models.BooleanField(default=True)
@@ -331,6 +335,20 @@ class InternalParty(models.Model):
 
 # ProductUnit is one real physical stock item.
 # It tracks serial number, purchase info, selling info, and stock status.
+def remember_latest_amount(row, field, product_field, save_kwargs, save):
+    """Save a unit or delivery line and copy its amount to the product when the
+    amount is new or was just changed. Zero means "not entered"."""
+    amount = getattr(row, field)
+    changed = row._state.adding
+    update_fields = save_kwargs.get("update_fields")
+    if not changed and (update_fields is None or field in update_fields):
+        stored = type(row).objects.filter(pk=row.pk).values_list(field, flat=True).first()
+        changed = stored is None or float(stored) != float(amount or 0)
+    save()
+    if changed and amount and float(amount) > 0:
+        Product.objects.filter(pk=row.product_id).update(**{product_field: amount})
+
+
 class ProductUnit(models.Model):
     STATUS_AVAILABLE = "available"
     STATUS_RESERVED = "reserved"
@@ -409,7 +427,7 @@ class ProductUnit(models.Model):
 
     def save(self, *args, **kwargs):
         self.sync_status_dates()
-        super().save(*args, **kwargs)
+        remember_latest_amount(self, "cost", "last_cost", kwargs, lambda: super(ProductUnit, self).save(*args, **kwargs))
 
     @property
     def status_label(self):
@@ -690,7 +708,9 @@ class DeliveryItem(models.Model):
     def save(self, *args, **kwargs):
         if self.product_unit_id and not self.product_id:
             self.product = self.product_unit.product
-        super().save(*args, **kwargs)
+        remember_latest_amount(
+            self, "sale_price", "last_sale_price", kwargs, lambda: super(DeliveryItem, self).save(*args, **kwargs)
+        )
 
     def __str__(self):
         return f"{self.delivery} - {self.product_unit.serial_number}"

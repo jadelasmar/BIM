@@ -205,7 +205,7 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
     <OrderPanel
       title="Ask for PO"
       record={record}
-      description="Say where each item comes from, send the email, then mark it. Prices are only for the email and are not saved."
+      description="Say where each item comes from, send the email, then mark it. Prices you type are kept on the product as its latest sale price."
       onClose={onClose}
       footer={
         <OrderSaveButton
@@ -216,7 +216,11 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
               await advanceOrder(data, record, {
                 to_stage: "waiting_po",
                 po_sent_date: date || null,
-                line_suppliers: lineSuppliersPayload(chosen, choices, lookups.suppliers)
+                line_suppliers: lineSuppliersPayload(chosen, choices, lookups.suppliers),
+                // Kept on each product as its latest sale price.
+                line_prices: lines
+                  .map((line) => ({ line: line.id, price: String(prices[line.id] || "").replace(/[$+,\s]/g, "") }))
+                  .filter((entry) => entry.price)
               });
               return "Marked as waiting for the PO.";
             })

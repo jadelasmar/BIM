@@ -215,7 +215,6 @@ export function ProductDetailsPage({ data }) {
   }
 
   const supplierUnit = units.find((unit) => unit.supplier_name);
-  const lastCostUnit = [...units].filter((unit) => Number(unit.cost) > 0).pop();
   const stockPercent = product.total_units
     ? Math.round((product.available_units / product.total_units) * 100)
     : 0;
@@ -333,7 +332,8 @@ export function ProductDetailsPage({ data }) {
                   <dl className="mt-4 divide-y divide-nexus-line">
                     <DetailRow label="Default Supplier" value={supplierUnit?.supplier_name || "-"} />
                     <DetailRow label="Last Purchase" value={formatDate(supplierUnit?.purchase_date || supplierUnit?.crdate)} />
-                    <DetailRow label="Last Cost" value={formatCurrency(lastCostUnit?.cost)} />
+                    <DetailRow label="Last Cost" value={product.last_cost ? formatCurrency(product.last_cost) : "-"} />
+                    <DetailRow label="Last Sale Price" value={product.last_sale_price ? formatCurrency(product.last_sale_price) : "-"} />
                   </dl>
                 </section>
 

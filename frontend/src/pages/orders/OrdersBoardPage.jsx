@@ -8,6 +8,7 @@ import { ClientMarkers } from "../../components/common/ClientMarkers";
 import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
 import { Shell } from "../../components/layout/Shell";
 import { useUpgradeResource } from "../../hooks/useUpgradeResource";
+import { useRefocusKey } from "../../hooks/useRefocusKey";
 import { formatCount } from "../../utils/formatters";
 import {
   CLIENT_REQUEST_ATTENTION_LABELS,
@@ -62,7 +63,9 @@ export function OrdersBoardPage({ data }) {
   const [filters, setFilters] = useState(readBoardFilters);
   const [panel, setPanel] = useState(() => (readBoardFilters().newOrder ? { name: "new" } : null));
   const [reloadKey, setReloadKey] = useState(0);
-  const resource = useUpgradeResource(`${data.api.clientRequests}?open=1`, "Could not load the orders.", reloadKey);
+  // Coming back from Outlook or another tab shows what changed meanwhile.
+  const refocusKey = useRefocusKey();
+  const resource = useUpgradeResource(`${data.api.clientRequests}?open=1`, "Could not load the orders.", `${reloadKey}-${refocusKey}`);
   const { showSuccess } = useToast();
   const permissions = data.permissions || {};
   const records = resource.value || [];
@@ -70,7 +73,7 @@ export function OrdersBoardPage({ data }) {
   const incoming = useUpgradeResource(
     canSeeDocuments ? `${data.api.incomingQuotations}?status=pending` : null,
     "Could not load the documents to review.",
-    reloadKey
+    `${reloadKey}-${refocusKey}`
   );
   const documents = incoming.value || [];
 

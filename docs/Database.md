@@ -642,6 +642,10 @@ Likely future models:
 - assets
 - audit logs
 
+## Latest amounts on Product (0061)
+
+`Product.last_cost` and `last_sale_price` hold the newest non-zero cost (stock units) and sale price (delivery lines, or the price typed in Ask for PO); editable on the product. Client requests still store no amounts.
+
 ## One-time number cleanup (0060)
 
 Migration `0060_clear_old_record_numbers` blanked the invoice, quotation and PO numbers on the deliveries, receiving records and client requests that existed when it ran; each old value is in that record's history (`RecordChange`, no user).

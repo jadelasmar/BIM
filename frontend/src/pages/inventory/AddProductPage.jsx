@@ -22,6 +22,8 @@ export function AddProductPage({ data, isNew = true }) {
     modelName: "",
     barcode: "",
     reorderStockLevel: "",
+    lastCost: "",
+    lastSalePrice: "",
     group: "",
     groupLowStockAlert: "",
     imageFile: null,
@@ -104,6 +106,8 @@ export function AddProductPage({ data, isNew = true }) {
           modelName: record.model_name || "",
           barcode: record.barcode || "",
           reorderStockLevel: record.reorder_stock_level != null ? String(record.reorder_stock_level) : "",
+          lastCost: record.last_cost ?? "",
+          lastSalePrice: record.last_sale_price ?? "",
           group: record.group != null && record.group_stock ? String(record.group) : "",
           groupLowStockAlert: "",
           imageFile: null,
@@ -269,6 +273,10 @@ export function AddProductPage({ data, isNew = true }) {
       } else if (!isNew) {
         payload.append("reorder_stock_level", "0");
       }
+      if (!isNew) {
+        payload.append("last_cost", form.lastCost);
+        payload.append("last_sale_price", form.lastSalePrice);
+      }
       payload.append("isactive", form.isactive ? "true" : "false");
       if (form.imageFile) {
         payload.append("image", form.imageFile);
@@ -393,6 +401,16 @@ export function AddProductPage({ data, isNew = true }) {
                   onAlertChange={(value) => updateField("groupLowStockAlert", value)}
                   productAlert={form.reorderStockLevel.trim()}
                 />
+                {isNew ? null : (
+                  <>
+                    <Field label="Last Cost ($)">
+                      <TextInput type="number" value={form.lastCost} onChange={(value) => updateField("lastCost", value)} />
+                    </Field>
+                    <Field label="Last Sale Price ($)">
+                      <TextInput type="number" value={form.lastSalePrice} onChange={(value) => updateField("lastSalePrice", value)} />
+                    </Field>
+                  </>
+                )}
                 <Field label="Low Stock Alert">
                   <TextInput value={form.reorderStockLevel} onChange={(value) => updateField("reorderStockLevel", value)} placeholder="When available stock is at or below this number, BIM Nexus shows low stock alerts" />
                   {selectedGroup ? (
