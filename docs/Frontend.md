@@ -465,6 +465,10 @@ Stock Units view (`stock-units-<date>.csv`): the units listed under the current 
 
 A line with no product has **New product** (`QuickAddProductModal`, named from the line, needs `canCreateProduct`); the product is added to the list and picked for that line.
 
+## Client's own reservations
+
+The request page lists reservations made by hand for the client (**Already reserved for this client**) with **Use for this request** when all their units fit.
+
 ## Delivery number
 
 Delivering an order fills **Invoice / Quotation Number** from the order: its recorded invoice number, else the Number read from email (`client_requests[].number` on a reservation). It stays editable.

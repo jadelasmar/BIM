@@ -12,7 +12,7 @@ export function uploadOutcomeLabel(result) {
     case "pending":
       return ["Waiting for review", "pending"];
     case "dismissed":
-      return ["Dismissed before", "pending"];
+      return ["Dismissed or cancelled", "pending"];
     case "skipped":
       return ["Already imported", "dismissed"];
     case "no_hardware":

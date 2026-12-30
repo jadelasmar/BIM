@@ -54,6 +54,8 @@ from .services import (
     client_request_progress_label,
     create_client_request,
     reserve_client_request_stock,
+    client_request_client_reservations,
+    use_client_reservation,
     step_back_client_request,
     update_client_request,
     cancel_client_upgrade_record,
@@ -3067,6 +3069,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
     cancelled_by_name = serializers.SerializerMethodField()
     attention = serializers.SerializerMethodField()
     board_column = serializers.SerializerMethodField()
+    client_reservations = serializers.SerializerMethodField()
     days_in_stage = serializers.SerializerMethodField()
     lines = serializers.SerializerMethodField()
     total_quantity = serializers.SerializerMethodField()
@@ -3125,6 +3128,7 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "receivings",
             "deliveries",
             "source_email",
+            "client_reservations",
         )
         read_only_fields = (
             "request_number",
@@ -3266,6 +3270,30 @@ class ClientRequestSerializer(serializers.ModelSerializer):
             "reserved_at",
         )
 
+    def get_client_reservations(self, obj):
+        """Reservations made by hand for this client that the request could take
+        over; only on a single record, so lists do not query per row."""
+        if self.parent is not None:
+            return None
+        user = getattr(self.context.get("request"), "user", None)
+        if not (user and user.has_perm(stock_constants.VIEW_RESERVATION_RECORD)):
+            return None
+        return [
+            {
+                "id": reservation.pk,
+                "number": reservation.reservation_number,
+                "usable": usable,
+                "units": [
+                    {
+                        "product": str(item.product),
+                        "serial": "" if item.product_unit.serial_is_generated else item.product_unit.serial_number,
+                    }
+                    for item in reservation.items.filter(isactive=True).select_related("product", "product_unit")
+                ],
+            }
+            for reservation, usable in client_request_client_reservations(obj)
+        ]
+
     def get_receivings(self, obj):
         return self._linked(
             obj,
@@ -3400,6 +3428,14 @@ class ClientRequestCancelSerializer(_ClientRequestActionSerializer):
 class ClientRequestReserveLineSerializer(serializers.Serializer):
     line = serializers.PrimaryKeyRelatedField(queryset=ClientRequestLine.objects.all())
     unit_ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+
+class ClientRequestUseReservationSerializer(_ClientRequestActionSerializer):
+    reservation = serializers.PrimaryKeyRelatedField(queryset=ReservationRecord.objects.all())
+
+    def save(self, **kwargs):
+        self._run(use_client_reservation, reservation=self.validated_data["reservation"], used_by=self._user())
+        return self.context["client_request"]
 
 
 class ClientRequestReserveSerializer(_ClientRequestActionSerializer):

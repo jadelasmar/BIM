@@ -322,6 +322,38 @@ export function ClientRequestReservePanel({ data, line, busy, onCancel, onReserv
   );
 }
 
+// Units already reserved for this client by hand: a whole reservation counts
+// towards the request in one click.
+export function ClientReservationsPanel({ reservations, busy, onUse }) {
+  return (
+    <section className="rounded-lg border border-nexus-line bg-nexus-panel p-5" aria-label="Already reserved for this client">
+      <h2 className="bim-section-title">Already reserved for this client</h2>
+      <ul className="mt-3 divide-y divide-nexus-line">
+        {reservations.map((reservation) => (
+          <li key={reservation.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+            <div>
+              <p className="font-mono text-xs text-zinc-400">{reservation.number}</p>
+              {reservation.units.map((unit, index) => (
+                <p key={index} className="mt-1 text-zinc-200">
+                  {unit.product} <span className="font-mono text-xs text-[var(--bim-orange-text)]">{unit.serial || "No serial"}</span>
+                </p>
+              ))}
+              {reservation.usable ? null : (
+                <p className="mt-1 text-xs text-zinc-500">It holds more than this request needs, so it cannot be used here.</p>
+              )}
+            </div>
+            {reservation.usable ? (
+              <Button type="button" variant="outline" loading={busy} onClick={() => onUse(reservation.id)}>
+                Use for this request
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function ClientRequestLinesTable({ lines, canReserve, onReserve }) {
   return (
     <section className="overflow-hidden rounded-panel border border-nexus-line bg-nexus-panel">

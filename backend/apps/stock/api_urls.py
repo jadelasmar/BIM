@@ -147,6 +147,11 @@ urlpatterns = [
         name="client-request-cancel",
     ),
     path(
+        "client-requests/<int:pk>/use-reservation/",
+        api_views.ClientRequestUseReservationAPIView.as_view(),
+        name="client-request-use-reservation",
+    ),
+    path(
         "client-requests/<int:pk>/reserve/",
         api_views.ClientRequestReserveAPIView.as_view(),
         name="client-request-reserve",

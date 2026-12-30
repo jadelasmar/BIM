@@ -3590,6 +3590,80 @@ def _link_reservation_items(reservation, lines_by_unit_id):
         ).update(request_line=line)
 
 
+def _reservation_takeover(client_request, items):
+    """{unit id: line} when every unit of a reservation fits what the request
+    still needs, else None. Delivering or cancelling acts on a whole
+    reservation, so one is never taken in part."""
+    lines = list(client_request.lines.filter(isactive=True).order_by("pk"))
+    progress = client_request_line_progress(lines)
+    room = {line.pk: max(line.quantity - progress[line.pk]["filled"], 0) for line in lines}
+    taken = {}
+    for item in items:
+        line = next((line for line in lines if line.product_id == item.product_id and room[line.pk]), None)
+        if line is None:
+            return None
+        room[line.pk] -= 1
+        taken[item.product_unit_id] = line
+    return taken or None
+
+
+def _free_client_reservations(client_request):
+    """Active reservations for the request's client that no live request holds."""
+    held = ReservationItem.objects.filter(request_line__isnull=False).exclude(
+        request_line__request__status=ClientRequest.STATUS_CANCELLED
+    )
+    return (
+        ReservationRecord.objects.filter(
+            status=ReservationRecord.STATUS_ACTIVE,
+            reserved_for_type=ReservationRecord.TYPE_CLIENT,
+            reserved_for_client=client_request.client_id,
+        )
+        .exclude(pk__in=held.values("reservation_id"))
+        .order_by("pk")
+    )
+
+
+def client_request_client_reservations(client_request):
+    """[(reservation, usable)] for reservations made by hand for this client that
+    hold a product the request asks for."""
+    if client_request.client_id is None or client_request.status not in ClientRequest.OPEN_STATUSES:
+        return []
+    lines = list(client_request.lines.filter(isactive=True))
+    progress = client_request_line_progress(lines)
+    wanted = {line.product_id for line in lines if line.quantity > progress[line.pk]["filled"]}
+    found = []
+    for reservation in _free_client_reservations(client_request):
+        items = list(reservation.items.filter(isactive=True).select_related("product", "product_unit"))
+        if any(item.product_id in wanted for item in items):
+            found.append((reservation, _reservation_takeover(client_request, items) is not None))
+    return found
+
+
+@transaction.atomic
+def use_client_reservation(client_request, *, reservation, used_by=None):
+    """Count a reservation already made for the client towards the request. No
+    unit changes status, so there is no stock movement."""
+    client_request = _lock_client_request(client_request)
+    if client_request.status not in ClientRequest.OPEN_STATUSES:
+        raise ValidationError("Stock cannot be reserved for a delivered or cancelled request.")
+    reservation = ReservationRecord.objects.select_for_update().get(pk=reservation.pk)
+    if not _free_client_reservations(client_request).filter(pk=reservation.pk).exists():
+        raise ValidationError("That reservation is not available for this request.")
+    items = list(reservation.items.filter(isactive=True))
+    lines_by_unit_id = _reservation_takeover(client_request, items)
+    if lines_by_unit_id is None:
+        raise ValidationError(f"{reservation.reservation_number} holds other units than this request still needs.")
+    _link_reservation_items(reservation, lines_by_unit_id)
+    _log_client_request_event(
+        client_request,
+        "Reserved from stock",
+        f"{reservation.reservation_number}: {_units_summary(reservation.items.all())}",
+        used_by,
+    )
+    sync_client_request(client_request, changed_by=used_by)
+    return reservation
+
+
 @transaction.atomic
 def reserve_client_request_stock(client_request, *, selections, reserved_by=None):
     """Reserve available units for the request's client with one ordinary

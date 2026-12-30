@@ -3,6 +3,7 @@ from unittest import mock
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from apps.stock.services import cancel_client_request
 from apps.stock.models import ClientRequest
 from apps.stock.roles import prepare_bimpos_groups
 
@@ -50,6 +51,21 @@ class UploadTests(QuotationTestData):
         # One that was not dismissed is never replaced.
         response = self.client.post(URL, {"files": [SimpleUploadedFile("q.eml", mail)], "replace_dismissed": "1"})
         self.assertEqual([row["outcome"] for row in response.json()["results"]], ["skipped"])
+
+    def test_an_email_whose_request_was_cancelled_can_be_added_again(self):
+        mail = make_email("<cancelled@example>")
+        self._upload(("q.eml", mail))
+        first = ClientRequest.objects.get()
+        cancel_client_request(first, cancel_reason="Wrong", cancelled_by=self.support)
+
+        [row] = self._upload(("q.eml", mail)).json()["results"]
+        self.assertEqual(row["outcome"], "dismissed")
+        self.assertIn("cancelled", row["message"])
+
+        response = self.client.post(URL, {"files": [SimpleUploadedFile("q.eml", mail)], "replace_dismissed": "1"})
+        [row] = response.json()["results"]
+        self.assertEqual(row["outcome"], "created")
+        self.assertEqual(ClientRequest.objects.count(), 2)
 
     def test_eml_upload_creates_the_request(self):
         response = self._upload(("q.eml", make_email("<up1@example>")))

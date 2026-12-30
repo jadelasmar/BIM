@@ -5,6 +5,9 @@ import logging
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
+
+from apps.stock.models import ClientRequest
 
 from .models import IncomingQuotation
 from .pdf_text import PdfTextError, extract_pdf_text
@@ -79,8 +82,9 @@ def import_email(mail, replace_dismissed=False):
             earlier = IncomingQuotation.objects.filter(
                 message_id=mail.message_id,
                 attachment_name=filename[:255],
-                status=IncomingQuotation.STATUS_DISMISSED,
-                client_request__isnull=True,
+            ).filter(
+                Q(status=IncomingQuotation.STATUS_DISMISSED, client_request__isnull=True)
+                | Q(client_request__status=ClientRequest.STATUS_CANCELLED)
             )
             if replace_dismissed:
                 earlier.delete()  # inside the transaction: back if the read fails

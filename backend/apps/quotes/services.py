@@ -45,12 +45,13 @@ def number_already_imported(number):
     year_form = re.fullmatch(r"\d{2}-(\d{3,})", wanted)
     forms = {wanted, year_form.group(1)} if year_form else {wanted}
     search = year_form.group(1) if year_form else wanted
-    for request in ClientRequest.objects.filter(quotation_number__icontains=search).order_by("pk"):
+    live = ClientRequest.objects.exclude(status=ClientRequest.STATUS_CANCELLED)
+    for request in live.filter(quotation_number__icontains=search).order_by("pk"):
         if short_number(request.quotation_number).lower() in forms:
             return request.request_number
     seen = IncomingQuotation.objects.filter(quote_number__icontains=search).exclude(
         status=IncomingQuotation.STATUS_DISMISSED, dismiss_reason__startswith="Already imported"
-    )
+    ).exclude(client_request__status=ClientRequest.STATUS_CANCELLED)
     return "" if any(short_number(row.quote_number).lower() == wanted for row in seen) else None
 
 

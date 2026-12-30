@@ -28,6 +28,7 @@ import {
   ClientRequestStageTrack,
   ClientRequestNextStep,
   ClientRequestReservePanel,
+  ClientReservationsPanel,
   ClientRequestLinesTable,
   ClientRequestLinkedTable,
   ClientRequestTimeline,
@@ -178,6 +179,13 @@ export function ClientRequestDetailPage({ data }) {
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-5">
             <ClientRequestLinesTable lines={record.lines} canReserve={canReserve} onReserve={setPanel} />
+            {canReserve && record.client_reservations?.length ? (
+              <ClientReservationsPanel
+                reservations={record.client_reservations}
+                busy={busy}
+                onUse={(reservation) => act("use-reservation", { reservation }, "Reservation added to this request.")}
+              />
+            ) : null}
             {reserveLine && canReserve ? (
               <ClientRequestReservePanel
                 key={reserveLine.id}

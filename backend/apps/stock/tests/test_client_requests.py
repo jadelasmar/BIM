@@ -23,6 +23,8 @@ from ..services import (
     create_client_return_record,
     create_receiving_record,
     create_reservation_record,
+    client_request_client_reservations,
+    use_client_reservation,
     release_reservation_record,
     step_back_client_request,
     update_client_request,
@@ -260,6 +262,35 @@ class ClientRequestStockTests(ClientRequestTestCase):
         with self.assertRaisesMessage(ValidationError, "Only active available stock units"):
             self._reserve(request, [unit])
         self.assertEqual(self._status(request), "requested")
+
+    def test_a_request_takes_over_a_whole_reservation_made_for_the_client(self):
+        unit, other = self._unit("HAND-1"), self._unit("HAND-2")
+        hand = create_reservation_record(
+            unit_ids=[unit.pk], reserved_for_type="client", reserved_for_client=self.acme
+        )
+        big = create_reservation_record(
+            unit_ids=[other.pk, ProductUnit.objects.create(product=self.pos, serial_number="POS-9").pk],
+            reserved_for_type="client",
+            reserved_for_client=self.acme,
+        )
+        create_reservation_record(
+            unit_ids=[self._unit("HAND-3").pk], reserved_for_type="client", reserved_for_client=self.beta
+        )
+        request = self._request()
+        self.assertEqual(
+            [(r.pk, usable) for r, usable in client_request_client_reservations(request)],
+            [(hand.pk, True), (big.pk, False)],
+        )
+
+        with self.assertRaisesMessage(ValidationError, "holds other units"):
+            use_client_reservation(request, reservation=big, used_by=self.user)
+
+        use_client_reservation(request, reservation=hand, used_by=self.user)
+        request.refresh_from_db()
+        self.assertEqual((request.status, self._progress(self._line(request))["filled"]), ("received", 1))
+        self.assertEqual(client_request_client_reservations(request), [])
+        with self.assertRaises(ValidationError):
+            use_client_reservation(self._request(), reservation=hand, used_by=self.user)
 
     def test_releasing_the_reservation_returns_the_request_to_its_manual_stage(self):
         request = self._request()

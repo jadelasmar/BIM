@@ -78,6 +78,7 @@ from .serializers import (
     ClientRequestStepBackSerializer,
     ClientRequestCancelSerializer,
     ClientRequestReserveSerializer,
+    ClientRequestUseReservationSerializer,
     UpdaterSerializer,
     user_display_name,
     BrandSerializer,
@@ -2043,6 +2044,15 @@ class ClientRequestActionAPIView(APIView):
                 _client_requests().get(pk=pk), context={"request": request}
             ).data
         )
+
+
+class ClientRequestUseReservationAPIView(ClientRequestActionAPIView):
+    serializer_class = ClientRequestUseReservationSerializer
+    required_permissions = (
+        stock_constants.CHANGE_CLIENT_REQUEST,
+        stock_constants.ADD_RESERVATION_RECORD,
+        stock_constants.CHANGE_PRODUCT_UNIT,
+    )
 
 
 class ClientRequestAdvanceAPIView(ClientRequestActionAPIView):

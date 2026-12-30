@@ -182,7 +182,7 @@ def _upload_rows(name, size, read, replace_dismissed=False):
         if result["rolled_back"] and result["outcome"] != "failed":
             message = "Not kept because another PDF in this email failed; upload it again."
         if result["dismissed"] and not result["rolled_back"]:
-            outcome, message = "dismissed", "dismissed before. Remove that entry and add it as new?"
+            outcome, message = "dismissed", "dismissed, or its request was cancelled. Add it as new?"
         rows.append(
             {
                 **_row(name, outcome, f"{result['attachment']}: {message}", result["quotation_id"], result["request_number"]),
