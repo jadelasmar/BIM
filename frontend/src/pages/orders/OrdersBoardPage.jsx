@@ -17,6 +17,8 @@ import {
 import {
   ORDER_COLUMNS,
   ORDER_STEPS,
+  REVIEW_COLUMN,
+  reviewDocuments,
   ageText,
   ageTone,
   canReserveFromStock,
@@ -33,6 +35,7 @@ import {
   ReceiveOrderPanel,
   RecordInvoicePanel
 } from "./orderPanels";
+import { AddEmailPanel, DocumentCard, ReviewDocumentPanel } from "./documentPanels";
 import { SendToAccountingPanel, DeliverOrderPanel, NewOrderPanel } from "./orderDeliveryPanels";
 
 const ORDER_PANELS = {
@@ -63,6 +66,13 @@ export function OrdersBoardPage({ data }) {
   const { showSuccess } = useToast();
   const permissions = data.permissions || {};
   const records = resource.value || [];
+  const canSeeDocuments = Boolean(permissions.canViewIncomingQuotations);
+  const incoming = useUpgradeResource(
+    canSeeDocuments ? `${data.api.incomingQuotations}?status=pending` : null,
+    "Could not load the documents to review.",
+    reloadKey
+  );
+  const documents = incoming.value || [];
 
   useEffect(() => {
     writeBoardFilters({ ...filters, newOrder: panel?.name === "new" });
@@ -94,9 +104,14 @@ export function OrdersBoardPage({ data }) {
       .sort((left, right) => (right.days_in_stage ?? 0) - (left.days_in_stage ?? 0));
     return { ...column, cards, oldest: cards.length ? cards[0].days_in_stage : null };
   });
-  const phoneColumn = columns.find((column) => column.key === filters.column) || columns[0];
+  if (canSeeDocuments) {
+    const cards = reviewDocuments(documents, filters);
+    columns.unshift({ ...REVIEW_COLUMN, cards, oldest: cards.length ? cards[0].days_in_stage : null });
+  }
+  const phoneColumn = columns.find((column) => column.key === filters.column) || columns.find((column) => column.key === ORDER_COLUMNS[0].key);
+  const openDocument = panel?.name === "review" ? documents.find((document) => document.id === panel.id) : null;
   const openRecord = panel?.id ? records.find((record) => record.id === panel.id) : null;
-  const PanelComponent = panel?.name && panel.name !== "new" ? ORDER_PANELS[panel.name] : null;
+  const PanelComponent = ORDER_PANELS[panel?.name];
   const filtered = filters.client || filters.query;
 
   return (
@@ -110,6 +125,17 @@ export function OrdersBoardPage({ data }) {
           <a href={data.routes.clientRequests} className="inline-flex h-9 items-center rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
             List view
           </a>
+          {canSeeDocuments ? (
+            <a href={data.routes.incomingQuotations} className="inline-flex h-9 items-center rounded-md px-3 font-semibold text-zinc-200 hover:bg-nexus-panel">
+              All documents
+            </a>
+          ) : null}
+          {permissions.canReviewIncomingQuotations ? (
+            <Button type="button" variant="outline" onClick={() => setPanel({ name: "addEmail" })}>
+              <Icon name="inbox" className="h-4 w-4" aria-hidden="true" />
+              Add from email
+            </Button>
+          ) : null}
           {permissions.canCreateClientRequest ? (
             <Button type="button" variant="primary" onClick={() => setPanel({ name: "new" })}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -143,7 +169,7 @@ export function OrdersBoardPage({ data }) {
         <p className="rounded-lg border border-[rgb(var(--bim-red-rgb)/60%)] bg-red-500/10 p-4 text-sm text-[var(--tone-red-text)]">{resource.error}</p>
       ) : resource.loading && !resource.value ? (
         <p className="rounded-panel border border-nexus-line bg-nexus-panel p-4 text-sm text-zinc-400">Loading orders...</p>
-      ) : !records.length ? (
+      ) : !records.length && !documents.length ? (
         <section className="rounded-panel border border-nexus-line bg-nexus-panel">
           <EmptyState
             icon="kanban"
@@ -161,7 +187,8 @@ export function OrdersBoardPage({ data }) {
         </section>
       ) : (
         <>
-          {filtered && !shown.length ? (
+          {incoming.error ? <p className="mb-3 text-sm text-[var(--tone-red-text)]">{incoming.error}</p> : null}
+          {filtered && !columns.some((column) => column.cards.length) ? (
             <p className="mb-3 text-sm text-zinc-400">No open order matches these filters.</p>
           ) : null}
 
@@ -206,6 +233,8 @@ export function OrdersBoardPage({ data }) {
         </>
       )}
 
+      {panel?.name === "addEmail" ? <AddEmailPanel data={data} onClose={closePanel} onUploaded={reloadBoard} /> : null}
+      {openDocument ? <ReviewDocumentPanel key={openDocument.id} data={data} document={openDocument} onClose={closePanel} onDone={finishPanel} /> : null}
       {panel?.name === "new" ? <NewOrderPanel data={data} onClose={closePanel} onDone={finishPanel} /> : null}
       {PanelComponent && openRecord ? (
         <PanelComponent
@@ -277,7 +306,11 @@ function ColumnCards({ column, permissions, onOpen }) {
     <ul className="space-y-3">
       {column.cards.map((record) => (
         <li key={record.id}>
-          <OrderCard record={record} permissions={permissions} onOpen={onOpen} />
+          {column.key === REVIEW_COLUMN.key ? (
+            <DocumentCard document={record} onOpen={onOpen} />
+          ) : (
+            <OrderCard record={record} permissions={permissions} onOpen={onOpen} />
+          )}
         </li>
       ))}
     </ul>

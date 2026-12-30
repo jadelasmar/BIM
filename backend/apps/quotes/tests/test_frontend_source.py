@@ -34,7 +34,7 @@ class QuotationEmailUploadFrontendTests(SimpleTestCase):
         return REACT_APP_SOURCE.parent.parent.joinpath(*parts).read_text(encoding="utf-8-sig")
 
     def test_drop_zone_accepts_outlook_emails_and_posts_them(self):
-        zone = self.read("pages", "operations", "incoming-quotations", "QuotationDropZone.jsx")
+        zone = self.read("components", "quotations", "QuotationDropZone.jsx")
         self.assertIn('accept=".msg,.eml"', zone)
         self.assertIn("event.preventDefault()", zone)
         self.assertIn("onDrop", zone)
@@ -44,6 +44,15 @@ class QuotationEmailUploadFrontendTests(SimpleTestCase):
         self.assertIn("X-CSRFToken", hook)
         page = react_declarations("IncomingQuotationsPage")
         self.assertIn("canReview ? <QuotationDropZone", page)
+
+    def test_documents_are_reviewed_on_the_orders_board(self):
+        board = react_declarations("OrdersBoardPage")
+        self.assertIn("?status=pending", board)
+        self.assertIn("canViewIncomingQuotations", board)
+        self.assertIn("<ReviewDocumentPanel", board)
+        self.assertIn("<AddEmailPanel", board)
+        self.assertIn("All documents", board)
+        self.assertIn("<QuotationRow", react_declarations("ReviewDocumentPanel"))
 
     def test_review_form_requests_and_shows_suggestions(self):
         form = react_declarations("QuotationReviewForm", "SuggestionChips")

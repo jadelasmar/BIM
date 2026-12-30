@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus, Save, X } from "../../../constants/icons";
 import { Button, DateInput, SearchBar, useToast } from "../../../components/ui";
 import { AvailableCount } from "../../../components/common/AvailableCount";
@@ -12,15 +12,7 @@ import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import { readyStageValue } from "../../../utils/clientRequests";
 import { ClientPicker } from "../../../components/party/ClientPicker";
 import { NOT_LOADED } from "../../../utils/clientSearch";
-
-export function useProductCatalogue(data) {
-  const [products, setProducts] = useState([]);
-  const resource = useUpgradeResource(data.api.products, "Could not load products.");
-  useEffect(() => {
-    if (resource.value) setProducts(resource.value);
-  }, [resource.value]);
-  return { products, setProducts, loading: resource.loading };
-}
+import { useProductCatalogue } from "../../../hooks/useProductCatalogue";
 
 function clientRequestLineFor(product) {
   return {

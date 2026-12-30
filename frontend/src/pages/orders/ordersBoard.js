@@ -15,6 +15,34 @@ export const ORDER_COLUMNS = [
   { key: "to_deliver", label: "To deliver" }
 ];
 
+// Documents read from email that could not become an order on their own wait in
+// a column before the others. They are not client requests yet, so this column
+// is not in ORDER_COLUMNS.
+export const REVIEW_COLUMN = { key: "to_review", label: "To review" };
+
+export function reviewDocuments(documents, { client, query }, today = new Date()) {
+  const wanted = query.trim().toLowerCase();
+  const day = (value) => new Date(value).setHours(0, 0, 0, 0);
+  return (documents || [])
+    .filter((document) => !client || String(document.client) === String(client))
+    .filter((document) => {
+      if (!wanted) return true;
+      const text = [
+        document.quote_number,
+        document.client_name,
+        document.client_label,
+        document.subject,
+        ...document.lines.map((line) => line.description)
+      ];
+      return text.filter(Boolean).join(" ").toLowerCase().includes(wanted);
+    })
+    .map((document) => {
+      const since = document.received_at || document.created_at;
+      return { ...document, days_in_stage: since ? Math.max(0, Math.round((day(today) - day(since)) / 86400000)) : null };
+    })
+    .sort((left, right) => (right.days_in_stage ?? 0) - (left.days_in_stage ?? 0));
+}
+
 // The card's one next step per request stage: the button text, the panel it
 // opens and the permission flag that shows it.
 export const ORDER_STEPS = {
@@ -105,7 +133,7 @@ export function readBoardFilters() {
   return {
     client: params.get("client") || "",
     query: params.get("q") || "",
-    column: ORDER_COLUMNS.some((entry) => entry.key === column) ? column : ORDER_COLUMNS[0].key,
+    column: [REVIEW_COLUMN, ...ORDER_COLUMNS].some((entry) => entry.key === column) ? column : ORDER_COLUMNS[0].key,
     newOrder: params.get("new") === "1"
   };
 }

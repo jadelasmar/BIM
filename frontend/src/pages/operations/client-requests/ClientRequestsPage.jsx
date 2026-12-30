@@ -92,12 +92,6 @@ export function ClientRequestsPage({ data }) {
           <p className="bim-page-description">What clients have asked for, from the email to the delivery.</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          {data.permissions?.canViewIncomingQuotations ? (
-            <Button as="a" href={data.routes.incomingQuotations}>
-              <Icon name="inbox" className="h-4 w-4" />
-              Incoming Documents
-            </Button>
-          ) : null}
           {canCreate ? (
             <Button as="a" href={data.routes.createClientRequest} variant="primary">
               <Plus className="h-4 w-4" />

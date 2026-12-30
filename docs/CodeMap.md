@@ -220,7 +220,7 @@ The route table (`appRoutes`) and the page lookup, nothing else. First match win
 | `operations/upgrades/` | list (with the This week and Upgraded report views from `upgradeViews.jsx`), detail, create, `upgradeForm.jsx` |
 | `operations/updaters/` | list, create, detail, Plan Rollout |
 | `operations/client-requests/` | list, create, detail, `clientRequestPanels.jsx`, `clientRequestForm.jsx` |
-| `operations/incoming-quotations/` | `IncomingQuotationsPage.jsx` (list, dismiss), `incomingQuotationReview.jsx` (Create request form) |
+| `operations/incoming-quotations/` | `IncomingQuotationsPage.jsx` (list, dismiss), `components/quotations/QuotationReviewForm.jsx` (Create request form) |
 | `orders/` | `OrdersBoardPage.jsx`, `orderPanels.jsx`, `orderDeliveryPanels.jsx`, `ordersBoard.js` |
 | `master-data/` | supplier and client list and detail, `masterDataConfig.js`, `clientFilters.js`, `ClientRecordSections.jsx`, `MergeClientsPage.jsx` (`/clients/merge/`, helpers in `utils/clientMerge.js`), `TaskloggerSyncPanel.jsx` (Update from Tasklogger), `EmployeesPage.jsx` + `EmployeeImportPanel.jsx` (`/employees/`) |
 | `admin/`, `system/` | Settings; placeholder and not-found pages |

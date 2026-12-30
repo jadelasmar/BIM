@@ -449,11 +449,14 @@ def _command_center_initial_data(
                 },
                 {
                     "href": reverse("orders") if can_view_orders else None,
-                    "active": current_path.startswith(reverse("orders")),
+                    # The All documents page belongs to Orders.
+                    "active": current_path.startswith(reverse("orders"))
+                    or current_path == reverse("operations_incoming_quotations"),
                     "enabled": can_view_orders,
                     **ui_item("orders"),
                 },
-                # Only listed for users who may open it.
+                # Documents are reviewed on the Orders board; only someone who
+                # may see them but not orders needs the page listed.
                 *(
                     [
                         {
@@ -463,7 +466,7 @@ def _command_center_initial_data(
                             **ui_item("incoming_quotations"),
                         }
                     ]
-                    if can_view_quotations
+                    if can_view_quotations and not can_view_orders
                     else []
                 ),
                 {

@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Plus, Save, X } from "../../../constants/icons";
-import { Button, useToast } from "../../../components/ui";
-import { Field, TextInput } from "../../../components/common/forms";
-import { SearchableCreatableSelect } from "../../../components/common/SearchableCreatableSelect";
-import { ClientPicker } from "../../../components/party/ClientPicker";
-import { pendingNamedPartyCreator } from "../../../components/party/partyPickers";
-import { QuickAddProductModal } from "../../../components/product/QuickAddProductModal";
-import { useUpgradeResource } from "../../../hooks/useUpgradeResource";
-import { clientUpgradeClientPayload } from "../../../utils/upgrades";
-import { sendClientRequest } from "../../../utils/clientRequests";
+import { Plus, Save, X } from "../../constants/icons";
+import { Button, useToast } from "../../components/ui";
+import { Field, TextInput } from "../../components/common/forms";
+import { SearchableCreatableSelect } from "../../components/common/SearchableCreatableSelect";
+import { ClientPicker } from "../../components/party/ClientPicker";
+import { pendingNamedPartyCreator } from "../../components/party/partyPickers";
+import { QuickAddProductModal } from "../../components/product/QuickAddProductModal";
+import { useUpgradeResource } from "../../hooks/useUpgradeResource";
+import { clientUpgradeClientPayload } from "../../utils/upgrades";
+import { sendClientRequest } from "../../utils/clientRequests";
 
 function reviewLinesFrom(quotation) {
   return quotation.lines.map((line, index) => ({

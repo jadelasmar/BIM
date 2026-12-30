@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useProductCatalogue } from "../../hooks/useProductCatalogue";
 import { createPortal } from "react-dom";
 import { Printer } from "../../constants/icons";
 import { Button, DateInput } from "../../components/ui";
@@ -13,7 +14,6 @@ import { clientSerialsMessage } from "../../utils/shareMessages";
 import { clientUpgradeClientPayload } from "../../utils/upgrades";
 import { NOT_LOADED } from "../../utils/clientSearch";
 import {
-  useProductCatalogue,
   clientRequestLinePayload,
   ClientRequestLinesEditor
 } from "../operations/client-requests/clientRequestForm";

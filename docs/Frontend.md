@@ -357,7 +357,7 @@ In `pages/operations/client-requests/`, `components/client-requests/` and `utils
 
 ## Incoming documents
 
-`pages/operations/incoming-quotations/` (`/operations/incoming-quotations/`, linked from the sidebar under Workspace for users who may view it, the Client Requests header and the Needs Attention row): quotations read from accounting's email (see [Backend](Backend.md#quotation-import-from-email)). Chips Waiting for review (default), Request created, Dismissed, All, and a search; `status` and `q` live in the URL. Each row shows the quotation number, status, received date and subject, the client as read (and the client it matches), the hardware lines with their matched product, how many software or services lines were left out, and the reason it was not imported automatically. With `canReviewIncomingQuotations` (change incoming quotation + add client request) a pending row has **Create request** (`QuotationReviewForm` in `incomingQuotationReview.jsx`: `ClientPicker` preselected with the match, Create allowed; Quotation #; one product picker and quantity per line, preselected with the match, "Leave this line out" to drop it, Add line) and **Dismiss** (optional reason, in a plain `Input`, not a search bar). A created request links to its page.
+`pages/operations/incoming-quotations/` (`/operations/incoming-quotations/`, titled All documents, opened from the Orders board; in the sidebar only for users who may view documents but not orders): quotations read from accounting's email (see [Backend](Backend.md#quotation-import-from-email)). Chips Waiting for review (default), Request created, Dismissed, All, and a search; `status` and `q` live in the URL. Each row shows the quotation number, status, received date and subject, the client as read (and the client it matches), the hardware lines with their matched product, how many software or services lines were left out, and the reason it was not imported automatically. With `canReviewIncomingQuotations` (change incoming quotation + add client request) a pending row has **Create request** (`QuotationReviewForm` in `components/quotations/QuotationReviewForm.jsx`: `ClientPicker` preselected with the match, Create allowed; Quotation #; one product picker and quantity per line, preselected with the match, "Leave this line out" to drop it, Add line) and **Dismiss** (optional reason, in a plain `Input`, not a search bar). A created request links to its page.
 
 The page is titled **Incoming Documents** (quotations and sales invoices). A **Nothing to order** chip lists software/services-only documents, which can still be turned into a request or dismissed. A waiting invoice whose client has an open order with the same items shows **Link to REQ-…**.
 
@@ -468,6 +468,10 @@ A line with no product has **New product** (`QuickAddProductModal`, named from t
 ## Client's own reservations
 
 The request page lists reservations made by hand for the client (**Already reserved for this client**) with **Use for this request** when all their units fit.
+
+## Documents from email
+
+The Orders board's **To review** column holds documents that did not become an order; review, link and dismiss happen in a side panel (`components/quotations/`). **Add from email** uploads, **All documents** is the history page, which has no menu entry.
 
 ## Ask for PO
 

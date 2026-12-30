@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { Badge, Button, useToast } from "../../../components/ui";
-import { uploadOutcomeLabel, useQuotationUpload } from "../../../hooks/useQuotationUpload";
+import { Badge, Button, useToast } from "../../components/ui";
+import { uploadOutcomeLabel, useQuotationUpload } from "../../hooks/useQuotationUpload";
 
 // Drop emails dragged from Outlook (or pick saved .msg / .eml files): each one
 // is read on the server and becomes a request or waits for review below.

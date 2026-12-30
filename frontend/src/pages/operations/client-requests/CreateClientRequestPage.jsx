@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useProductCatalogue } from "../../../hooks/useProductCatalogue";
 import { Save, X } from "../../../constants/icons";
 import { Button, DateInput, useToast } from "../../../components/ui";
 import { formatDate, todayLocal } from "../../../utils/formatters";
@@ -10,7 +11,6 @@ import { clientRequestHref, sendClientRequest } from "../../../utils/clientReque
 import { navigateAfterDelay } from "../../../utils/navigation";
 import { clientUpgradeClientPayload } from "../../../utils/upgrades";
 import {
-  useProductCatalogue,
   clientRequestLinePayload,
   ClientRequestLinesEditor
 } from "./clientRequestForm";

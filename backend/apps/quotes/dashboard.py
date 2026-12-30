@@ -26,7 +26,10 @@ def incoming_quotations_dashboard(user):
                 "label": "document from email is waiting for review"
                 if count == 1
                 else "documents from email are waiting for review",
-                "href": reverse("operations_incoming_quotations"),
+                # Reviewed on the Orders board.
+                "href": reverse("orders")
+                if user.has_perm(stock_constants.VIEW_CLIENT_REQUEST)
+                else reverse("operations_incoming_quotations"),
                 "tone": "warning",
                 "icon": "inbox",
             }

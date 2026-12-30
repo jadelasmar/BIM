@@ -25,7 +25,7 @@ import { copyText } from "../../utils/clipboard";
 // The side panel every step opens in: a solid drawer on the right (full
 // screen on a phone) over a scrim, so the board stays where it was. Escape,
 // the scrim and Close all dismiss it; focus moves into it on open.
-export function OrderPanel({ title, record, description, onClose, children, footer }) {
+export function OrderPanel({ title, record, description, onClose, children, footer, wide = false }) {
   const panelRef = useRef(null);
   useEffect(() => {
     function onKey(event) {
@@ -44,7 +44,7 @@ export function OrderPanel({ title, record, description, onClose, children, foot
         role="dialog"
         aria-modal="true"
         aria-labelledby="order-panel-title"
-        className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-nexus-line bg-nexus-panel text-zinc-100 shadow-2xl sm:w-[480px]"
+        className={`absolute inset-y-0 right-0 flex w-full flex-col border-l border-nexus-line bg-nexus-panel text-zinc-100 shadow-2xl ${wide ? "lg:w-[760px]" : "sm:w-[480px]"}`}
       >
         <header className="flex items-start justify-between gap-3 border-b border-nexus-line px-5 py-4">
           <div className="min-w-0">
