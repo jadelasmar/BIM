@@ -346,6 +346,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "barcode",
             "image",
             "reorder_stock_level",
+            "last_cost",
+            "last_sale_price",
             "group",
             "group_name",
             "group_name_input",
@@ -3393,6 +3395,9 @@ class ClientRequestAdvanceSerializer(_ClientRequestActionSerializer):
         queryset=Supplier.objects.filter(isactive=True), required=False, allow_null=True
     )
     supplier_name_input = serializers.CharField(required=False, allow_blank=True)
+    # Typed in Ask for PO: kept on the product as its latest sale price,
+    # never on the request.
+    line_prices = serializers.ListField(child=serializers.DictField(), required=False)
     line_suppliers = ClientRequestLineSupplierSerializer(many=True, required=False)
     expected_date = serializers.DateField(required=False, allow_null=True)
     accounting_sent_date = serializers.DateField(required=False, allow_null=True)
