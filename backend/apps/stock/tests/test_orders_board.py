@@ -334,18 +334,13 @@ class OrdersPanelTests(OrdersApiTestCase):
         deliver = react_declarations("DeliverOrderPanel")
         self.assertIn("api.deliveries", deliver)
         self.assertIn("from_reservation", deliver)
-        self.assertNotIn("unit_sale_prices", deliver)
-        orders = Path(__file__).resolve().parents[4] / "frontend" / "src" / "pages" / "orders"
-        for name in self.ORDER_FILES:
-            source = (orders / name).read_text(encoding="utf-8").lower()
-            # Ask for PO takes a price for its email (orderPanels.jsx only).
-            words = ("cost",) if name == "orderPanels.jsx" else ("price", "cost")
-            for word in words:
-                self.assertNotIn(word, source, f"{name} mentions {word}")
+        # Amounts are taken where goods move: cost in, sale price out.
+        self.assertIn("unit_sale_prices", deliver)
+        self.assertIn("cost", receive)
         # That price is never sent to the server.
         ask = react_declarations("AskForPoPanel")
         saved = ask[ask.index("advanceOrder(") : ask.index("Marked as waiting")]
-        self.assertIn("line_prices", saved)
+        self.assertNotIn("price", saved.lower())
 
     def test_board_columns_are_fixed_and_empty_ones_collapse(self):
         # 240px columns that do not stretch; an empty column is only its

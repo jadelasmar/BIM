@@ -175,6 +175,8 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
   const canSign = Boolean(data.permissions?.canAddSignature);
   const padRef = useRef(null);
   const [form, setForm] = useState({ date: todayLocal(), receiver: "", invoiceNumber: record.invoice_number || record.quotation_number || "", notes: "" });
+  const [salePrices, setSalePrices] = useState({}); // per product, each unit
+  const products = [...new Map(reservations.flatMap((reservation) => reservation.units).map((unit) => [unit.product, unit.product_name]))];
   const [signing, setSigning] = useState(false);
   const [image, setImage] = useState(null);
   const [signer, setSigner] = useState("");
@@ -196,6 +198,9 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
             client: record.client,
             from_reservation: reservation.id,
             unit_ids: reservation.units.map((unit) => unit.id),
+            unit_sale_prices: Object.fromEntries(
+              reservation.units.filter((unit) => salePrices[unit.product]).map((unit) => [unit.id, salePrices[unit.product]])
+            ),
             delivery_date: form.date,
             receiver_name: form.receiver,
             invoice_number: form.invoiceNumber,
@@ -274,6 +279,15 @@ export function DeliverOrderPanel({ data, record, onClose, onDone, onChanged }) 
             <p className="text-sm text-zinc-400">Nothing is reserved for this order.</p>
           )}
         </section>
+        {products.length ? (
+          <section aria-label="Sale prices" className="grid gap-3">
+            {products.map(([product, name]) => (
+              <Field key={product} label={`Sale Price ($) each: ${name}`}>
+                <TextInput type="number" value={salePrices[product] || ""} onChange={(value) => setSalePrices((current) => ({ ...current, [product]: value }))} />
+              </Field>
+            ))}
+          </section>
+        ) : null}
         <Field label="Delivery Date" required>
           <DateInput value={form.date} onChange={(value) => update("date", value)} />
         </Field>

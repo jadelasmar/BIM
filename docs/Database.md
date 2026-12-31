@@ -644,7 +644,7 @@ Likely future models:
 
 ## Latest amounts on Product (0061)
 
-`Product.last_cost` and `last_sale_price` hold the newest non-zero cost (stock units) and sale price (delivery lines, or the price typed in Ask for PO); editable on the product. Client requests still store no amounts.
+`Product.last_cost` and `last_sale_price` hold the newest non-zero cost (stock units) and sale price (delivery lines), so they change when stock is received or delivered; correctable on the product. Client requests still store no amounts.
 
 ## One-time number cleanup (0060)
 

@@ -205,7 +205,7 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
     <OrderPanel
       title="Ask for PO"
       record={record}
-      description="Say where each item comes from, send the email, then mark it. Prices you type are kept on the product as its latest sale price."
+      description="Say where each item comes from, send the email, then mark it. Prices are only for the email and are not saved."
       onClose={onClose}
       footer={
         <OrderSaveButton
@@ -216,11 +216,7 @@ export function AskForPoPanel({ data, record, onClose, onDone }) {
               await advanceOrder(data, record, {
                 to_stage: "waiting_po",
                 po_sent_date: date || null,
-                line_suppliers: lineSuppliersPayload(chosen, choices, lookups.suppliers),
-                // Kept on each product as its latest sale price.
-                line_prices: lines
-                  .map((line) => ({ line: line.id, price: String(prices[line.id] || "").replace(/[$+,\s]/g, "") }))
-                  .filter((entry) => entry.price)
+                line_suppliers: lineSuppliersPayload(chosen, choices, lookups.suppliers)
               });
               return "Marked as waiting for the PO.";
             })
@@ -483,7 +479,7 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
   });
   const open = requestSuppliers.length ? outstandingLinesFor(record, form.supplier) : allOpen;
   const [lines, setLines] = useState(() =>
-    Object.fromEntries(allOpen.map((line) => [line.id, { quantity: line.outstanding, serials: [] }]))
+    Object.fromEntries(allOpen.map((line) => [line.id, { quantity: line.outstanding, serials: [], cost: "" }]))
   );
   // One key per panel: a double click or retry cannot create two receipts.
   const idempotencyKey = useMemo(() => `rcv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, []);
@@ -495,7 +491,7 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
     if (!form.supplier) throw new Error("Choose the supplier.");
     const items = open
       .map((line) => {
-        const { quantity, serials } = lines[line.id];
+        const { quantity, serials, cost } = lines[line.id];
         const count = Number(quantity) || 0;
         if (count < 1) return null;
         if (serials.length > count) throw new Error(`${line.product_name} has more serials than its quantity.`);
@@ -504,6 +500,7 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
           quantity: count,
           ...(serials.length ? { serial_numbers: serials } : {}),
           auto_serial_count: count - serials.length,
+          ...(cost ? { cost } : {}),
           request_line: line.id
         };
       })
@@ -583,7 +580,7 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
           {open.length ? null : <p className="text-sm text-zinc-400">Nothing is outstanding from this supplier.</p>}
           <ul className="divide-y divide-nexus-line rounded-lg border border-nexus-line">
             {open.map((line) => {
-              const { quantity, serials } = lines[line.id];
+              const { quantity, serials, cost } = lines[line.id];
               const generated = Math.max((Number(quantity) || 0) - serials.length, 0);
               return (
                 <li key={line.id} className="grid gap-3 p-4">
@@ -601,6 +598,11 @@ export function ReceiveOrderPanel({ data, record, onClose, onDone }) {
                             setLine(line.id, { quantity: Math.max(0, Math.min(line.outstanding, Math.floor(Number(value) || 0))) })
                           }
                         />
+                      </Field>
+                    </div>
+                    <div className="w-28">
+                      <Field label="Unit Cost ($)">
+                        <TextInput type="number" value={cost} onChange={(value) => setLine(line.id, { cost: value })} />
                       </Field>
                     </div>
                   </div>
